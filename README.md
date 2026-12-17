@@ -1,5 +1,7 @@
 # rustydocs
 
+[Documentation](https://noemaforge.github.io/rustydocs/) · [Quickstart](https://noemaforge.github.io/rustydocs/quickstart/) · [CLI reference](https://noemaforge.github.io/rustydocs/cli/)
+
 [![Go Reference](https://pkg.go.dev/badge/github.com/noemaforge/rustydocs.svg)](https://pkg.go.dev/github.com/noemaforge/rustydocs)
 
 Find stale documentation using git history. Analyzes your documentation at the section level to identify content that hasn't been updated recently.

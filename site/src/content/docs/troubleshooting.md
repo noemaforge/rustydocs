@@ -1,0 +1,41 @@
+---
+title: Troubleshooting
+description: Diagnose zero results, missing Git history, unresolved references and unexpectedly fresh sections.
+---
+## No files matched
+
+Read the profile and extension list in the terminal. The fallback Markdown profile skips `.mdx`. Check that your working directory contains the expected files.
+
+```bash
+git ls-files -- docs
+rustydocs --content-dir docs --extensions .md,.mdx
+```
+
+If pages are still missing, compare with `--no-default-excludes`. Explicit exclusions still apply. Check `coverage.pruned_directory_names` and `coverage.skipped_extensions` in the [JSON report](../json/).
+
+## A section has an unknown age
+
+Pick a file from the diagnostic and check it from the repository root.
+
+```bash
+git rev-parse --is-inside-work-tree
+git rev-parse --is-shallow-repository
+git log -1 -- docs/setup.md
+git blame -- docs/setup.md
+```
+
+Check that you have the right checkout, that the file is committed, and that Git can read it. Uncommitted lines have no committed timestamp. A partial result can contain dates for some lines and missing evidence for others.
+
+If the repository is shallow, run `git fetch --unshallow`. In GitHub Actions, set `fetch-depth: 0`. In Docker, mount the whole checkout including Git metadata as described in [Installation](../installation/#docker).
+
+## The report looks too fresh
+
+Inspect `own_last_change` and `effective_last_change` in the JSON. A single recent edit can refresh a long section. Try `--paragraph-level` for a finer view. If a shared file supplied the newest date, check `freshness_sources` and review both the source and surrounding text.
+
+## A shared file is missing
+
+Check the selected profile, the exact spelling of the path, and the project root. Some aliases and code imports are intentionally skipped. Files outside the permitted root can be rejected. See [shared content](../includes/) for the forms each profile recognizes.
+
+## The scan is slow
+
+Check whether the content directory includes generated pages or old versions of your docs. Narrow the content directory, exclude unneeded trees, or use `--workers 4` to limit concurrent Git processes on a busy runner. Use `--file-level-only` only when you can skip section results.

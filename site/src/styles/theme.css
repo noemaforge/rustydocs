@@ -1,0 +1,44 @@
+:root {
+  --sl-font: "Schibsted Grotesk", "Avenir Next", system-ui, sans-serif;
+  --sl-font-mono: "JetBrains Mono", Menlo, Consolas, monospace;
+  --sl-content-width: 49rem;
+  --sl-line-height: 1.72;
+  --sl-color-accent-low: #48291e;
+  --sl-color-accent: #ff9c69;
+  --sl-color-accent-high: #ffc4a2;
+  --sl-color-white: #f5f9ff;
+  --sl-color-gray-1: #e0ebf5;
+  --sl-color-gray-2: #c2d1e2;
+  --sl-color-gray-3: #91a9bf;
+  --sl-color-gray-4: #56748e;
+  --sl-color-gray-5: #29415a;
+  --sl-color-gray-6: #132a40;
+  --sl-color-black: #0b1d2f;
+  --rd-link: #ffad7f;
+  --rd-soft: #1d354e;
+  --rd-rule: #30495f;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ffe5d4;
+  --sl-color-accent: #ae411a;
+  --sl-color-accent-high: #842f12;
+  --sl-color-white: #0f253a;
+  --sl-color-gray-1: #1c3248;
+  --sl-color-gray-2: #344b62;
+  --sl-color-gray-3: #536980;
+  --sl-color-gray-4: #839bb0;
+  --sl-color-gray-5: #d2dce5;
+  --sl-color-gray-6: #eff4f8;
+  --sl-color-gray-7: #f7f9fc;
+  --sl-color-black: #fff;
+  --rd-link: #a33813;
+  --rd-soft: #fff2ea;
+  --rd-rule: #dbe4ec;
+}
+.site-title { color: var(--sl-color-white); font-weight: 800; letter-spacing: -0.045em; gap: .6rem; }
+.site-title img { height: 2rem; width: 2rem; }
+h1, h2, h3 { letter-spacing: -.035em; }
+.sl-markdown-content a:not(:where(.not-content *)) { text-underline-offset: .19em; }
+.sl-markdown-content table { font-size: .94rem; }
+.sidebar-content a[aria-current='page'] { font-weight: 600; }
+:focus-visible { outline-offset: 4px; }

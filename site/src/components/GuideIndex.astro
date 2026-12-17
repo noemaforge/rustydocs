@@ -1,0 +1,21 @@
+---
+const groups = [
+  ['Plan a scan', [['Choose a profile', 'profiles'], ['Track shared content', 'includes'], ['Configure exclusions', 'configuration']]],
+  ['Review the results', [['Read the reports', 'reports'], ['Run in GitHub Actions', 'github-actions'], ['Fix missing history', 'troubleshooting']]],
+  ['Reference', [['CLI options', 'cli'], ['Configuration file', 'configuration'], ['JSON schema', 'json']]],
+] as const;
+---
+<nav class="not-content guides" aria-label="Documentation">
+  {groups.map(([name, links]) => (
+    <div>
+      <h2>{name}</h2>
+      {links.map(([text, slug]) => <a href={'./' + slug + '/'}>{text}</a>)}
+    </div>
+  ))}
+</nav>
+<style>
+  .guides { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.8rem; padding: 2rem 0; border-top: 1px solid var(--rd-rule); }
+  h2 { font-size: 1.24rem; margin-bottom: .65rem; color: var(--sl-color-white); }
+  a { display: block; width: fit-content; color: var(--rd-link); text-decoration: none; padding-block: .23rem; }
+  a:hover { text-decoration: underline; text-underline-offset: .2rem; }
+</style>

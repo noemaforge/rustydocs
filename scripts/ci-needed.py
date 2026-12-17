@@ -8,7 +8,7 @@ def needs_ci(path):
     # Embedded assets and test fixtures can be Markdown, HTML or JSON.
     if path.startswith(("cmd/", "internal/", "scripts/")):
         return True
-    if path.startswith(("docs/", "benchmarks/results/", ".github/ISSUE_TEMPLATE/")):
+    if path.startswith(("docs/", "site/", "benchmarks/results/", ".github/ISSUE_TEMPLATE/")):
         return False
     if path in ("LICENSE", "NOTICE"):
         return False

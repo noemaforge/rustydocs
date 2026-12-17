@@ -149,3 +149,18 @@ When opening issues, maintainers add labels such as `bug`, `enhancement`,
 
 By contributing, you agree that your contributions are licensed under the
 project's [Apache-2.0 license](LICENSE).
+
+## Documentation site
+
+The [published guides](https://noemaforge.github.io/rustydocs/) live in
+`site/src/content/docs/`. Use Node.js 24 and npm in `site/`. Run `npm ci`
+and `npm run dev`, then open the local URL with the `/rustydocs/` prefix.
+Use relative links between guides so they work under the GitHub Pages base path.
+
+Run `npm run build` to generate the static site and search index. Run
+`npm run preview` to test search. The Documentation workflow builds site
+changes on pull requests and deploys from `main` after merge.
+
+The Documentation freshness workflow runs Rustydocs on these guides each
+Monday and on manual dispatch. Download the reports from the workflow run
+to review stale sections. Age alone does not block publication.
