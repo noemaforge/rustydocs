@@ -145,7 +145,7 @@ func TestReviewDivergedHead(t *testing.T) {
 		}
 	}
 	if seen["Setup"] != "unchanged" || seen["Use"] != "direct" || seen["deleted"] != "removed" || seen["added"] != "added" ||
-		comparison.BeforeGeneratedAt != comparison.AfterGeneratedAt {
+		comparison.BeforeGeneratedAt != comparison.AfterGeneratedAt || len(comparison.Warnings) != 0 {
 		t.Fatalf("unexpected comparison: %+v", comparison)
 	}
 	if gotHead, gotStatus, gotIndex, gotDiff := runGit("rev-parse", "HEAD"), runGit("status", "--porcelain"), runGit("show", ":docs/page.mdx"), runGit("diff", "--name-only"); gotHead != base || gotStatus != status || gotIndex != "# Dirty local page" || gotDiff != "docs/page.mdx" {
@@ -339,4 +339,80 @@ func TestReviewLiteralFileNamesAndEmptyFile(t *testing.T) {
 			t.Fatalf("empty file %q has fabricated sections: %+v", file.Path, file.Sections)
 		}
 	}
+}
+
+func TestReviewComparisonWithOmittedMergeBaseContentDirectory(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	old := time.Now().AddDate(-1, 0, 0)
+	repo.Commit(old, "base", map[string]string{"legacy/keep.md": "# Legacy\n"})
+	if err := os.Symlink("legacy", repo.Path("docs")); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+	repo.Commit(old, "legacy symlink", nil)
+	if err := os.Remove(repo.Path("docs")); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit(time.Now(), "head", map[string]string{"docs/new.md": "# New\n"})
+	out := t.TempDir()
+	args := []string{"review", "--compare", "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--output-dir", out}
+	if err := runArgs(args, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	comparison := readComparison(t, out)
+	if len(comparison.Sections) != 1 || len(comparison.Warnings) != 0 {
+		t.Fatalf("unexpected comparison: %+v", comparison)
+	}
+	row := comparison.Sections[0]
+	if row.Status != "added" || row.Before != nil || row.After == nil || row.After.Path != "docs/new.md" {
+		t.Fatalf("unexpected comparison row: %+v", row)
+	}
+}
+
+func TestReviewComparisonReportsSnippetRefresh(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	old := time.Now().AddDate(-1, 0, 0)
+	const guide = "# Shared instructions\n<Snippet file=\"text.mdx\" />\n\n## Local instructions\n"
+	repo.Commit(old, "base", map[string]string{
+		"docs.json":         `{"name":"Fixture","navigation":{"pages":["guide"]}}`,
+		"guide.mdx":         guide + "Original prose\n",
+		"snippets/text.mdx": "Previous snippet\n",
+	})
+	repo.Commit(time.Now(), "head", map[string]string{
+		"guide.mdx":         guide + "Updated prose\n",
+		"snippets/text.mdx": "Refreshed snippet\n",
+	})
+	trusted := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(trusted, []byte(`{"profile":"mintlify","exclude_dirs":["snippets"]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	args := []string{"review", "--compare", "--base", "HEAD^", "--head", "HEAD", "--config", trusted, "--output-dir", out}
+	if err := runArgs(args, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	comparison := readComparison(t, out)
+	for _, row := range comparison.Sections {
+		if row.After != nil && row.After.Section.Title == "Shared instructions" {
+			if row.Change != "dependency_only" || row.FreshnessCause != "date_changed" || !row.Resolved || len(comparison.Warnings) != 0 {
+				t.Fatalf("unexpected snippet refresh: %+v (warnings: %v)", row, comparison.Warnings)
+			}
+			return
+		}
+	}
+	t.Fatal("missing snippet comparison")
+}
+
+func readComparison(t *testing.T, dir string) report.Comparison {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "comparison.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var comparison report.Comparison
+	if err := json.Unmarshal(raw, &comparison); err != nil {
+		t.Fatal(err)
+	}
+	return comparison
 }

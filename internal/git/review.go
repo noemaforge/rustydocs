@@ -80,9 +80,8 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 }
 
 // PrepareBefore materializes the resolved merge base for section comparison.
-// Directory can use the head tree to recognize a directory first added by the PR.
 func (r *Review) PrepareBefore() (*Review, error) {
-	before := &Review{Head: r.MergeBase, MergeBase: r.Head}
+	before := &Review{Head: r.MergeBase}
 	if err := before.materialize(r.Root); err != nil {
 		return nil, fmt.Errorf("prepare review merge base: %w", err)
 	}

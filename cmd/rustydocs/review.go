@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -107,7 +106,7 @@ func openCheckoutOutputChild(parent *os.Root, component string) (*os.Root, error
 	return child, nil
 }
 
-func writeReviewOutput(dir *os.Root, name string, write func(io.Writer) error) error {
+func writeAtomicOutput(dir *os.Root, name string, write func(io.Writer) error) error {
 	temporary := ".rustydocs-" + rand.Text()
 	file, err := dir.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -251,17 +250,15 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("unable to open review output directory: %w", err)
 	}
 	defer func() { _ = outputRoot.Close() }()
-	if err := writeReviewOutput(outputRoot, "review.json", func(w io.Writer) error {
+	if err := writeAtomicOutput(outputRoot, "review.json", func(w io.Writer) error {
 		return report.WriteReviewJSON(w, results, cfg, rv)
 	}); err != nil {
 		return fmt.Errorf("unable to write review report: %w", err)
 	}
 	fmt.Fprintf(stdout, "Review report generated: %s\n", filepath.Join(cfg.OutputDir, "review.json"))
 	if comparison != nil {
-		if err := writeReviewOutput(outputRoot, "comparison.json", func(w io.Writer) error {
-			encoder := json.NewEncoder(w)
-			encoder.SetIndent("", "  ")
-			return encoder.Encode(comparison)
+		if err := writeAtomicOutput(outputRoot, "comparison.json", func(w io.Writer) error {
+			return encodeComparison(w, comparison)
 		}); err != nil {
 			return fmt.Errorf("unable to write comparison report: %w", err)
 		}
@@ -285,7 +282,10 @@ func compareReview(head *git.Review, headConfig *config.Config, candidates []git
 		if err != nil {
 			return "", err
 		}
-		return before.Directory(rel)
+		if !filepath.IsLocal(rel) {
+			return "", fmt.Errorf("path %q is outside the review snapshot", p)
+		}
+		return filepath.Join(before.Root, rel), nil
 	}); err != nil {
 		return nil, err
 	}
@@ -303,11 +303,12 @@ func compareReview(head *git.Review, headConfig *config.Config, candidates []git
 			selected = append(selected, p)
 		}
 	}
-	baseResult, err := analyzer.AnalyzeSelectedAt(&baseConfig, selected, headResult.GeneratedAt)
+	baseResult, err := analyzer.AnalyzeReviewBefore(&baseConfig, selected, before.Root, headResult.GeneratedAt)
 	if err != nil {
 		return nil, err
 	}
 	beforeReport := report.NewSnapshot(baseResult, &baseConfig)
+	beforeReport.Review = before // Both analyses are limited to selected Git paths.
 	afterReport := report.NewSnapshot(headResult, headConfig)
 	afterReport.Review = head
 	return report.Compare(&beforeReport, &afterReport)

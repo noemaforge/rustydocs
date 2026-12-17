@@ -63,12 +63,14 @@ func gitOutput(root string, review bool, args ...string) (string, bool) {
 
 // captureContext snapshots repository metadata at analysis time. Export never
 // re-queries Git or rereads content, so later checkout changes cannot alter it.
-func (r *Results) captureContext(baseDir string, review bool) {
+func (r *Results) captureContext(baseDir string, review bool, reviewRoot string) {
 	r.Locations = map[string]Location{}
 	r.Repositories = []Repository{}
 	baseDir = physicalPath(baseDir)
 	anchor := baseDir
-	if root, err := git.GetGitRootForPath(filepath.Join(baseDir, "_scan_context")); err == nil {
+	if reviewRoot != "" {
+		anchor = reviewRoot
+	} else if root, err := git.GetGitRootForPath(filepath.Join(baseDir, "_scan_context")); err == nil {
 		anchor = root
 	} else if r.Config.ProjectRoot != "" {
 		anchor = physicalPath(r.Config.ProjectRoot)
@@ -96,15 +98,21 @@ func (r *Results) captureContext(baseDir string, review bool) {
 			continue
 		}
 		phys := physicalPath(path)
-		// GetGitRootForPath expects a file, so directory context gets a dummy child.
-		probe := phys
-		if st, err := os.Stat(phys); err == nil && st.IsDir() {
-			probe = filepath.Join(phys, "_scan_context")
-		}
-		root, err := git.GetGitRootForPath(probe)
-		if err != nil {
-			r.Locations[path] = Location{Path: relativePath(baseDir, phys)}
-			continue
+		// A pinned review snapshot has one repository, including paths
+		// that do not exist there. Submodules are never materialized.
+		root := reviewRoot
+		if root == "" {
+			// GetGitRootForPath expects a file, so directory context gets a dummy child.
+			probe := phys
+			if st, err := os.Stat(phys); err == nil && st.IsDir() {
+				probe = filepath.Join(phys, "_scan_context")
+			}
+			var err error
+			root, err = git.GetGitRootForPath(probe)
+			if err != nil {
+				r.Locations[path] = Location{Path: relativePath(baseDir, phys)}
+				continue
+			}
 		}
 		id, ok := roots[root]
 		if !ok {

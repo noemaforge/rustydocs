@@ -928,22 +928,27 @@ func Analyze(cfg *config.Config) (*Results, error) {
 
 // AnalyzeWithProgress runs analysis with progress reporting.
 func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results, error) {
-	return analyzeSelected(cfg, progress, nil, nowFunc())
+	return analyzeSelected(cfg, progress, nil, "", nowFunc())
 }
 
 // AnalyzeSelected analyzes only the absolute paths in files. An empty slice
 // is an intentionally empty selection; nil is reserved for ordinary scans.
 func AnalyzeSelected(cfg *config.Config, files []string) (*Results, error) {
-	return AnalyzeSelectedAt(cfg, files, nowFunc())
+	return analyzeSelected(cfg, nil, selectedPaths(files), "", nowFunc())
 }
 
-// AnalyzeSelectedAt uses a shared timestamp for both sides of a PR comparison.
-func AnalyzeSelectedAt(cfg *config.Config, files []string, analysisTime time.Time) (*Results, error) {
+// AnalyzeReviewBefore uses the head's timestamp and the pinned merge-base root.
+// An empty selection needs no content directory in the merge-base tree.
+func AnalyzeReviewBefore(cfg *config.Config, files []string, root string, analysisTime time.Time) (*Results, error) {
+	return analyzeSelected(cfg, nil, selectedPaths(files), root, analysisTime)
+}
+
+func selectedPaths(files []string) map[string]bool {
 	selected := make(map[string]bool, len(files))
 	for _, f := range files {
 		selected[filepath.Clean(f)] = true
 	}
-	return analyzeSelected(cfg, nil, selected, analysisTime)
+	return selected
 }
 
 // ReviewFileIncluded applies selection rules to a candidate, including deleted paths.
@@ -976,7 +981,7 @@ func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
 	return true
 }
 
-func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, analysisTime time.Time) (*Results, error) {
+func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, reviewRoot string, analysisTime time.Time) (*Results, error) {
 	if cfg.ContentDir == "" {
 		return nil, os.ErrInvalid
 	}
@@ -1027,7 +1032,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		dirsExcluded int
 		gitIgnored   int
 	)
-	err := filepath.WalkDir(baseDir, func(filePath string, d os.DirEntry, err error) error {
+	visit := func(filePath string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1078,9 +1083,11 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 			skippedExts[strings.ToLower(filepath.Ext(filePath))] = struct{}{}
 		}
 		return nil
-	})
-	if err != nil {
-		return nil, err
+	}
+	if reviewRoot == "" || len(selected) > 0 {
+		if err := filepath.WalkDir(baseDir, visit); err != nil {
+			return nil, err
+		}
 	}
 
 	// Drop the files git itself ignores, in one subprocess for the whole run.
@@ -1246,6 +1253,6 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		unresolvedReusables: unresolved,
 		unresolvedRefs:      unresolvedRefs,
 	}
-	results.captureContext(baseDir, review)
+	results.captureContext(baseDir, review, reviewRoot)
 	return results, nil
 }

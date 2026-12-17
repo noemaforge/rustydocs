@@ -1,6 +1,7 @@
 package report
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -9,59 +10,186 @@ import (
 )
 
 func TestCompareEvidenceAndCoverage(t *testing.T) {
-	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	recent := old.AddDate(1, 0, 0)
-	age := 100
-	fresh := 1
+	at := time.Date(2020, 5, 1, 0, 0, 0, 0, time.UTC)
+	old := at.AddDate(0, 0, -100)
+	recent := at.AddDate(0, 0, -1)
+	age, fresh := 100, 1
 	section := JSONSection{ID: "a", HeadingPath: []string{"A"}, StartLine: 1, EndLine: 4, ContentFingerprint: "one", DependencyFingerprint: "dep", AgeDays: &age, IsStale: true, EffectiveLastChange: JSONChange{Date: &old}}
-	snapshot := func(s JSONSection) *JSONReport {
-		id := "repo"
-		shallow := false
-		return &JSONReport{Version: "2.0", Config: JSONConfig{ThresholdDays: 90}, Repositories: []analyzer.Repository{{ID: id, Shallow: &shallow}}, Files: []JSONFile{{Path: "doc.md", RepositoryID: &id, HistoryStatus: "available", AnalysisStatus: "analyzed", Sections: []JSONSection{s}}}}
+	id, otherID, revision, shallow := "repo", "other-repo", "revision", false
+	snapshot := func() *JSONReport {
+		return &JSONReport{Version: "2.0", GeneratedAt: at.Format(time.RFC3339Nano), Config: JSONConfig{ThresholdDays: 90}, Repositories: []analyzer.Repository{{ID: id, Revision: &revision, Shallow: &shallow}}, Files: []JSONFile{{Path: "doc.md", RepositoryID: &id, HistoryStatus: "available", AnalysisStatus: "analyzed", Sections: []JSONSection{section}}}}
+	}
+	refresh := func(s *JSONSection) {
+		s.EffectiveLastChange.Date = &recent
+		s.AgeDays = &fresh
+		s.IsStale = false
+	}
+	direct := func(s *JSONReport) {
+		x := &s.Files[0].Sections[0]
+		refresh(x)
+		x.ContentFingerprint = "two"
+	}
+	snippet := func(s *JSONReport) {
+		s.Repositories = append(s.Repositories, analyzer.Repository{ID: otherID, Revision: &revision, Shallow: &shallow})
+		s.Reusables = []JSONReusable{{ID: "snippet", RepositoryID: &otherID, HistoryStatus: "available", ResolutionStatus: "resolved", ContentFingerprint: "snippet hash", LastChange: JSONChange{Date: &recent}}}
+		s.Files[0].Sections[0].Dependencies = []JSONDependency{
+			{Status: "resolved", ReusableIDs: []string{"snippet"}},
+			{Reference: "CodeComponent", Status: "skipped"},
+		}
+		refresh(&s.Files[0].Sections[0])
+		s.Files[0].Sections[0].DependencyFingerprint = "new"
 	}
 	tests := []struct {
-		name           string
-		mutate         func(*JSONReport)
-		change, status string
-		resolved       bool
+		name                  string
+		mutate                func(*JSONReport)
+		change, status, cause string
+		reason                string
+		resolved              bool
 	}{
-		{"direct", func(s *JSONReport) {
-			x := &s.Files[0].Sections[0]
-			x.ContentFingerprint = "two"
-			x.EffectiveLastChange.Date = &recent
-			x.AgeDays = &fresh
-			x.IsStale = false
-		}, "direct", "matched", true},
-		{"shift", func(s *JSONReport) { s.Files[0].Sections[0].StartLine = 4 }, "unchanged", "matched", false},
-		{"dependency", func(s *JSONReport) { s.Files[0].Sections[0].DependencyFingerprint = "new" }, "dependency_only", "matched", false},
-		{"threshold", func(s *JSONReport) { s.Config.ThresholdDays = 200; s.Files[0].Sections[0].IsStale = false }, "unchanged", "matched", false},
-		{"partial deletion", func(s *JSONReport) { s.Files = nil; s.Review = &git.Review{} }, "", "unmatched", false},
-		{"deletion", func(s *JSONReport) { s.Files = nil }, "", "removed", false},
-		{"missing evidence", func(s *JSONReport) { s.Files[0].Sections[0].ContentFingerprint = "" }, "unknown", "matched", false},
+		{name: "direct", mutate: direct, change: "direct", status: "matched", cause: "date_changed", resolved: true},
+		{name: "shift", mutate: func(s *JSONReport) { s.Files[0].Sections[0].StartLine = 4 }, change: "unchanged", status: "matched", cause: "unchanged"},
+		{name: "dependency", mutate: snippet, change: "dependency_only", status: "matched", cause: "date_changed", resolved: true},
+		{name: "shallow supporting repository", mutate: func(s *JSONReport) {
+			snippet(s)
+			value := true
+			s.Repositories[1].Shallow = &value
+		}, change: "dependency_only", status: "matched", cause: "date_changed", reason: "incomplete"},
+		{name: "supporting revision unavailable", mutate: func(s *JSONReport) {
+			snippet(s)
+			s.Repositories[1].Revision = nil
+		}, change: "dependency_only", status: "matched", cause: "date_changed", reason: "incomplete"},
+		{name: "unresolved dependency", mutate: func(s *JSONReport) {
+			direct(s)
+			s.Files[0].Sections[0].Dependencies = []JSONDependency{{Reference: "missing", Status: "unresolved"}}
+		}, change: "direct", status: "matched", cause: "date_changed", reason: "incomplete"},
+		{name: "same path in another repository", mutate: func(s *JSONReport) {
+			direct(s)
+			s.Files[0].HistoryStatus = "partial"
+			s.Files = append([]JSONFile{{Path: "doc.md", RepositoryID: &otherID, HistoryStatus: "available", AnalysisStatus: "analyzed"}}, s.Files...)
+			s.Repositories = append(s.Repositories, analyzer.Repository{ID: otherID, Revision: &revision, Shallow: &shallow})
+		}, change: "direct", status: "matched", cause: "date_changed", reason: "incomplete"},
+		{name: "threshold", mutate: func(s *JSONReport) {
+			s.Config.ThresholdDays = 200
+			s.Config.StalenessLevels.Warning = 180
+			s.Files[0].Sections[0].IsStale = false
+		}, change: "unchanged", status: "matched", cause: "threshold_changed"},
+		{name: "irrelevant threshold change", mutate: func(s *JSONReport) {
+			direct(s)
+			s.Config.ThresholdDays = 91
+		}, change: "direct", status: "matched", cause: "date_changed", reason: "threshold differs"},
+		{name: "both threshold and edit can refresh", mutate: func(s *JSONReport) {
+			direct(s)
+			s.Config.ThresholdDays = 110
+		}, change: "direct", status: "matched", cause: "multiple_changes"},
+		{name: "partial deletion", mutate: func(s *JSONReport) {
+			s.Files = nil
+			s.Review = &git.Review{}
+		}, status: "unmatched", reason: "review scope"},
+		{name: "deletion", mutate: func(s *JSONReport) { s.Files = nil }, status: "removed"},
+		{name: "failed file", mutate: func(s *JSONReport) {
+			s.Files[0].Sections = nil
+			s.Files[0].AnalysisStatus = "failed"
+			s.Coverage.FailedFiles = 1
+		}, status: "unmatched", reason: "analysis is unavailable"},
+		{name: "new exclusion", mutate: func(s *JSONReport) {
+			s.Files = nil
+			s.Config.ExcludePatterns = []string{"doc.md"}
+		}, status: "unmatched", reason: "configuration may hide"},
+		{name: "newly ignored file", mutate: func(s *JSONReport) {
+			s.Files = nil
+			s.Coverage.GitIgnoredFiles = 1
+		}, status: "unmatched", reason: "Git ignore rules"},
+		{name: "missing evidence", mutate: func(s *JSONReport) {
+			s.Files[0].Sections[0].ContentFingerprint = ""
+		}, change: "unknown", status: "matched", cause: "unchanged", reason: "missing fingerprint"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b, a := snapshot(section), snapshot(section)
+			b, a := snapshot(), snapshot()
 			tt.mutate(a)
 			c, err := Compare(b, a)
 			if err != nil {
 				t.Fatal(err)
 			}
+			if len(c.Sections) != 1 {
+				t.Fatalf("got %+v", c.Sections)
+			}
 			got := c.Sections[0]
-			if got.Status != tt.status || got.Change != tt.change || got.Resolved != tt.resolved {
+			if got.Status != tt.status || got.Change != tt.change || got.Resolved != tt.resolved || got.FreshnessCause != tt.cause ||
+				(tt.reason != "" && !strings.Contains(got.Reason, tt.reason)) || (tt.reason == "" && got.Reason != "") {
 				t.Fatalf("got %+v", got)
+			}
+			if got.Status == "unmatched" && len(c.Warnings) == 0 {
+				t.Fatal("missing coverage warning")
+			}
+		})
+	}
+
+	t.Run("elapsed time", func(t *testing.T) {
+		before, after := snapshot(), snapshot()
+		before.GeneratedAt = at.AddDate(0, 0, -10).Format(time.RFC3339Nano)
+		before.Files[0].Sections[0].IsStale = false // Equality with the threshold is fresh.
+		c, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.Sections[0]; got.FreshnessCause != "elapsed_time" || got.Resolved {
+			t.Fatalf("got %+v", got)
+		}
+	})
+}
+
+func TestCompareAmbiguousIdentityPreservesEvidence(t *testing.T) {
+	section := JSONSection{ID: "one", HeadingPath: []string{"A"}}
+	snapshot := func(sections ...JSONSection) *JSONReport {
+		return &JSONReport{Version: "2.0", Files: []JSONFile{{Path: "doc.md", Sections: sections}}}
+	}
+	for _, tt := range []struct {
+		name      string
+		duplicate JSONSection
+	}{
+		{"heading ordinal", JSONSection{ID: "two", HeadingPath: []string{"A"}}},
+		{"duplicate ID", JSONSection{ID: "one", HeadingPath: []string{"B"}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			single, duplicate := snapshot(section), snapshot(section, tt.duplicate)
+			for _, pair := range [][2]*JSONReport{{single, duplicate}, {duplicate, single}} {
+				c, err := Compare(pair[0], pair[1])
+				if err != nil {
+					t.Fatal(err)
+				}
+				beforeCount, afterCount := 0, 0
+				for _, row := range c.Sections {
+					if row.Status != "unmatched" || row.Resolved || (row.Before == nil) == (row.After == nil) {
+						t.Fatalf("got %+v", row)
+					}
+					if row.Before != nil {
+						beforeCount++
+					} else {
+						afterCount++
+					}
+				}
+				if beforeCount != len(pair[0].Files[0].Sections) || afterCount != len(pair[1].Files[0].Sections) || len(c.Warnings) == 0 {
+					t.Fatalf("missing evidence or warning: %+v", c)
+				}
 			}
 		})
 	}
 }
 
-func TestCompareDuplicateHeadingsRemainUnmatched(t *testing.T) {
-	s := &JSONReport{Version: "2.0", Files: []JSONFile{{Path: "doc.md", Sections: []JSONSection{{ID: "one", HeadingPath: []string{"A"}}, {ID: "two", HeadingPath: []string{"A"}}}}}}
-	c, err := Compare(s, s)
+func TestCompareRenamedHeading(t *testing.T) {
+	snapshot := func(id, title string) *JSONReport {
+		file := JSONFile{Path: "doc.md", AnalysisStatus: "analyzed", Sections: []JSONSection{
+			{ID: id, Title: title, HeadingPath: []string{title}},
+		}}
+		return &JSONReport{Version: "2.0", Files: []JSONFile{file}}
+	}
+	c, err := Compare(snapshot("before", "Before"), snapshot("after", "After"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Sections) != 2 || c.Sections[0].Status != "unmatched" || c.Sections[1].Status != "unmatched" {
-		t.Fatalf("got %+v", c.Sections)
+	if len(c.Sections) != 2 || c.Sections[0].Status != "added" || c.Sections[1].Status != "removed" ||
+		c.Sections[0].Resolved || c.Sections[1].Resolved || len(c.Warnings) != 0 {
+		t.Fatalf("unexpected heading rename: %+v", c)
 	}
 }
