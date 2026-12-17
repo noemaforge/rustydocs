@@ -77,6 +77,16 @@ func TestParseChunks_Preamble(t *testing.T) {
 			},
 		},
 		{
+			name:    "YAML comment does not create a heading before the body",
+			content: "---\n# draft\n---\n# Heading\nbody",
+			want:    []chunkShape{{"Heading", 1, 4, 5, true}},
+		},
+		{
+			name:    "TOML comment leaves a headerless body headerless",
+			content: "+++\n## draft\n+++\nbody",
+			want:    []chunkShape{{noHeaderTitle, 0, 4, 4, false}},
+		},
+		{
 			name: "frontmatter is skipped, the prose under it is not",
 			content: "---\n" + // 1
 				"title: Page\n" + // 2
