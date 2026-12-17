@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // commitTime is the fixed commit date every fixture repo in this file uses, so

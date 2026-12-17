@@ -11,7 +11,7 @@ rustydocs is a standard Go (1.27.1+) CLI with **no external dependencies** — t
 standard library only. You need a Go toolchain and `git`.
 
 ```bash
-git clone https://github.com/nrynss/rustydocs.git
+git clone https://github.com/noemaforge/rustydocs.git
 cd rustydocs
 go build -o rustydocs ./cmd/rustydocs
 ./rustydocs --content-dir ./docs --threshold-days 90
@@ -141,7 +141,7 @@ package; `internal/testutil` is a test-only helper).
 
 Open an issue using the templates. For **security** issues, follow
 [`SECURITY.md`](SECURITY.md) — please don't file a public issue. For general
-questions, use [Discussions](https://github.com/nrynss/rustydocs/discussions).
+questions, use [Discussions](https://github.com/noemaforge/rustydocs/discussions).
 
 When opening issues, maintainers add labels such as `bug`, `enhancement`,
 `good first issue`, `git-integration`, `parser`, `report`, `config`,

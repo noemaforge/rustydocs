@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 func TestRunArgs_Version(t *testing.T) {
@@ -405,7 +405,7 @@ func TestResolveBuildInfo(t *testing.T) {
 		return out
 	}
 	full := &debug.BuildInfo{
-		Main:     debug.Module{Path: "github.com/nrynss/rustydocs", Version: "v0.4.0"},
+		Main:     debug.Module{Path: "github.com/noemaforge/rustydocs", Version: "v0.4.0"},
 		Settings: settings("vcs.revision", fullRev, "vcs.modified", "false", "vcs.time", "2026-06-24T10:00:00Z"),
 	}
 

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // TestCheckIgnore covers the batch ignore query: which paths come back, that

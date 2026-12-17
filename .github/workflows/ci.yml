@@ -133,11 +133,16 @@ jobs:
         working-directory: dist
         run: sha256sum --check checksums.txt
 
+      - name: Validate Homebrew formula
+        run: |
+          python3 scripts/homebrew.py > dist/rustydocs.rb
+          ruby -c dist/rustydocs.rb
+
       - name: Test container scans on both architectures
         run: |
           RUSTYDOCS_EXPECTED_VERSION="$(jq -r .version dist/metadata.json)"
           RUSTYDOCS_EXPECTED_COMMIT="$(git rev-parse HEAD)"
           export RUSTYDOCS_EXPECTED_VERSION RUSTYDOCS_EXPECTED_COMMIT
-          image="ghcr.io/nrynss/rustydocs:$RUSTYDOCS_EXPECTED_VERSION"
+          image="ghcr.io/noemaforge/rustydocs:$RUSTYDOCS_EXPECTED_VERSION"
           python3 scripts/test-container.py "$image-amd64" linux/amd64
           python3 scripts/test-container.py "$image-arm64" linux/arm64

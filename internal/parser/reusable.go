@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
 )
 
 // ReusablePatterns holds compiled regex patterns for detecting reusables and

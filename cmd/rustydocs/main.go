@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/nrynss/rustydocs/internal/analyzer"
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/report"
+	"github.com/noemaforge/rustydocs/internal/analyzer"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/report"
 )
 
 // Defaults used to detect that an ldflags value was not supplied.
@@ -29,7 +29,7 @@ const (
 // `-ldflags "-X main.version=..."`. When a binary is produced without ldflags,
 // version and commit keep their defaults and resolveBuildInfo fills them in
 // from the Go build info embedded by the toolchain: the module version for
-// `go install github.com/nrynss/rustydocs/cmd/rustydocs@latest` (module-proxy
+// `go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest` (module-proxy
 // builds carry no VCS settings), plus the commit for builds made from a local
 // git checkout (#39). date is only ever set via ldflags; see resolveBuildInfo
 // for why vcs.time is deliberately not used.
@@ -144,7 +144,7 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 			"additive on top of the default exclusions")
 		noDefaultExcludes = fs.Bool("no-default-excludes", false, "Scan everything: turn off the default exclusions "+
 			"(dot-directories, "+strings.Join(config.DefaultExcludeDirNames(), "/")+", directories holding their own .git, "+
-			"and files git ignores). --exclude-dirs / --exclude-patterns still apply. "+
+			"and files git ignores). --exclude-dirs and the exclude_patterns config option still apply. "+
 			"Config-file spelling: \"no_default_excludes\"")
 		extensions  = fs.String("extensions", "", "Comma-separated documentation extensions to analyze (default: from profile)")
 		profile     = fs.String("profile", "", "Documentation profile: "+strings.Join(config.Profiles(), ", ")+" (default: auto-detect)")

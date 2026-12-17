@@ -1,0 +1,64 @@
+name: Documentation freshness
+
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+    env:
+      CONTENT_DIR: docs
+      THRESHOLD_DAYS: "90"
+      FAIL_ON_CRITICAL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Git blame needs full history.
+          persist-credentials: false
+
+      - name: Install rustydocs
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: "0.8.0"
+        run: |
+          archive="rustydocs_${VERSION}_linux_amd64.tar.gz"
+          gh release download "v$VERSION" --repo noemaforge/rustydocs \
+            --pattern "$archive" --pattern checksums.txt
+          awk -v file="$archive" '$2 == file' checksums.txt | sha256sum --check -
+          tar -xzf "$archive" rustydocs
+
+      - name: Analyze documentation
+        run: |
+          "$RUNNER_TEMP/rustydocs" --content-dir "$CONTENT_DIR" \
+            --threshold-days "$THRESHOLD_DAYS" --output-dir "$RUNNER_TEMP/reports"
+
+      - name: Save Markdown, HTML and JSON reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rustydocs
+          path: ${{ runner.temp }}/reports/
+          if-no-files-found: error
+
+      - name: Summarize results and apply policy
+        run: |
+          report="$RUNNER_TEMP/reports/stale-docs.json"
+          jq -r '.summary | "### Documentation freshness\n\(.stale_sections) stale of \(.total_sections) sections, \(.unknown_sections) unknown."' "$report" >> "$GITHUB_STEP_SUMMARY"
+          if ! jq -e '.coverage.analyzed_files > 0 and .coverage.failed_files == 0 and
+              all(.repositories[]; .shallow == false) and
+              all(.files[]; .history_status == "available")' "$report" > /dev/null; then
+            echo "::error::Scan incomplete. Check the content directory, Git history and report diagnostics."
+            exit 1
+          fi
+          if [[ "$FAIL_ON_CRITICAL" == "true" ]]; then
+            jq -e 'all(.files[].sections[]; (.is_stale and .severity == "critical") | not)' "$report" > /dev/null || {
+              echo "::error::Critical stale sections found. See the rustydocs artifact."
+              exit 1
+            }
+          fi

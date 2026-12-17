@@ -9,10 +9,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/nrynss/rustydocs/internal/analyzer"
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/git"
-	"github.com/nrynss/rustydocs/internal/parser"
+	"github.com/noemaforge/rustydocs/internal/analyzer"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/parser"
 )
 
 func TestEscapeMDCell(t *testing.T) {

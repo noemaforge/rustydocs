@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/nrynss/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/git"
 )
 
 // SupportIssue qualifies a rendered dependency whose supporting evidence is

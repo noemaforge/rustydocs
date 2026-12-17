@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-17
+
+### Added
+
+- Install on macOS or Linux with `brew install noemaforge/tap/rustydocs` (#32).
+- A [GitHub Actions workflow](examples/rustydocs.yml) for pull requests and
+  scheduled scans, with report artifacts and an optional critical-section gate.
+
+### Changed
+
+- Rustydocs moved to [NoemaForge](https://github.com/noemaforge/rustydocs).
+  Update Go install commands to
+  `go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest`.
+  Scripts using the previous module path should pin `v0.7.1` until they migrate.
+- Use `ghcr.io/noemaforge/rustydocs:v0.8.0` for this container release.
+  The old image's `latest` tag will no longer receive updates.
+
+### Fixed
+
+- Comments in YAML and TOML frontmatter no longer create false headings.
+- The help for `--no-default-excludes` now identifies `exclude_patterns` as
+  a configuration file option (#87).
+
 ## [0.7.1] - 2026-10-08
 
 ### Fixed
@@ -544,7 +567,7 @@ components, of which 0.4.0 found not one.
   before. The bound applies to both auto-detection and `Profile.DetectRoot`
   (#11).
 - `--version` no longer prints `rustydocs dev` for binaries installed with
-  `go install github.com/nrynss/rustydocs/cmd/rustydocs@latest`; it reports
+  `go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest`; it reports
   the module version from `runtime/debug.ReadBuildInfo`. Builds made from a
   local clone without ldflags (`go build ./cmd/rustydocs`) additionally fall
   back to the embedded VCS info for the commit (12-char revision, with a
@@ -669,14 +692,15 @@ components, of which 0.4.0 found not one.
 ## [0.2.0] - 2025
 
 Earlier releases predate this changelog; see the
-[git history](https://github.com/nrynss/rustydocs/commits/main) and
-[releases](https://github.com/nrynss/rustydocs/releases).
+[git history](https://github.com/noemaforge/rustydocs/commits/main) and
+[releases](https://github.com/noemaforge/rustydocs/releases).
 
-[Unreleased]: https://github.com/nrynss/rustydocs/compare/v0.7.1...HEAD
-[0.7.1]: https://github.com/nrynss/rustydocs/compare/v0.7.0...v0.7.1
-[0.7.0]: https://github.com/nrynss/rustydocs/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/nrynss/rustydocs/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/nrynss/rustydocs/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/nrynss/rustydocs/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/nrynss/rustydocs/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/nrynss/rustydocs/releases/tag/v0.2.0
+[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/noemaforge/rustydocs/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/noemaforge/rustydocs/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/noemaforge/rustydocs/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/noemaforge/rustydocs/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/noemaforge/rustydocs/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/noemaforge/rustydocs/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/noemaforge/rustydocs/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/noemaforge/rustydocs/releases/tag/v0.2.0

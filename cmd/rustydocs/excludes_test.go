@@ -3,14 +3,26 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
+
+func TestExclusionHelp(t *testing.T) {
+	var out, errb bytes.Buffer
+	if err := runArgs([]string{"--help"}, &out, &errb); err != flag.ErrHelp {
+		t.Fatalf("runArgs(--help) = %v, want flag.ErrHelp", err)
+	}
+	help := errb.String()
+	if !strings.Contains(help, "exclude_patterns") || strings.Contains(help, "--exclude-patterns") {
+		t.Errorf("help should identify exclude_patterns as a config option:\n%s", help)
+	}
+}
 
 // TestDescribeDefaultExcludes is the pure half of the #69 note: what it says
 // for each combination of counts, and that it says nothing when the defaults

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/git"
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // TestImportedSymbols covers the clause parser: which local bindings each

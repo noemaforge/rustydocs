@@ -20,7 +20,7 @@ make build                                          # build with version ldflags
 # run
 ./rustydocs --content-dir ./docs --output-dir ./reports --threshold-days 90
 ./rustydocs --config config.json
-go install github.com/nrynss/rustydocs/cmd/rustydocs@latest
+go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest
 ```
 
 CI (`.github/workflows/ci.yml`) runs `go build`, `go test`, and `go vet` on Linux, Windows, and macOS, plus a `gofmt` check. The release workflow (`.github/workflows/release.yml`) fires on a `v*` tag and cross-builds linux/darwin/windows × amd64/arm64 with SHA256 checksums. All actions are pinned to commit SHAs.

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/analyzer"
-	"github.com/nrynss/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/analyzer"
+	"github.com/noemaforge/rustydocs/internal/config"
 )
 
 //go:embed templates/report.html

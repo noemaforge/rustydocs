@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/git"
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // TestSupportingScopeRejectsPoisonedCache verifies that cached candidates do

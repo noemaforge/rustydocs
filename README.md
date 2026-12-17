@@ -1,6 +1,6 @@
 # rustydocs
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/nrynss/rustydocs.svg)](https://pkg.go.dev/github.com/nrynss/rustydocs)
+[![Go Reference](https://pkg.go.dev/badge/github.com/noemaforge/rustydocs.svg)](https://pkg.go.dev/github.com/noemaforge/rustydocs)
 
 Find stale documentation using git history. Analyzes your documentation at the section level to identify content that hasn't been updated recently.
 
@@ -18,13 +18,22 @@ Find stale documentation using git history. Analyzes your documentation at the s
 
 ## Installation
 
+### Homebrew (macOS and Linux)
+
+```bash
+brew install noemaforge/tap/rustydocs
+rustydocs --version
+```
+
+### Go
+
 ```bash
 # Build from source (includes version info)
 make build
 ./rustydocs --version
 
 # Or install directly (binary lands in $(go env GOPATH)/bin, or $GOBIN if set)
-go install github.com/nrynss/rustydocs/cmd/rustydocs@latest
+go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest
 rustydocs --version
 ```
 
@@ -39,7 +48,7 @@ release binaries keep all the values set via ldflags.
 
 Tagged releases produced by GoReleaser provide Linux, macOS (`darwin`), and
 Windows archives for both `amd64` and `arm64` on the
-[releases page](https://github.com/nrynss/rustydocs/releases).
+[releases page](https://github.com/noemaforge/rustydocs/releases).
 Archives are named `rustydocs_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows)
 and contain the `rustydocs` binary (`rustydocs.exe` on Windows), license,
 README, and changelog. Extract the archive and put the binary on your `PATH`.
@@ -70,10 +79,13 @@ expensive CI jobs. Pushing a
 `checksums.txt` with GitHub-generated release notes. Release binaries retain
 the tag version, full commit SHA, and UTC build date; snapshot versions are
 marked as snapshots. Prerelease tags are published as GitHub prereleases.
+Stable releases also update `Formula/rustydocs.rb` in the
+[NoemaForge tap](https://github.com/noemaforge/homebrew-tap) using the archive
+checksums and the `HOMEBREW_TAP_TOKEN` release secret.
 
 ### Container image
 
-The release workflow publishes `ghcr.io/nrynss/rustydocs` for Linux `amd64` and
+The release workflow publishes `ghcr.io/noemaforge/rustydocs` for Linux `amd64` and
 `arm64`. The image contains a prebuilt rustydocs binary, Git, and certificates
 on Alpine; no Go installation is required. Stable releases get their exact
 `vX.Y.Z` tag and `latest`; prereleases get only their exact tag. Prefer an exact
@@ -87,7 +99,7 @@ docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v "$PWD:/src:ro" \
   -v "$PWD/reports:/reports" \
-  ghcr.io/nrynss/rustydocs:latest \
+  ghcr.io/noemaforge/rustydocs:latest \
   --content-dir /src/docs --output-dir /reports
 ```
 
@@ -107,7 +119,7 @@ ages. The container analyzes the existing checkout; it does not clone or fetch.
 Docker Desktop/Colima must have file-sharing access to the mounted directories.
 
 Local snapshot builds also create images tagged
-`ghcr.io/nrynss/rustydocs:<snapshot-version>-amd64` and `-arm64`. CI tests both
+`ghcr.io/noemaforge/rustydocs:<snapshot-version>-amd64` and `-arm64`. CI tests both
 against mounted repositories, including file ownership, missing history,
 shallow-history diagnostics, and writable reports. Run the same smoke test with:
 
@@ -526,7 +538,7 @@ Options:
   --no-default-excludes   Scan everything: turn off the default exclusions
                           (dot-directories, build/dist/node_modules/vendor, directories
                           holding their own .git, and files git ignores).
-                          --exclude-dirs / --exclude-patterns still apply.
+                          --exclude-dirs and the exclude_patterns config option still apply.
                           Config-file spelling: "no_default_excludes"
   --extensions STRING     Comma-separated documentation extensions to analyze (default: from profile)
   --profile NAME          Documentation profile (see --list-profiles; default: auto-detect)
@@ -648,19 +660,17 @@ The report contains no persisted review state or review-status controls.
 
 ## GitHub Actions
 
-Use the JSON output in CI/CD pipelines:
+Copy [the example workflow](examples/rustydocs.yml) to
+`.github/workflows/rustydocs.yml` in your repository. Set `CONTENT_DIR` to
+your documentation directory and adjust `THRESHOLD_DAYS` as needed.
+**Keep `fetch-depth: 0`** so Git blame can see the full history.
 
-```yaml
-- name: Check documentation freshness
-  run: |
-    rustydocs --content-dir ./docs --output-dir ./reports
-
-    # Fail if critical stale content exists
-    if jq -e '.files[].sections[] | select(.is_stale and .severity == "critical")' reports/stale-docs.json > /dev/null; then
-      echo "Critical stale documentation found!"
-      exit 1
-    fi
-```
+The workflow runs on pull requests, every Monday, and on manual dispatch.
+It verifies the release archive, writes a job summary, and uploads the Markdown,
+HTML, and JSON reports as the `rustydocs` artifact. An empty or incomplete scan
+fails the job. Stale sections alone do not fail it unless you set
+`FAIL_ON_CRITICAL` to `"true"`, which blocks on critical stale sections.
+Update `VERSION` in the workflow to adopt a new release.
 
 ## License
 

@@ -49,7 +49,7 @@ dockers_v2:
     dockerfile: Dockerfile
     extra_files: [LICENSE]
     images:
-      - ghcr.io/nrynss/rustydocs
+      - ghcr.io/noemaforge/rustydocs
     tags:
       - "{{ if .IsSnapshot }}{{ .Version }}{{ else }}{{ .Tag }}{{ end }}"
       - "{{ if and (not .IsSnapshot) (not .Prerelease) }}latest{{ end }}"
@@ -59,7 +59,7 @@ dockers_v2:
     labels:
       org.opencontainers.image.title: rustydocs
       org.opencontainers.image.description: Section-level documentation staleness analysis using Git history
-      org.opencontainers.image.source: https://github.com/nrynss/rustydocs
+      org.opencontainers.image.source: https://github.com/noemaforge/rustydocs
       org.opencontainers.image.licenses: Apache-2.0
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"

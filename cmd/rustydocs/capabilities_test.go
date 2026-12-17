@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nrynss/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/config"
 )
 
 func TestDescribeUnresolvedReusables_IncludeExampleMetadata(t *testing.T) {

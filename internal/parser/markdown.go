@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/git"
 )
 
 // Chunk represents a chunk of content (paragraph or section) within a markdown file.
@@ -169,8 +169,8 @@ func ParseChunks(content string, linesInfo []git.LineInfo, paragraphLevel bool, 
 	}
 	var headers []header
 
-	for i, line := range contentLines {
-		if match := headerPattern.FindStringSubmatch(line); match != nil {
+	for i := frontmatterLines(contentLines); i < len(contentLines); i++ {
+		if match := headerPattern.FindStringSubmatch(contentLines[i]); match != nil {
 			level := len(match[1])
 			title := strings.TrimSpace(match[2])
 			headers = append(headers, header{

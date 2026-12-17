@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // sectionTitles lists a file's section titles in report order.
