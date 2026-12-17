@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/nrynss/rustydocs/internal/analyzer"
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/report"
+	"github.com/noemaforge/rustydocs/internal/analyzer"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/report"
 )
 
 // Defaults used to detect that an ldflags value was not supplied.
@@ -29,7 +29,7 @@ const (
 // `-ldflags "-X main.version=..."`. When a binary is produced without ldflags,
 // version and commit keep their defaults and resolveBuildInfo fills them in
 // from the Go build info embedded by the toolchain: the module version for
-// `go install github.com/nrynss/rustydocs/cmd/rustydocs@latest` (module-proxy
+// `go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest` (module-proxy
 // builds carry no VCS settings), plus the commit for builds made from a local
 // git checkout (#39). date is only ever set via ldflags; see resolveBuildInfo
 // for why vcs.time is deliberately not used.

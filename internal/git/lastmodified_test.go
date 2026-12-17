@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 func lastModifiedTestEnvironment(t testing.TB) {

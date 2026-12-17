@@ -1,7 +1,7 @@
 package parser
 
 import (
-	"github.com/nrynss/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/config"
 	"reflect"
 	"testing"
 )

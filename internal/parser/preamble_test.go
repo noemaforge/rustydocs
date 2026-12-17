@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/git"
 )
 
 // blameEveryLine fabricates one blame entry per line of content, all stamped

@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/git"
-	"github.com/nrynss/rustydocs/internal/parser"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/parser"
 )
 
 // nowFunc returns the current time. It is a package variable so tests can pin

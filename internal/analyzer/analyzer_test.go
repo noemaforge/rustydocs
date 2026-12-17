@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/nrynss/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/config"
 )
 
 func TestIsContentFile(t *testing.T) {

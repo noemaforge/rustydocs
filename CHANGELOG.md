@@ -544,7 +544,7 @@ components, of which 0.4.0 found not one.
   before. The bound applies to both auto-detection and `Profile.DetectRoot`
   (#11).
 - `--version` no longer prints `rustydocs dev` for binaries installed with
-  `go install github.com/nrynss/rustydocs/cmd/rustydocs@latest`; it reports
+  `go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest`; it reports
   the module version from `runtime/debug.ReadBuildInfo`. Builds made from a
   local clone without ldflags (`go build ./cmd/rustydocs`) additionally fall
   back to the embedded VCS info for the commit (12-char revision, with a
@@ -669,14 +669,15 @@ components, of which 0.4.0 found not one.
 ## [0.2.0] - 2025
 
 Earlier releases predate this changelog; see the
-[git history](https://github.com/nrynss/rustydocs/commits/main) and
-[releases](https://github.com/nrynss/rustydocs/releases).
+[git history](https://github.com/noemaforge/rustydocs/commits/main) and
+[releases](https://github.com/noemaforge/rustydocs/releases).
 
-[Unreleased]: https://github.com/nrynss/rustydocs/compare/v0.7.1...HEAD
-[0.7.1]: https://github.com/nrynss/rustydocs/compare/v0.7.0...v0.7.1
-[0.7.0]: https://github.com/nrynss/rustydocs/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/nrynss/rustydocs/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/nrynss/rustydocs/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/nrynss/rustydocs/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/nrynss/rustydocs/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/nrynss/rustydocs/releases/tag/v0.2.0
+[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/noemaforge/rustydocs/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/noemaforge/rustydocs/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/noemaforge/rustydocs/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/noemaforge/rustydocs/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/noemaforge/rustydocs/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/noemaforge/rustydocs/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/noemaforge/rustydocs/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/noemaforge/rustydocs/releases/tag/v0.2.0

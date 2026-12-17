@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/nrynss/rustydocs/internal/git"
-	"github.com/nrynss/rustydocs/internal/parser"
+	"github.com/noemaforge/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/parser"
 )
 
 // Location never contains a runner-specific absolute path.

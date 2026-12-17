@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // TestGetFileLastModified_SymlinkedPath is a regression test: when the file path

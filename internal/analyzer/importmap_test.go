@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // TestAnalyze_MintlifyImportMap is the end-to-end proof of #68: a

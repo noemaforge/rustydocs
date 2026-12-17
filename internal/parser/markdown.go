@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/git"
 )
 
 // Chunk represents a chunk of content (paragraph or section) within a markdown file.

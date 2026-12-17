@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nrynss/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/git"
 )
 
 // Dependency is one rendered reference occurrence, with every supporting file

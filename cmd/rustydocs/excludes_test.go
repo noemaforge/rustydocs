@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/testutil"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // TestDescribeDefaultExcludes is the pure half of the #69 note: what it says

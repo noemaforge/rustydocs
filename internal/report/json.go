@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nrynss/rustydocs/internal/analyzer"
-	"github.com/nrynss/rustydocs/internal/config"
-	"github.com/nrynss/rustydocs/internal/parser"
+	"github.com/noemaforge/rustydocs/internal/analyzer"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/parser"
 )
 
 // nowFunc is retained for callers constructing legacy in-memory results without
