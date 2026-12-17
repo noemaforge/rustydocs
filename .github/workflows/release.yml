@@ -95,3 +95,27 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate Homebrew formula for stable releases
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: python3 scripts/homebrew.py > dist/rustydocs.rb
+
+      - name: Check out the shared Homebrew tap
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: noemaforge/homebrew-tap
+          path: homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      - name: Publish Homebrew formula
+        if: ${{ !contains(github.ref_name, '-') }}
+        working-directory: homebrew-tap
+        run: |
+          cp ../dist/rustydocs.rb Formula/rustydocs.rb
+          git add Formula/rustydocs.rb
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "rustydocs $GITHUB_REF_NAME"
+          git push origin HEAD:main

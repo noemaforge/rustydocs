@@ -18,6 +18,15 @@ Find stale documentation using git history. Analyzes your documentation at the s
 
 ## Installation
 
+### Homebrew (macOS and Linux)
+
+```bash
+brew install noemaforge/tap/rustydocs
+rustydocs --version
+```
+
+### Go
+
 ```bash
 # Build from source (includes version info)
 make build
@@ -70,6 +79,9 @@ expensive CI jobs. Pushing a
 `checksums.txt` with GitHub-generated release notes. Release binaries retain
 the tag version, full commit SHA, and UTC build date; snapshot versions are
 marked as snapshots. Prerelease tags are published as GitHub prereleases.
+Stable releases also update `Formula/rustydocs.rb` in the
+[NoemaForge tap](https://github.com/noemaforge/homebrew-tap) using the archive
+checksums and the `HOMEBREW_TAP_TOKEN` release secret.
 
 ### Container image
 
@@ -648,19 +660,17 @@ The report contains no persisted review state or review-status controls.
 
 ## GitHub Actions
 
-Use the JSON output in CI/CD pipelines:
+Copy [the example workflow](examples/rustydocs.yml) to
+`.github/workflows/rustydocs.yml` in your repository. Set `CONTENT_DIR` to
+your documentation directory and adjust `THRESHOLD_DAYS` as needed.
+**Keep `fetch-depth: 0`** so Git blame can see the full history.
 
-```yaml
-- name: Check documentation freshness
-  run: |
-    rustydocs --content-dir ./docs --output-dir ./reports
-
-    # Fail if critical stale content exists
-    if jq -e '.files[].sections[] | select(.is_stale and .severity == "critical")' reports/stale-docs.json > /dev/null; then
-      echo "Critical stale documentation found!"
-      exit 1
-    fi
-```
+The workflow runs on pull requests, every Monday, and on manual dispatch.
+It verifies the release archive, writes a job summary, and uploads the Markdown,
+HTML, and JSON reports as the `rustydocs` artifact. An empty or incomplete scan
+fails the job. Stale sections alone do not fail it unless you set
+`FAIL_ON_CRITICAL` to `"true"`, which blocks on critical stale sections.
+Update `VERSION` in the workflow to adopt a new release.
 
 ## License
 

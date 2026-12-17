@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-17
+
+### Added
+
+- Install on macOS or Linux with `brew install noemaforge/tap/rustydocs` (#32).
+- A [GitHub Actions workflow](examples/rustydocs.yml) for pull requests and
+  scheduled scans, with report artifacts and an optional critical-section gate.
+
+### Changed
+
+- Rustydocs moved to [NoemaForge](https://github.com/noemaforge/rustydocs).
+  Update Go install commands to
+  `go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest`.
+  Scripts using the previous module path should pin `v0.7.1` until they migrate.
+- Use `ghcr.io/noemaforge/rustydocs:v0.8.0` for this container release.
+  The old image's `latest` tag will no longer receive updates.
+
+### Fixed
+
+- Comments in YAML and TOML frontmatter no longer create false headings.
+- The help for `--no-default-excludes` now identifies `exclude_patterns` as
+  a configuration file option (#87).
+
 ## [0.7.1] - 2026-10-08
 
 ### Fixed
