@@ -24,12 +24,18 @@ func TestReviewDivergedHead(t *testing.T) {
 	t.Chdir(repo.Dir)
 	runGit := func(args ...string) string {
 		t.Helper()
-		data, err := exec.Command("git", args...).CombinedOutput()
+		// Git can warn about line endings on stderr even on success.
+		cmd := exec.Command("git", args...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		data, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("git %v: %v %s", args, err, data)
+			t.Fatalf("git %v: %v %s", args, err, stderr.String())
 		}
 		return strings.TrimSpace(string(data))
 	}
+	runGit("config", "core.autocrlf", "true")
+	runGit("config", "core.safecrlf", "warn")
 	before := time.Now().AddDate(-2, 0, 0)
 	page := "# Setup\nOld instructions\n\n## Use\nfirst\nsecond\nthird\nfourth\nfifth\nold text\nlast\n"
 	repo.Commit(before, "common", map[string]string{
@@ -52,7 +58,8 @@ func TestReviewDivergedHead(t *testing.T) {
 	base := runGit("rev-parse", "HEAD")
 	repo.Write("docs/page.mdx", "# Dirty local page\n")
 	runGit("add", "docs/page.mdx")
-	repo.Write("docs/page.mdx", "# Another local edit\n")
+	const unstaged = "# Another local edit\n"
+	repo.Write("docs/page.mdx", unstaged)
 	status := runGit("status", "--porcelain")
 	trusted := filepath.Join(t.TempDir(), "trusted.json")
 	if err := os.WriteFile(trusted, []byte(`{"profile":"mintlify","content_dir":"docs","exclude_dirs":["private"]}`), 0600); err != nil {
@@ -111,9 +118,12 @@ func TestReviewDivergedHead(t *testing.T) {
 		sections[1].StartLine != 4 || sections[1].EndLine != 11 || sections[1].IsStale {
 		t.Fatalf("expected full head page including stale first section: %+v", sections)
 	}
-	if runGit("rev-parse", "HEAD") != base || runGit("status", "--porcelain") != status ||
-		runGit("show", ":docs/page.mdx") != "# Dirty local page" || runGit("diff", "--name-only") != "docs/page.mdx" {
-		t.Fatal("review modified caller checkout or index")
+	if gotHead, gotStatus, gotIndex, gotDiff := runGit("rev-parse", "HEAD"), runGit("status", "--porcelain"), runGit("show", ":docs/page.mdx"), runGit("diff", "--name-only"); gotHead != base || gotStatus != status || gotIndex != "# Dirty local page" || gotDiff != "docs/page.mdx" {
+		t.Fatalf("review modified caller checkout or index: head=%q (want %q) status=%q (want %q) index=%q diff=%q",
+			gotHead, base, gotStatus, status, gotIndex, gotDiff)
+	}
+	if data, err := os.ReadFile(repo.Path("docs/page.mdx")); err != nil || string(data) != unstaged {
+		t.Fatalf("unexpected working copy after review: %q, %v", data, err)
 	}
 	repo.Commit(time.Now(), "non-doc", map[string]string{"code.go": "package other\n", "docs/page.mdx": page})
 	empty := scan(base, "HEAD")
