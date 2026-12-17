@@ -183,7 +183,9 @@ Open `reports/review.json` in the default output directory. Join
 `review.files` to `files` by repository-relative path to see which lines
 changed and which sections already existed. Deleted pages appear only in
 `review.files`. An empty selection succeeds. Age alone never fails a review.
-See the [JSON contract](docs/json-v2.md#pull-request-reviews) for range semantics.
+Add `--compare` to also write `comparison.json` with section evidence from the
+merge base and head. See the [JSON contract](docs/json-v2.md#pull-request-reviews)
+for range semantics.
 
 ## Compare saved snapshots
 
@@ -193,12 +195,9 @@ Save JSON 2.0 reports from two scans, then compare them:
 rustydocs compare --before last-week.json --after this-week.json --output comparison.json
 ```
 
-The separate comparison artifact includes both section records, independent
-content and dependency changes, freshness causes, and explicit additions,
-removals and unmatched evidence. Duplicate heading identities, missing
-history, partial coverage and configuration changes limit reliable matching.
-A removed or unmatched section is never counted as resolved. The scan schema
-and consumer-owned review state remain unchanged.
+Use snapshots from the same project. The [comparison report](docs/json-v2.md#section-comparison)
+shows changes to the section and its dependencies, along with evidence for any
+change in freshness.
 
 ## Profiles
 

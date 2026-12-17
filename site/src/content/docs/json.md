@@ -39,9 +39,16 @@ jq '.files[].sections[]
 
 ## Compare scans
 
-Keep the repository layout and scan settings consistent. Use `id` to match sections and compare `content_fingerprint` and `dependency_fingerprint` separately. A heading rename or a change to how content is split can change a section's identity. Inspect unmatched sections before treating them as new material.
+In a development build, compare saved reports from the same project.
 
-The [schema contract](https://github.com/noemaforge/rustydocs/blob/main/docs/json-v2.md#portability-identity-and-fingerprints) defines how identifiers and fingerprints are constructed.
+```bash
+rustydocs compare --before last-week.json --after this-week.json --output comparison.json
+```
+
+Use `sections[].change` to see whether a section's own content or a dependency changed.
+Read the before and after records to see how its line range and freshness differ.
+A heading rename can change a section's ID, and duplicate headings can leave a
+match ambiguous. Read the [comparison format](https://github.com/noemaforge/rustydocs/blob/main/docs/json-v2.md#section-comparison) for details.
 
 ## Locate a pull request edit
 

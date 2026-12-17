@@ -30,6 +30,31 @@ A pure rename has no changed lines. Removing text can leave a hunk containing
 only unchanged head lines. The top-level `files[].sections` still covers the
 full selected page in both cases.
 
+## Section comparison
+
+Pass `--compare` to `rustydocs review` to write `comparison.json` alongside
+`review.json`. Both revisions use the effective review settings and the same
+analysis time. The before revision is the Git merge base. For weekly reports,
+pass two saved JSON 2.0 snapshots from the same project to `rustydocs compare`.
+
+```bash
+rustydocs compare --before last-week.json --after this-week.json --output comparison.json
+```
+
+The separate comparison format has version `1.0`. Each row contains the
+section evidence available on each side, including its path, line range and
+dates. `status` identifies matched, added, removed and unmatched sections.
+Matching uses the section ID. A renamed heading or path can change that ID,
+and duplicate headings can make a match ambiguous.
+
+For matched sections, compare `change` with `freshness_cause` to see whether
+a content edit, a dependency change, a different threshold or the passage
+of time affected the result. Read `warnings` and the row's `reason` when coverage
+or configuration limits what can be inferred. A row is `resolved` only when
+the same stale section is now fresh and a change accounts for the transition
+with sufficient evidence. Use the separate scan snapshots for the complete
+coverage diagnostics and repository inventory.
+
 ## Fields
 
 - `version`: `"2.0"`.
