@@ -1,0 +1,38 @@
+---
+title: GitHub Actions
+description: Run a full-history documentation scan on pull requests or on a schedule and optionally fail on critical sections.
+---
+Use the [ready-to-copy workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml) for pull requests, manual runs, and a weekly scan on Monday. The weekly run catches sections that cross the threshold even when nobody edits the repository.
+
+## Add the workflow
+
+1. Save the [raw YAML](https://raw.githubusercontent.com/noemaforge/rustydocs/main/examples/rustydocs.yml) as `.github/workflows/rustydocs.yml` in your repository.
+2. Set `CONTENT_DIR` to the directory to scan, relative to the repository root.
+3. Keep `fetch-depth: 0` in the checkout step. Git blame needs full history.
+4. Open a pull request and check the **Documentation freshness** job summary. Download the **rustydocs** artifact to inspect all three reports.
+
+The example runs on an Ubuntu x64 runner with read-only repository access. It downloads the pinned release archive from GitHub, verifies its SHA-256 digest against the release checksum file, and extracts the binary.
+
+## Choose a policy
+
+For a Starlight site, the job's environment might look like this.
+
+```yaml
+env:
+  CONTENT_DIR: site/src/content/docs
+  THRESHOLD_DAYS: "90"
+  FAIL_ON_CRITICAL: "false"
+```
+
+Start with the gate disabled to see how much review work exists. The example uploads reports before checking the policy.
+
+- **Incomplete scans** fail when no files were analyzed, a file failed, the checkout is shallow or its shallow status is unknown, or a file has missing or partial history.
+- **Critical stale sections** fail the job only when `FAIL_ON_CRITICAL` is `"true"`. The policy applies to every scanned page, including pages untouched by the pull request.
+
+To enforce the result on merges, make the job a required check in your repository rules. If incomplete scans fail unexpectedly, start with [troubleshooting](../troubleshooting/).
+
+## Use a shared configuration
+
+Commit a [configuration file](../configuration/) in your repository. Add `--config rustydocs.json` to the analysis command. Keep `--output-dir "$RUNNER_TEMP/reports"` so the upload and policy steps can find the reports. Remove the content directory and threshold flags if the file should control those settings.
+
+The copy in your repository is independent. Update `VERSION` in its install step when adopting another release.

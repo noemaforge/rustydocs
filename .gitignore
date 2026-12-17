@@ -49,3 +49,7 @@ reports/
 # Agent instruction files kept locally rather than checked in
 # (CLAUDE.md is tracked; these are per-developer)
 AGENTS.md
+
+# Astro documentation site
+/site/node_modules/
+/site/.astro/

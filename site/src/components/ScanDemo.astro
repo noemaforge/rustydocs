@@ -1,0 +1,91 @@
+---
+const { title, hero } = Astro.locals.starlightRoute.entry.data;
+const sections = [
+  { title: 'Install the CLI', age: 1 },
+  { title: 'Configure access', age: 67 },
+  { title: 'Rotate keys', age: 142 },
+  { title: 'Upgrade from v1', age: 237 },
+];
+const threshold = 90;
+---
+<div class="intro">
+  <div>
+    <h1 id="_top" data-page-title>{title}</h1>
+    <p>{hero?.tagline}</p>
+    <nav aria-label="Getting started">
+      <a href="./quickstart/">Run your first scan</a>
+      <a href="./installation/">Installation</a>
+    </nav>
+  </div>
+  <section class="sample" aria-label="Interactive example report">
+    <div class="file">
+      <svg width="19" height="21" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M3 2h9l5 5v13H3zM11 2v6h6M6 12h8m-8 4h5"/>
+      </svg>
+      <span>docs/setup.md</span>
+      <span class="example">Example</span>
+    </div>
+    <div class="rows">
+      {sections.map(({ title, age }) => (
+        <div data-age={age} data-stale={age > threshold}>
+          <span>{title}</span>
+          <span class="days">{age} {age === 1 ? 'day' : 'days'}</span>
+          <span class="status">{age > threshold ? 'Stale' : 'Fresh'}</span>
+        </div>
+      ))}
+    </div>
+    <div class="policy">
+      <label for="days">Flag sections older than</label>
+      <select id="days">
+        {[30, 90, 180, 365].map(days => <option value={days} selected={days === threshold}>{days} days</option>)}
+      </select>
+    </div>
+    <div class="result">
+      <code>--threshold-days <span id="limit">{threshold}</span></code>
+      <output for="days">2 of 4 stale</output>
+    </div>
+  </section>
+</div>
+<script>
+  const select = document.querySelector<HTMLSelectElement>('#days')!;
+  const rows = document.querySelectorAll<HTMLElement>('[data-age]');
+  function update() {
+    let count = 0;
+    for (const row of rows) {
+      const stale = Number(row.dataset.age) > Number(select.value);
+      if (stale) count++;
+      row.dataset.stale = String(stale);
+      row.querySelector('.status')!.textContent = stale ? 'Stale' : 'Fresh';
+    }
+    document.querySelector('#limit')!.textContent = select.value;
+    document.querySelector('output[for="days"]')!.textContent = count + ' of ' + rows.length + ' stale';
+  }
+  select.addEventListener('change', update);
+  update();
+</script>
+<style>
+  .intro { display: grid; grid-template-columns: 1fr 1.05fr; align-items: center; gap: 6%; padding-block: clamp(2rem, 6vw, 5rem) 2rem; }
+  h1 { font-size: clamp(2.6rem, 4.8vw, 4rem); font-weight: 800; letter-spacing: -.055em; line-height: 1.06; color: var(--sl-color-white); text-wrap: balance; }
+  p { margin-block: 1.35rem 1.7rem; font-size: 1.12rem; max-width: 42ch; line-height: 1.62; }
+  nav { display: flex; flex-wrap: wrap; align-items: center; gap: 1.4rem; }
+  a { font-weight: 650; text-underline-offset: .22em; color: var(--rd-link); }
+  a:first-child { padding: .65rem 1.1rem; background: var(--sl-color-accent); color: var(--sl-color-black); border-radius: .55rem; text-decoration: none; }
+  a:first-child:hover { background: var(--sl-color-accent-high); }
+  .sample { min-width: 0; border: 1px solid var(--rd-rule); border-radius: 1rem; background: var(--sl-color-black); box-shadow: 0 12px 32px #0f253a0c; overflow: hidden; font-size: .94rem; }
+  .file, .policy, .result, .rows>div { display: flex; align-items: center; gap: .7rem; }
+  .file, .result { background: var(--sl-color-gray-6); padding: .85rem 1.2rem; }
+  .file { font-family: var(--sl-font-mono); font-size: .86rem; color: var(--sl-color-white); }
+  .example { font: 500 .84rem var(--sl-font); color: var(--sl-color-gray-3); margin-left: auto; }
+  .rows, .policy { padding-inline: 1.2rem; }
+  .rows>div { padding-block: .76rem; border-bottom: 1px solid var(--rd-rule); font-weight: 550; color: var(--sl-color-white); }
+  .days { margin-left: auto; font-weight: 400; font-size: .86rem; color: var(--sl-color-gray-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .status { width: 3.6rem; text-align: center; color: var(--sl-color-gray-2); background: var(--sl-color-gray-6); font-size: .81rem; padding: .06rem .25rem; border-radius: .3rem; }
+  [data-stale="true"] .status { color: var(--sl-color-accent-high); background: var(--sl-color-accent-low); font-weight: 700; }
+  .policy, .result { justify-content: space-between; flex-wrap: wrap; }
+  .policy { padding-block: .9rem; }
+  select { font: inherit; background: var(--sl-color-black); color: var(--sl-color-white); border: 1px solid var(--sl-color-gray-4); border-radius: .4rem; padding: .28rem .45rem; cursor: pointer; }
+  .result { background: #0f253a; color: white; font-size: .85rem; }
+  code { font: .82rem var(--sl-font-mono); color: #ffb38b; }
+  @media (max-width: 52rem) { .intro { grid-template-columns: 1fr; gap: 2rem; } h1 { max-width: 15ch; } p { max-width: 54ch; } }
+  @media (max-width: 30rem) { .file, .rows, .policy, .result { padding-inline: .8rem; } .rows>div { gap: .45rem; } .sample, .days, code { font-size: .8rem; } nav { gap: 1rem; } }
+</style>

@@ -1,0 +1,39 @@
+---
+title: Read the reports
+description: Interpret section ages, unknown history, severity levels, and changes from shared snippets.
+---
+A scan writes three views of the same results to the output directory, which defaults to `./reports`.
+
+| File | Best for |
+| --- | --- |
+| `stale-docs.html` | Opening a self-contained report in your browser |
+| `stale-docs.md` | Sharing a review list in a pull request |
+| `stale-docs.json` | Filtering every analyzed section in scripts and CI |
+
+## Check coverage first
+
+Check for failed files, missing history, a shallow checkout, or an unexpected file count. A zero stale count can also mean that no files matched. Sections without usable dates are **unknown**. A partial history means some evidence was unavailable, even if a date appears.
+
+## How a section gets its age
+
+Rustydocs groups lines under Markdown headings beginning with `#`. A new heading starts a new section, including a nested heading. Heading examples in fenced code blocks stay inside the surrounding section. Prose before the first heading gets its own preamble.
+
+In section mode, a page with no headings has one body section. Closed YAML or TOML frontmatter stays out of the body unless the page only contains frontmatter. Use `--paragraph-level` to split content at blank lines for a closer look.
+
+Rustydocs uses Git blame to find the newest committed change to the section's lines. When the section uses [shared content](../includes/), a newer supporting file can advance its effective date. The scan compares that date with the same cutoff across all three reports.
+
+| Example section | Own change | Shared content | Effective age |
+| --- | --- | --- | --- |
+| Install | 1 day ago | None | 1 day |
+| Configure access | 210 days ago | 12 days ago | 12 days |
+| Rotate keys | 142 days ago | None | 142 days |
+
+With a 90-day threshold, only **Rotate keys** is stale. Review the surrounding prose in **Configure access** if the change to shared content was unrelated to those instructions.
+
+## Prioritize the review
+
+By default, warning starts at 90 days, caution at 180, and critical at 365. Each tier starts at its configured age. The separate stale flag compares the precise timestamp with the reporting cutoff. Use `is_stale` to select the review list, then `severity` to prioritize it.
+
+For example, with `--threshold-days 180`, a 120-day-old section can have warning severity while staying outside the review list.
+
+See the [JSON reference](../json/) for queries or [configuration](../configuration/) to change the thresholds.
