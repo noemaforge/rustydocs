@@ -36,3 +36,31 @@ To enforce the result on merges, make the job a required check in your repositor
 Commit a [configuration file](../configuration/) in your repository. Add `--config rustydocs.json` to the analysis command. Keep `--output-dir "$RUNNER_TEMP/reports"` so the upload and policy steps can find the reports. Remove the content directory and threshold flags if the file should control those settings.
 
 The copy in your repository is independent. Update `VERSION` in its install step when adopting another release.
+
+## Review only changed pages
+
+The `review` command requires a development build. The pinned v0.8.0 workflow
+above still runs full scans. Keep that full scan for weekly reports so pages
+can be flagged as they age.
+
+For a pull request, use a trusted Rustydocs binary and fetch both commits
+with full history. The following step assumes your base branch has a
+`rustydocs.json` file. It reads that file from the base commit so the pull
+request cannot change its own exclusions.
+
+```yaml
+- name: Review changed documentation
+  if: github.event_name == 'pull_request'
+  env:
+    BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  run: |
+    git show "$BASE_SHA:rustydocs.json" > "$RUNNER_TEMP/trusted.json"
+    rustydocs review --base "$BASE_SHA" --head "$HEAD_SHA" \
+      --config "$RUNNER_TEMP/trusted.json" --output-dir "$RUNNER_TEMP/review"
+```
+
+Use the [review JSON](../json/#locate-a-pull-request-edit) to check the whole
+page and locate the edit. A pull request with no matching pages succeeds.
+Missing revisions, a missing merge base or shallow history fail the command.
+Section age alone never blocks a review.
