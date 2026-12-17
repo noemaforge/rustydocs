@@ -1,0 +1,251 @@
+package main
+
+import (
+	"crypto/rand"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/noemaforge/rustydocs/internal/analyzer"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/report"
+)
+
+// repositoryRelative recognizes aliases above the repository (such as /var
+// on macOS) while leaving paths inside the checkout entirely lexical.
+func repositoryRelative(repo, path string) (rel string, inRepo bool) {
+	if rel, err := filepath.Rel(repo, path); err == nil && filepath.IsLocal(rel) {
+		return rel, true
+	}
+	volume := filepath.VolumeName(path)
+	prefix := volume + string(filepath.Separator)
+	rest := strings.TrimPrefix(strings.TrimPrefix(path, volume), string(filepath.Separator))
+	for rest != "" {
+		var component string
+		component, rest, _ = strings.Cut(rest, string(filepath.Separator))
+		prefix = filepath.Join(prefix, component)
+		resolved, err := filepath.EvalSymlinks(prefix)
+		if err != nil {
+			break
+		}
+		if rel, err := filepath.Rel(repo, resolved); err == nil && filepath.IsLocal(rel) {
+			return filepath.Join(rel, rest), true
+		}
+	}
+	return "", false
+}
+
+// openReviewOutput anchors checkout-relative writes to the repository, even
+// when the requested path contains a symlink. An explicit absolute directory
+// outside the checkout is caller-controlled and may use system path aliases.
+func openReviewOutput(cwd, repo, output string) (*os.Root, error) {
+	path := filepath.Clean(output)
+	absolute := filepath.IsAbs(path)
+	if !absolute {
+		path = filepath.Join(cwd, path)
+	}
+	if rel, ok := repositoryRelative(repo, path); ok {
+		return openCheckoutOutput(repo, rel)
+	}
+	if !absolute {
+		return nil, fmt.Errorf("review output path %q is outside the repository; use an absolute path", output)
+	}
+	if err := os.MkdirAll(path, 0750); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(path)
+}
+
+// Open each component relative to its pinned parent and check that it is
+// still the directory observed by Lstat before using its handle.
+func openCheckoutOutput(repo, rel string) (*os.Root, error) {
+	root, err := os.OpenRoot(repo)
+	if err != nil || rel == "." {
+		return root, err
+	}
+	for component := range strings.SplitSeq(rel, string(filepath.Separator)) {
+		child, err := openCheckoutOutputChild(root, component)
+		_ = root.Close()
+		if err != nil {
+			return nil, err
+		}
+		root = child
+	}
+	return root, nil
+}
+
+func openCheckoutOutputChild(parent *os.Root, component string) (*os.Root, error) {
+	if err := parent.Mkdir(component, 0750); err != nil && !os.IsExist(err) {
+		return nil, err
+	}
+	info, err := parent.Lstat(component)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("output component %q is not a directory", component)
+	}
+	child, err := parent.OpenRoot(component)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := child.Stat(".")
+	if err != nil {
+		_ = child.Close()
+		return nil, err
+	}
+	if !os.SameFile(info, opened) {
+		_ = child.Close()
+		return nil, fmt.Errorf("output directory %q changed while opening it", component)
+	}
+	return child, nil
+}
+
+func writeReviewOutput(dir *os.Root, results *analyzer.Results, cfg *config.Config, review *git.Review) error {
+	const name = "review.json"
+	temporary := ".rustydocs-" + rand.Text()
+	file, err := dir.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Remove(temporary) }()
+	writeErr := report.WriteReviewJSON(file, results, cfg, review)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	// Rename replaces a destination symlink or hard link without opening it.
+	return dir.Rename(temporary, name)
+}
+
+func runReview(argv []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("rustydocs review", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	base := fs.String("base", "", "Base revision (required)")
+	head := fs.String("head", "", "Head revision (required)")
+	configPath := fs.String("config", "", "Trusted JSON configuration file")
+	content := fs.String("content-dir", "", "Content directory relative to the caller")
+	output := fs.String("output-dir", "", "Directory for review.json")
+	profile := fs.String("profile", "", "Documentation profile")
+	extensions := fs.String("extensions", "", "Comma-separated content extensions")
+	if err := fs.Parse(argv); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || *base == "" || *head == "" {
+		return fmt.Errorf("review requires --base and --head and no positional arguments")
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
+	cmd.Dir = cwd
+	raw, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("find repository: %w", err)
+	}
+	repo, err := filepath.EvalSymlinks(strings.TrimSuffix(string(raw), "\n"))
+	if err != nil {
+		return err
+	}
+	cfg := config.DefaultConfig()
+	if *configPath != "" {
+		cfg, err = config.LoadConfig(*configPath)
+		if err != nil {
+			return fmt.Errorf("unable to load trusted config: %w", err)
+		}
+	}
+	if *content != "" {
+		cfg.ContentDir = *content
+	}
+	if cfg.ContentDir == "" {
+		cfg.ContentDir = "."
+	}
+	if *output != "" {
+		cfg.OutputDir = *output
+	}
+	if *profile != "" {
+		cfg.Profile = *profile
+	}
+	if *extensions != "" {
+		cfg.ContentExtensions = strings.Split(*extensions, ",")
+	}
+	// Review always provides sections, independent of scan presentation settings.
+	cfg.FileLevelOnly = false
+	cfg.ParagraphLevel = false
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	rv, err := git.PrepareReview(cwd, *base, *head)
+	if err != nil {
+		return err
+	}
+	defer rv.Close()
+	if err := cfg.MapInputPaths(func(p string) (string, error) {
+		path := filepath.Clean(p)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(cwd, path)
+		}
+		rel, ok := repositoryRelative(repo, path)
+		if !ok {
+			return "", fmt.Errorf("path %q is outside the repository", p)
+		}
+		return rv.Directory(rel)
+	}); err != nil {
+		return err
+	}
+	if info, err := os.Stat(cfg.ContentDir); err != nil {
+		return fmt.Errorf("cannot open review content directory: %w", err)
+	} else if !info.IsDir() {
+		return fmt.Errorf("review content path %q is not a directory", cfg.ContentDir)
+	}
+	if err := cfg.ApplyProfile(); err != nil {
+		return err
+	}
+	cfg.Normalize()
+	selected := []string{}
+	filtered := make([]git.ReviewFile, 0, len(rv.Files))
+	for _, f := range rv.Files {
+		p := filepath.Join(rv.Root, filepath.FromSlash(f.Path))
+		if !analyzer.ReviewFileIncluded(cfg, p) {
+			continue
+		}
+		filtered = append(filtered, f)
+		if f.Status != "deleted" {
+			selected = append(selected, p)
+		}
+	}
+	rv.Files = filtered
+	if err := rv.PopulateRanges(); err != nil {
+		return err
+	}
+	results, err := analyzer.AnalyzeSelected(cfg, selected)
+	if err != nil {
+		return fmt.Errorf("unable to analyze review: %w", err)
+	}
+	v, c, _ := buildInfo()
+	results.ToolVersion, results.BuildRevision = reportBuildInfo(v, c)
+	out := filepath.Join(cfg.OutputDir, "review.json")
+	outputRoot, err := openReviewOutput(cwd, repo, cfg.OutputDir)
+	if err != nil {
+		return fmt.Errorf("unable to open review output directory: %w", err)
+	}
+	defer func() { _ = outputRoot.Close() }()
+	if err := writeReviewOutput(outputRoot, results, cfg, rv); err != nil {
+		return fmt.Errorf("unable to write review report: %w", err)
+	}
+	fmt.Fprintf(stdout, "Review report generated: %s\n", out)
+	return nil
+}

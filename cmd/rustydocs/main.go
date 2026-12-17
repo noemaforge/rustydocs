@@ -128,6 +128,9 @@ func run() error {
 // stdout and diagnostics to stderr. It uses its own FlagSet (rather than the
 // global flag.CommandLine) so it is reentrant and can be driven from tests.
 func runArgs(argv []string, stdout, stderr io.Writer) error {
+	if len(argv) > 0 && argv[0] == "review" {
+		return runReview(argv[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("rustydocs", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 

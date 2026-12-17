@@ -3,8 +3,32 @@
 The `version` field is the schema version, independent of the CLI release. A
 report is a complete single-run snapshot, not a previous-run comparison or a
 review database. No document bodies, remote URLs, credentials or absolute
-checkout paths are exported. Keep the working tree stable during a scan; Git
-metadata and content are collected during analysis, without pinning HEAD.
+checkout paths are exported. Keep the working tree stable during an ordinary
+scan because Rustydocs reads Git metadata and content without pinning HEAD.
+
+## Pull request reviews
+
+`rustydocs review` writes `review.json` with the same schema version and an
+additional `review` object. Its `base`, `head` and `merge_base` are resolved
+commit IDs. Selection compares `merge_base` to `head`. Only regular files are
+materialized in the temporary head tree. Symlinks and submodules are omitted.
+
+Match `review.files[].path` to `files[].path` by repository-relative path.
+The status is `added`, `modified`, `renamed` or `deleted`. Renames include
+`old_path`. A deletion keeps its original path and has no head ranges or
+top-level file record. An empty selection has two empty file arrays.
+
+For a head file, treat omitted range lists as empty. Each range has one-based,
+inclusive `start` and `end` fields. Classify a line in this order.
+
+1. A line in `changed_lines` was added or replaced.
+2. A remaining line in `hunk_lines` is unchanged context. Hunks use three
+   lines of surrounding context where available.
+3. All other lines predate the edit and lie outside its hunks.
+
+A pure rename has no changed lines. Removing text can leave a hunk containing
+only unchanged head lines. The top-level `files[].sections` still covers the
+full selected page in both cases.
 
 ## Fields
 

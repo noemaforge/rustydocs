@@ -193,6 +193,22 @@ func LoadConfig(path string) (*Config, error) {
 	return cfg, nil
 }
 
+// MapInputPaths translates filesystem input paths, including the deprecated
+// Hugo alias, without changing the caller's output directory.
+func (c *Config) MapInputPaths(mapPath func(string) (string, error)) error {
+	for _, p := range []*string{&c.ContentDir, &c.ProjectRoot, &c.ReusablesDir, &c.Reusables.Dir, &c.legacyHugoRoot} {
+		if *p == "" {
+			continue
+		}
+		mapped, err := mapPath(*p)
+		if err != nil {
+			return err
+		}
+		*p = mapped
+	}
+	return nil
+}
+
 // Validate checks the configuration for errors.
 func (c *Config) Validate() error {
 	// Validate ThresholdDays

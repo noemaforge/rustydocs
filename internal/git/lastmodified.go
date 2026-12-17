@@ -29,7 +29,7 @@ func (c *FileInfoCache) lookupFileLastModified(path string) (*FileInfo, error) {
 			return info, nil
 		}
 	}
-	return GetFileLastModified(path)
+	return getFileLastModified(path, c.review)
 }
 
 // Select the repository from the original parent before resolving the target,

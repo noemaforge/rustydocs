@@ -621,15 +621,22 @@ func analyzeFile(filePath string, cfg *config.Config, baseDir string, cache *git
 
 // analyzeFileAt analyzes one file against the shared scan instant and Git cache.
 func analyzeFileAt(filePath string, cfg *config.Config, baseDir string, cache *git.FileInfoCache, now time.Time) (FileAnalysis, error) {
+	return analyzeFileMode(filePath, cfg, baseDir, cache, now, false)
+}
+
+func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache *git.FileInfoCache, now time.Time, review bool) (FileAnalysis, error) {
 	thresholdDate := now.Add(-time.Duration(cfg.ThresholdDays) * 24 * time.Hour)
 
 	// Get file-level info
-	fileInfo, _ := cache.FileLastModified(filePath)
+	fileInfo, fileInfoErr := cache.FileLastModified(filePath)
 
 	// Read file content
 	content, err := os.ReadFile(filepath.Clean(filePath))
 	if err != nil {
 		rel, _ := filepath.Rel(baseDir, filePath)
+		if review {
+			return FileAnalysis{}, fmt.Errorf("cannot read review file %q: %w", rel, err)
+		}
 		return FileAnalysis{Path: filePath, RelativePath: filepath.ToSlash(rel), FileInfo: fileInfo, HistoryMissing: fileInfo == nil, AnalysisStatus: "failed", Diagnostics: []Diagnostic{{Code: "file_read_failed", Severity: "warning", Message: "Unable to read content file"}}}, nil
 	}
 
@@ -697,8 +704,16 @@ func analyzeFileAt(filePath string, cfg *config.Config, baseDir string, cache *g
 
 	if !cfg.FileLevelOnly {
 		var blameErr error
-		linesInfo, blameErr = git.GetBlameInfo(filePath)
+		switch {
+		case !review:
+			linesInfo, blameErr = git.GetBlameInfo(filePath)
+		case len(content) > 0:
+			linesInfo, blameErr = git.GetReviewBlameInfo(filePath)
+		}
 		if blameErr != nil {
+			if review {
+				return FileAnalysis{}, fmt.Errorf("incomplete Git history for review file %q: %w", relativePath, blameErr)
+			}
 			// Git blame failed - file may not be tracked, or git error occurred
 			// Continue with empty linesInfo, sections will have no line-level timestamps
 			linesInfo = nil
@@ -715,7 +730,9 @@ func analyzeFileAt(filePath string, cfg *config.Config, baseDir string, cache *g
 			committed = append(committed, line)
 		}
 		linesInfo = committed
-		if cfg.ParagraphLevel {
+		if review {
+			sections = parser.ParseReviewSections(string(content), linesInfo, rp)
+		} else if cfg.ParagraphLevel {
 			sections = parser.ParseChunks(string(content), linesInfo, true, rp)
 		} else {
 			sections = parser.ParseSections(string(content), linesInfo, rp)
@@ -854,6 +871,12 @@ func analyzeFileAt(filePath string, cfg *config.Config, baseDir string, cache *g
 	// staleness is unknown for this file — record it so it is reported as such
 	// instead of silently passing as fresh. See #55.
 	historyMissing := fileInfo == nil && len(linesInfo) == 0
+	if review && historyMissing {
+		if fileInfoErr != nil {
+			return FileAnalysis{}, fmt.Errorf("incomplete Git history for review file %q: %w", relativePath, fileInfoErr)
+		}
+		return FileAnalysis{}, fmt.Errorf("incomplete Git history for review file %q: no covering commit", relativePath)
+	}
 
 	return FileAnalysis{
 		Path:                 filePath,
@@ -905,6 +928,50 @@ func Analyze(cfg *config.Config) (*Results, error) {
 
 // AnalyzeWithProgress runs analysis with progress reporting.
 func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results, error) {
+	return analyzeSelected(cfg, progress, nil)
+}
+
+// AnalyzeSelected analyzes only the absolute paths in files. An empty slice
+// is an intentionally empty selection; nil is reserved for ordinary scans.
+func AnalyzeSelected(cfg *config.Config, files []string) (*Results, error) {
+	selected := make(map[string]bool, len(files))
+	for _, f := range files {
+		selected[filepath.Clean(f)] = true
+	}
+	return analyzeSelected(cfg, nil, selected)
+}
+
+// ReviewFileIncluded applies selection rules to a candidate, including deleted paths.
+func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
+	base, err := filepath.Abs(cfg.ContentDir)
+	if err != nil {
+		return false
+	}
+	filePath, err = filepath.Abs(filePath)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(base, filePath)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	if !isContentFile(filePath, contentExtensionSet(cfg.ContentExtensions)) || shouldExclude(filePath, cfg, base) {
+		return false
+	}
+	if !cfg.NoDefaultExcludes {
+		dir := base
+		parts := strings.Split(rel, string(filepath.Separator))
+		for _, part := range parts[:len(parts)-1] {
+			dir = filepath.Join(dir, part)
+			if isDefaultExcludedDir(dir, part) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool) (*Results, error) {
 	analysisTime := nowFunc()
 	if cfg.ContentDir == "" {
 		return nil, os.ErrInvalid
@@ -988,6 +1055,9 @@ func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results,
 			return nil
 		}
 		if isContentFile(filePath, extSet) {
+			if selected != nil && !selected[filepath.Clean(filePath)] {
+				return nil
+			}
 			if shouldExclude(filePath, cfg, baseDir) {
 				excluded++
 			} else {
@@ -1013,16 +1083,23 @@ func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results,
 	// An ignored file is not tracked documentation, so blame has nothing to say
 	// about it and analyzing it only manufactures an "unknown" row. A tree that
 	// is not a git repository (a supported case, reported as unknown) answers
-	// with an error and is simply not filtered (#69).
-	if !cfg.NoDefaultExcludes {
+	// with an error and is simply not filtered (#69). A review selection
+	// contains only tracked head paths, so ignore rules cannot exclude them.
+	review := selected != nil
+	if !review && !cfg.NoDefaultExcludes {
 		mdFiles, gitIgnored = filterGitIgnored(baseDir, mdFiles)
+	}
+	if review && len(mdFiles) != len(selected) {
+		return nil, fmt.Errorf("review selected %d Git paths, but found %d files in the head snapshot", len(selected), len(mdFiles))
 	}
 
 	// One git-lookup cache for the whole run, created before the pool starts
 	// and shared by every worker: a shared include is resolved once rather
 	// than once per referencing page (#65).
 	fileInfoCache := git.NewFileInfoCache()
-	if cfg.GitLastModified {
+	if review {
+		fileInfoCache = git.NewReviewFileInfoCache(cfg.GitLastModified)
+	} else if cfg.GitLastModified {
 		fileInfoCache = git.NewFileInfoCacheWithLastModified()
 	}
 
@@ -1073,7 +1150,7 @@ func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results,
 	for i := 0; i < workers; i++ {
 		wg.Go(func() {
 			for idx := range fileChan {
-				fa, ferr := analyzeFileAt(mdFiles[idx], cfg, baseDir, fileInfoCache, analysisTime)
+				fa, ferr := analyzeFileMode(mdFiles[idx], cfg, baseDir, fileInfoCache, analysisTime, review)
 				if ferr != nil {
 					firstErrM.Lock()
 					if firstErr == nil {
@@ -1165,6 +1242,6 @@ func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results,
 		unresolvedReusables: unresolved,
 		unresolvedRefs:      unresolvedRefs,
 	}
-	results.captureContext(baseDir)
+	results.captureContext(baseDir, review)
 	return results, nil
 }

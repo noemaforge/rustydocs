@@ -42,3 +42,23 @@ jq '.files[].sections[]
 Keep the repository layout and scan settings consistent. Use `id` to match sections and compare `content_fingerprint` and `dependency_fingerprint` separately. A heading rename or a change to how content is split can change a section's identity. Inspect unmatched sections before treating them as new material.
 
 The [schema contract](https://github.com/noemaforge/rustydocs/blob/main/docs/json-v2.md#portability-identity-and-fingerprints) defines how identifiers and fingerprints are constructed.
+
+## Locate a pull request edit
+
+In a development build, [review mode](../github-actions/#review-only-changed-pages)
+writes `review.json`. List the paths and ranges with this query.
+
+```bash
+jq '.review.files[] | {path, status, old_path,
+    changed_lines: (.changed_lines // []),
+    hunk_lines: (.hunk_lines // [])}' reports/review.json
+```
+
+Suppose a section spans lines 10–40, the hunk spans 20–26 and the edit is on
+line 23. Only line 23 changed. Line 21 is unchanged context, and line 12 is
+outside the hunk. Both are still part of the section. All ranges are
+one-based and inclusive.
+
+Match each path to `files[].path` to read the full page's sections. A rename
+records `old_path`. A deletion lists only the original path and status in
+`review.files` because the page no longer exists at the head revision.

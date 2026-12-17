@@ -3,6 +3,7 @@ package report
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
 	"github.com/noemaforge/rustydocs/internal/parser"
 )
 
@@ -21,6 +23,7 @@ var nowFunc = time.Now
 
 // JSONReport is the complete, versioned single-run scan snapshot.
 type JSONReport struct {
+	Review       *git.Review           `json:"review,omitempty"`
 	Version      string                `json:"version"`
 	GeneratedAt  string                `json:"generated_at"`
 	Tool         JSONTool              `json:"tool"`
@@ -574,4 +577,13 @@ func GenerateJSON(results *analyzer.Results, cfg *config.Config, outputPath stri
 		return err
 	}
 	return os.WriteFile(filepath.Clean(outputPath), append(data, '\n'), 0600)
+}
+
+// WriteReviewJSON extends the ordinary snapshot with review metadata.
+func WriteReviewJSON(w io.Writer, results *analyzer.Results, cfg *config.Config, review *git.Review) error {
+	snapshot := buildJSON(results, cfg)
+	snapshot.Review = review
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(snapshot)
 }

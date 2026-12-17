@@ -2,7 +2,12 @@
 package git
 
 import (
+	"bufio"
+	"context"
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -594,5 +599,24 @@ filename test.md
 		if line.Author != "John Doe" {
 			t.Errorf("line %d: author = %q, expected John Doe", i, line.Author)
 		}
+	}
+}
+
+func TestReadBlameClosesPipeOnParseError(t *testing.T) {
+	const outputHelper = "RUSTYDOCS_TEST_BLAME_PIPE"
+	if os.Getenv(outputHelper) == "1" {
+		_, _ = os.Stdout.WriteString(strings.Repeat("a", 17*1024*1024))
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestReadBlameClosesPipeOnParseError$")
+	cmd.Env = append(cmd.Environ(), outputHelper+"=1")
+	_, err := readBlame(cmd)
+	if ctx.Err() != nil {
+		t.Fatal("blame subprocess did not exit before the timeout")
+	}
+	if !errors.Is(err, bufio.ErrTooLong) {
+		t.Fatalf("got %v, want the scanner error", err)
 	}
 }

@@ -157,6 +157,34 @@ rustydocs --config config.json
 rustydocs --content-dir ./docs --threshold-days 180
 ```
 
+## Review changed documentation
+
+Review mode is available in development builds. From a full Git checkout,
+run it with the two revisions and a trusted configuration file.
+
+```bash
+rustydocs review --base origin/main --head HEAD --config /trusted/rustydocs.json
+```
+
+Rustydocs compares the merge base to the requested head. It scans every section
+of each added, modified, or renamed page, even when the edit affects only one
+line. It reads the committed head in a temporary directory and leaves your
+working files and index alone. Fetch both revisions and their full history
+before running the command.
+
+Use `--content-dir`, `--profile`, `--extensions`, and `--output-dir` to override
+configuration values. Input directories must be inside the repository.
+Relative paths resolve from the caller's working directory. To write reports
+outside the checkout, pass an absolute path such as `--output-dir "$RUNNER_TEMP/review"`
+in GitHub Actions. Review always uses sections, even with file-level or
+paragraph-level settings.
+
+Open `reports/review.json` in the default output directory. Join
+`review.files` to `files` by repository-relative path to see which lines
+changed and which sections already existed. Deleted pages appear only in
+`review.files`. An empty selection succeeds. Age alone never fails a review.
+See the [JSON contract](docs/json-v2.md#pull-request-reviews) for range semantics.
+
 ## Profiles
 
 A **profile** describes how a documentation tool lays out its content: which file

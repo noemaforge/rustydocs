@@ -1,0 +1,236 @@
+package git
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// Review identifies a merge-base diff and its temporary, pinned head tree.
+// Call Close after analysis. Root is never part of a portable report.
+type Review struct {
+	Base      string       `json:"base"`
+	Head      string       `json:"head"`
+	MergeBase string       `json:"merge_base"`
+	Files     []ReviewFile `json:"files"`
+	Root      string       `json:"-"`
+}
+
+// ReviewFile uses repo-relative Git paths. Deleted entries have no head lines.
+type ReviewFile struct {
+	oldBlob, newBlob string
+	Path             string      `json:"path"`
+	OldPath          string      `json:"old_path,omitempty"`
+	Status           string      `json:"status"`
+	ChangedLines     []LineRange `json:"changed_lines,omitempty"`
+	HunkLines        []LineRange `json:"hunk_lines,omitempty"`
+}
+
+// LineRange is one-based and inclusive in the head version.
+type LineRange struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
+func (r *Review) Close() {
+	_ = os.RemoveAll(r.Root)
+}
+
+// PrepareReview resolves the caller's refs once, then works entirely from
+// immutable object IDs. The caller filters Files before PopulateRanges.
+func PrepareReview(dir, base, head string) (*Review, error) {
+	// Other git subprocesses (blame, log, status) inherit the environment.
+	// Never let these redirect a snapshot operation to the caller's index.
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"} {
+		if os.Getenv(key) != "" {
+			return nil, fmt.Errorf("unset %s before reviewing a separate Git tree", key)
+		}
+	}
+	shallow, err := reviewGit(dir, nil, "rev-parse", "--is-shallow-repository")
+	if err != nil {
+		return nil, err
+	}
+	if string(shallow) != "false\n" {
+		return nil, fmt.Errorf("review requires full Git history, fetch the shallow checkout with fetch-depth: 0")
+	}
+	r := &Review{}
+	if r.Base, err = resolveCommit(dir, "base", base); err != nil {
+		return nil, err
+	}
+	if r.Head, err = resolveCommit(dir, "head", head); err != nil {
+		return nil, err
+	}
+	merge, err := reviewGit(dir, nil, "merge-base", r.Base, r.Head)
+	if err != nil {
+		return nil, fmt.Errorf("no merge base for %s and %s: %w", r.Base, r.Head, err)
+	}
+	r.MergeBase = strings.TrimSpace(string(merge))
+	if r.Root, err = os.MkdirTemp("", "rustydocs-review-"); err != nil {
+		return nil, err
+	}
+	canonical, err := filepath.EvalSymlinks(r.Root)
+	if err != nil {
+		r.Close()
+		return nil, err
+	}
+	r.Root = canonical
+	if err := r.snapshot(dir); err != nil {
+		r.Close()
+		return nil, fmt.Errorf("prepare review head: %w", err)
+	}
+	r.Files, err = r.diffFiles()
+	if err != nil {
+		r.Close()
+		return nil, err
+	}
+	return r, nil
+}
+
+func resolveCommit(dir, role, ref string) (string, error) {
+	out, err := reviewGit(dir, nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve %s revision %q: %w", role, ref, err)
+	}
+	oid := strings.TrimSpace(string(out))
+	if !isCommitHash(oid) {
+		return "", fmt.Errorf("invalid %s revision %q", role, ref)
+	}
+	return oid, nil
+}
+
+func reviewGit(dir string, input []byte, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	return runReviewGit(cmd, input, args[0])
+}
+
+// ReviewCommand runs Git against a private review snapshot. The command-line
+// settings take precedence over system, global and environment-supplied config.
+func ReviewCommand(dir string, args ...string) *exec.Cmd {
+	disabledHooks := filepath.Join(dir, ".git", "rustydocs-disabled-hooks")
+	options := []string{"--no-optional-locks", "-c", "core.hooksPath=" + disabledHooks, "-c", "core.fsmonitor=false"}
+	cmd := exec.Command("git", append(options, args...)...)
+	cmd.Dir = dir
+	return cmd
+}
+
+func (r *Review) git(input []byte, args ...string) ([]byte, error) {
+	return runReviewGit(ReviewCommand(r.Root, args...), input, args[0])
+}
+
+func runReviewGit(cmd *exec.Cmd, input []byte, operation string) ([]byte, error) {
+	cmd.Stdin = bytes.NewReader(input)
+	out, err := cmd.Output()
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok && len(exit.Stderr) > 0 {
+			return nil, fmt.Errorf("git %s: %s", operation, bytes.TrimSpace(exit.Stderr))
+		}
+		return nil, fmt.Errorf("git %s: %w", operation, err)
+	}
+	return out, nil
+}
+
+// Use a private repository with read access to the source object database.
+// Unlike registering a linked worktree, this requires no writes to the source
+// repository, even during cleanup. Never install templates or run checkout
+// hooks, smudge filters, EOL conversion or working-tree encoding on PR data.
+func (r *Review) snapshot(dir string) error {
+	objects, err := reviewGit(dir, nil, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+	if err != nil {
+		return err
+	}
+	if bytes.ContainsAny(bytes.TrimSuffix(objects, []byte("\n")), "\r\n") {
+		return fmt.Errorf("unsupported newline in Git object directory")
+	}
+	format := "sha1"
+	if len(r.Head) == 64 {
+		format = "sha256"
+	}
+	if _, err := r.git(nil, "init", "-q", "--template=", "--object-format="+format); err != nil {
+		return err
+	}
+	gitDir := filepath.Join(r.Root, ".git")
+	if err := os.WriteFile(filepath.Join(gitDir, "objects", "info", "alternates"), objects, 0600); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(gitDir, "info"), 0700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(gitDir, "info", "attributes"), []byte("* -filter -text -ident -working-tree-encoding -diff\n"), 0600); err != nil {
+		return err
+	}
+	// Detach HEAD directly without running a reference transaction hook.
+	if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte(r.Head+"\n"), 0600); err != nil {
+		return err
+	}
+	if _, err := r.git(nil, "read-tree", r.Head); err != nil {
+		return err
+	}
+	// Keep symlinks and submodules in the index for status, but never
+	// materialize them where profile detection or includes could follow them.
+	entries, err := r.git(nil, "ls-files", "--stage", "-z")
+	if err != nil {
+		return err
+	}
+	var skip bytes.Buffer
+	for entry := range bytes.SplitSeq(entries, []byte{0}) {
+		if len(entry) == 0 || bytes.HasPrefix(entry, []byte("100")) {
+			continue
+		}
+		_, path, _ := bytes.Cut(entry, []byte{'\t'})
+		skip.Write(path)
+		skip.WriteByte(0)
+	}
+	if skip.Len() > 0 {
+		if _, err := r.git(skip.Bytes(), "update-index", "-z", "--skip-worktree", "--stdin"); err != nil {
+			return err
+		}
+	}
+	_, err = r.git(nil, "checkout-index", "--all", "--index")
+	return err
+}
+
+// Directory restores an empty placeholder for a configured directory that was
+// present at the merge base and is absent at head. A symlink or file at head
+// cannot serve as a directory, even if it was a directory at the merge base.
+func (r *Review) Directory(rel string) (string, error) {
+	if !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("invalid review directory %q", rel)
+	}
+	path := filepath.Join(r.Root, rel)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		return path, err
+	}
+	// Include the exact path only, even if its spelling contains glob magic.
+	spec := filepath.ToSlash(rel)
+	head, err := r.git(nil, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", r.Head, "--", spec)
+	if err != nil {
+		return "", err
+	}
+	if len(head) > 0 {
+		return path, nil
+	}
+	base, err := r.git(nil, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", r.MergeBase, "--", spec)
+	if err != nil {
+		return "", err
+	}
+	if bytes.HasPrefix(base, []byte("040000 tree ")) {
+		// Do not replace a directory's omitted symlink/submodule ancestor.
+		for parent := filepath.Dir(rel); parent != "."; parent = filepath.Dir(parent) {
+			entry, err := r.git(nil, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", r.Head, "--", filepath.ToSlash(parent))
+			if err != nil {
+				return "", err
+			}
+			if bytes.HasPrefix(entry, []byte("120000 ")) || bytes.HasPrefix(entry, []byte("160000 ")) {
+				return path, nil
+			}
+		}
+		if err := os.MkdirAll(path, 0700); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
+}

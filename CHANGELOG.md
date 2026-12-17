@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in `review` mode scans full changed documentation files at a pinned Git
+  head and exports merge-base diff ranges alongside JSON 2.0 sections (#99).
+
 ## [0.8.0] - 2026-12-17
 
 ### Added

@@ -119,7 +119,16 @@ func ParseSections(content string, linesInfo []git.LineInfo, rp *ReusablePattern
 
 // ParseChunks parses markdown content into chunks.
 // If paragraphLevel is true, it also splits by paragraphs within sections.
-func ParseChunks(content string, linesInfo []git.LineInfo, paragraphLevel bool, rp *ReusablePatterns) (chunks []Chunk) {
+func ParseChunks(content string, linesInfo []git.LineInfo, paragraphLevel bool, rp *ReusablePatterns) []Chunk {
+	return parseChunks(content, linesInfo, paragraphLevel, false, rp)
+}
+
+// ParseReviewSections preserves physical line ranges for comparisons with Git.
+func ParseReviewSections(content string, linesInfo []git.LineInfo, rp *ReusablePatterns) []Chunk {
+	return parseChunks(content, linesInfo, false, true, rp)
+}
+
+func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, review bool, rp *ReusablePatterns) (chunks []Chunk) {
 	original := strings.ReplaceAll(content, "\r\n", "\n")
 	defer func() { enrichChunks(chunks, original, rp) }()
 	// Normalize CRLF so Windows line endings don't leave a trailing \r in
@@ -160,6 +169,10 @@ func ParseChunks(content string, linesInfo []git.LineInfo, paragraphLevel bool, 
 		}
 	}
 	contentLines := strings.Split(content, "\n")
+	if review && (content == "" || strings.HasSuffix(content, "\n")) {
+		// Split includes an empty element after the final line terminator.
+		contentLines = contentLines[:len(contentLines)-1]
+	}
 
 	// Find all headers and their positions
 	type header struct {
