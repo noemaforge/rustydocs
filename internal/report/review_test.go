@@ -1,6 +1,7 @@
 package report
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -13,13 +14,11 @@ func TestReviewJSONOptionalMetadata(t *testing.T) {
 	res, cfg := sampleResults()
 	out := filepath.Join(t.TempDir(), "report.json")
 	review := &git.Review{Base: "base", Head: "head", MergeBase: "merge", Root: "secret", Files: []git.ReviewFile{{Path: "docs/a.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 3, End: 3}}, HunkLines: []git.LineRange{{Start: 1, End: 5}}}}}
-	if err := GenerateReviewJSON(res, cfg, out, review); err != nil {
+	var output bytes.Buffer
+	if err := WriteReviewJSON(&output, res, cfg, review); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := output.Bytes()
 	var got map[string]json.RawMessage
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)

@@ -106,7 +106,16 @@ func GetFileLastModified(filePath string) (*FileInfo, error) {
 func GetBlameInfo(filePath string) ([]LineInfo, error) {
 	cmd := exec.Command("git", "blame", "--line-porcelain", filePath)
 	cmd.Dir = filepath.Dir(filePath)
+	return readBlame(cmd)
+}
 
+// GetReviewBlameInfo reads committed lines from the pinned review tree.
+func GetReviewBlameInfo(filePath string) ([]LineInfo, error) {
+	cmd := ReviewCommand(filepath.Dir(filePath), "blame", "--line-porcelain", "HEAD", "--", "./"+filepath.Base(filePath))
+	return readBlame(cmd)
+}
+
+func readBlame(cmd *exec.Cmd) ([]LineInfo, error) {
 	// Capture stderr for better error messages
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

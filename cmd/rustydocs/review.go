@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"flag"
 	"fmt"
 	"io"
@@ -15,48 +16,114 @@ import (
 	"github.com/noemaforge/rustydocs/internal/report"
 )
 
-// snapshotPath translates a caller-relative path into the isolated tree and
-// rejects paths outside the source repository.
-func snapshotPath(cwd, repo, root, value string) (string, error) {
-	if value == "" {
-		return "", nil
+// repositoryRelative recognizes aliases above the repository (such as /var
+// on macOS) while leaving paths inside the checkout entirely lexical.
+func repositoryRelative(repo, path string) (rel string, inRepo bool) {
+	if rel, err := filepath.Rel(repo, path); err == nil && filepath.IsLocal(rel) {
+		return rel, true
 	}
-	var err error
-	repo, err = filepath.EvalSymlinks(repo)
-	if err != nil {
-		return "", err
-	}
-	p := value
-	if !filepath.IsAbs(p) {
-		p = filepath.Join(cwd, p)
-	}
-	// Resolve an existing ancestor even for a directory deleted at head.
-	p = filepath.Clean(p)
-	ancestor := p
-	for {
-		resolved, resolveErr := filepath.EvalSymlinks(ancestor)
-		if resolveErr == nil {
-			suffix, relErr := filepath.Rel(ancestor, p)
-			if relErr != nil {
-				return "", relErr
-			}
-			p = filepath.Join(resolved, suffix)
+	volume := filepath.VolumeName(path)
+	prefix := volume + string(filepath.Separator)
+	rest := strings.TrimPrefix(strings.TrimPrefix(path, volume), string(filepath.Separator))
+	for rest != "" {
+		var component string
+		component, rest, _ = strings.Cut(rest, string(filepath.Separator))
+		prefix = filepath.Join(prefix, component)
+		resolved, err := filepath.EvalSymlinks(prefix)
+		if err != nil {
 			break
 		}
-		if !os.IsNotExist(resolveErr) {
-			return "", resolveErr
+		if rel, err := filepath.Rel(repo, resolved); err == nil && filepath.IsLocal(rel) {
+			return filepath.Join(rel, rest), true
 		}
-		parent := filepath.Dir(ancestor)
-		if parent == ancestor {
-			return "", resolveErr
+	}
+	return "", false
+}
+
+// openReviewOutput anchors checkout-relative writes to the repository, even
+// when the requested path contains a symlink. An explicit absolute directory
+// outside the checkout is caller-controlled and may use system path aliases.
+func openReviewOutput(cwd, repo, output string) (*os.Root, error) {
+	path := filepath.Clean(output)
+	absolute := filepath.IsAbs(path)
+	if !absolute {
+		path = filepath.Join(cwd, path)
+	}
+	if rel, ok := repositoryRelative(repo, path); ok {
+		return openCheckoutOutput(repo, rel)
+	}
+	if !absolute {
+		return nil, fmt.Errorf("review output path %q is outside the repository; use an absolute path", output)
+	}
+	if err := os.MkdirAll(path, 0750); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(path)
+}
+
+// Open each component relative to its pinned parent and check that it is
+// still the directory observed by Lstat before using its handle.
+func openCheckoutOutput(repo, rel string) (*os.Root, error) {
+	root, err := os.OpenRoot(repo)
+	if err != nil || rel == "." {
+		return root, err
+	}
+	for component := range strings.SplitSeq(rel, string(filepath.Separator)) {
+		child, err := openCheckoutOutputChild(root, component)
+		_ = root.Close()
+		if err != nil {
+			return nil, err
 		}
-		ancestor = parent
+		root = child
 	}
-	rel, err := filepath.Rel(repo, filepath.Clean(p))
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return "", fmt.Errorf("path %q is outside the repository", value)
+	return root, nil
+}
+
+func openCheckoutOutputChild(parent *os.Root, component string) (*os.Root, error) {
+	if err := parent.Mkdir(component, 0750); err != nil && !os.IsExist(err) {
+		return nil, err
 	}
-	return filepath.Join(root, rel), nil
+	info, err := parent.Lstat(component)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("output component %q is not a directory", component)
+	}
+	child, err := parent.OpenRoot(component)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := child.Stat(".")
+	if err != nil {
+		_ = child.Close()
+		return nil, err
+	}
+	if !os.SameFile(info, opened) {
+		_ = child.Close()
+		return nil, fmt.Errorf("output directory %q changed while opening it", component)
+	}
+	return child, nil
+}
+
+func writeReviewOutput(dir *os.Root, results *analyzer.Results, cfg *config.Config, review *git.Review) error {
+	const name = "review.json"
+	temporary := ".rustydocs-" + rand.Text()
+	file, err := dir.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Remove(temporary) }()
+	writeErr := report.WriteReviewJSON(file, results, cfg, review)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	// Rename replaces a destination symlink or hard link without opening it.
+	return dir.Rename(temporary, name)
 }
 
 func runReview(argv []string, stdout, stderr io.Writer) error {
@@ -126,8 +193,23 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer rv.Close()
-	if err := cfg.MapInputPaths(func(p string) (string, error) { return snapshotPath(cwd, repo, rv.Root, p) }); err != nil {
+	if err := cfg.MapInputPaths(func(p string) (string, error) {
+		path := filepath.Clean(p)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(cwd, path)
+		}
+		rel, ok := repositoryRelative(repo, path)
+		if !ok {
+			return "", fmt.Errorf("path %q is outside the repository", p)
+		}
+		return rv.Directory(rel)
+	}); err != nil {
 		return err
+	}
+	if info, err := os.Stat(cfg.ContentDir); err != nil {
+		return fmt.Errorf("cannot open review content directory: %w", err)
+	} else if !info.IsDir() {
+		return fmt.Errorf("review content path %q is not a directory", cfg.ContentDir)
 	}
 	if err := cfg.ApplyProfile(); err != nil {
 		return err
@@ -156,7 +238,12 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	v, c, _ := buildInfo()
 	results.ToolVersion, results.BuildRevision = reportBuildInfo(v, c)
 	out := filepath.Join(cfg.OutputDir, "review.json")
-	if err := report.GenerateReviewJSON(results, cfg, out, rv); err != nil {
+	outputRoot, err := openReviewOutput(cwd, repo, cfg.OutputDir)
+	if err != nil {
+		return fmt.Errorf("unable to open review output directory: %w", err)
+	}
+	defer func() { _ = outputRoot.Close() }()
+	if err := writeReviewOutput(outputRoot, results, cfg, rv); err != nil {
 		return fmt.Errorf("unable to write review report: %w", err)
 	}
 	fmt.Fprintf(stdout, "Review report generated: %s\n", out)

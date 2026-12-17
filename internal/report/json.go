@@ -3,6 +3,7 @@ package report
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -568,14 +569,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 
 // GenerateJSON writes all analyzed sections, including fresh and unknown.
 func GenerateJSON(results *analyzer.Results, cfg *config.Config, outputPath string) error {
-	return GenerateReviewJSON(results, cfg, outputPath, nil)
-}
-
-// GenerateReviewJSON extends the ordinary snapshot with optional review metadata.
-func GenerateReviewJSON(results *analyzer.Results, cfg *config.Config, outputPath string, review *git.Review) error {
-	snapshot := buildJSON(results, cfg)
-	snapshot.Review = review
-	data, err := json.MarshalIndent(snapshot, "", "  ")
+	data, err := json.MarshalIndent(buildJSON(results, cfg), "", "  ")
 	if err != nil {
 		return err
 	}
@@ -583,4 +577,13 @@ func GenerateReviewJSON(results *analyzer.Results, cfg *config.Config, outputPat
 		return err
 	}
 	return os.WriteFile(filepath.Clean(outputPath), append(data, '\n'), 0600)
+}
+
+// WriteReviewJSON extends the ordinary snapshot with review metadata.
+func WriteReviewJSON(w io.Writer, results *analyzer.Results, cfg *config.Config, review *git.Review) error {
+	snapshot := buildJSON(results, cfg)
+	snapshot.Review = review
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(snapshot)
 }

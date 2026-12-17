@@ -1,19 +1,31 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
 
-func TestSnapshotPath(t *testing.T) {
-	repo := t.TempDir()
-	root := t.TempDir()
-	cwd := filepath.Join(repo, "sub")
-	got, err := snapshotPath(cwd, repo, root, "../docs")
-	if err != nil || got != filepath.Join(root, "docs") {
-		t.Fatalf("got %q, %v", got, err)
+func TestRepositoryRelative(t *testing.T) {
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := snapshotPath(cwd, repo, root, "../../outside"); err == nil {
-		t.Fatal("accepted path outside repo")
+	if err := os.Symlink(t.TempDir(), filepath.Join(repo, "docs")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	got, ok := repositoryRelative(repo, filepath.Join(repo, "docs", "nested"))
+	if !ok || got != filepath.Join("docs", "nested") {
+		t.Fatalf("mapped checkout path to %q, %v", got, ok)
+	}
+	if _, ok := repositoryRelative(repo, filepath.Join(repo, "..", "outside")); ok {
+		t.Fatal("accepted path outside repository")
+	}
+	alias := filepath.Join(t.TempDir(), "checkout")
+	if err := os.Symlink(repo, alias); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := repositoryRelative(repo, filepath.Join(alias, "docs")); !ok || got != "docs" {
+		t.Fatalf("mapped aliased checkout path to %q, %v", got, ok)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -118,5 +119,177 @@ func TestReviewDivergedHead(t *testing.T) {
 	empty := scan(base, "HEAD")
 	if empty.Review.Files == nil || len(empty.Review.Files) != 0 || len(empty.Files) != 0 {
 		t.Fatalf("not an empty selection: %+v", empty.Review)
+	}
+}
+
+func TestReviewCheckoutPaths(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now(), "base", map[string]string{"docs/guide.md": "# Guide\nbase\n"})
+	repo.Commit(time.Now(), "head", map[string]string{"docs/guide.md": "# Guide\nhead\n"})
+	// A dirty checkout can have replaced docs with a symlink since committing head.
+	if err := os.RemoveAll(repo.Path("docs")); err != nil {
+		t.Fatal(err)
+	}
+	external := t.TempDir()
+	if err := os.Symlink(external, repo.Path("docs")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	output := t.TempDir()
+	if err := os.Symlink(external, repo.Path("reports")); err != nil {
+		t.Fatal(err)
+	}
+	// The snapshot still sees head:docs, even though the source checkout
+	// points somewhere else. Absolute CI output can be outside the checkout.
+	args := []string{"review", "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs"}
+	if err := runArgs(append(args, "--output-dir", output), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(output, "review.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result report.JSONReport
+	if err := json.Unmarshal(raw, &result); err != nil || len(result.Files) != 1 || result.Files[0].Path != "docs/guide.md" {
+		t.Fatalf("review did not analyze docs/guide.md: %v %s", err, raw)
+	}
+	sentinel := filepath.Join(external, "review.json")
+	if err := os.WriteFile(sentinel, []byte("sentinel"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runArgs(args, &bytes.Buffer{}, &bytes.Buffer{}); err == nil {
+		t.Fatal("accepted a symlink directory escaping the checkout")
+	}
+	if err := os.Remove(repo.Path("reports")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(repo.Path("other"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("other", repo.Path("reports")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runArgs(append(args, "--output-dir", "reports/subdir"), &bytes.Buffer{}, &bytes.Buffer{}); err == nil {
+		t.Fatal("accepted an in-checkout symlink directory")
+	}
+	if _, err := os.Lstat(repo.Path("other/subdir")); !os.IsNotExist(err) {
+		t.Fatalf("created output through an in-checkout symlink: %v", err)
+	}
+	if err := os.Remove(repo.Path("reports")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(repo.Path("reports"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sentinel, repo.Path("reports/review.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := runArgs(args, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(sentinel)
+	if err != nil || string(data) != "sentinel" {
+		t.Fatalf("external file was modified: %q, %v", data, err)
+	}
+	if info, err := os.Lstat(repo.Path("reports/review.json")); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("review report is not a regular file: %v %v", info, err)
+	}
+}
+
+func TestReviewDeletedDirectory(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now(), "base", map[string]string{"docs/nested/page.md": "# Last page\n"})
+	if err := os.RemoveAll(repo.Path("docs")); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit(time.Now(), "head", nil)
+	args := []string{"review", "--base", "HEAD^", "--head", "HEAD"}
+	var repositoryID string
+	for _, configData := range []string{
+		`{"content_dir":"docs"}`,
+		`{"content_dir":"docs","project_root":"docs/nested"}`,
+	} {
+		output := t.TempDir()
+		config := filepath.Join(output, "config.json")
+		if err := os.WriteFile(config, []byte(configData), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := runArgs(append(args, "--config", config, "--output-dir", output), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(output, "review.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result report.JSONReport
+		if err := json.Unmarshal(raw, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Review == nil || len(result.Review.Files) != 1 ||
+			result.Review.Files[0].Path != "docs/nested/page.md" || result.Review.Files[0].Status != "deleted" ||
+			len(result.Files) != 0 || result.Config.ContentDir.Path != "docs" ||
+			result.Config.ContentDir.RepositoryID == nil || bytes.Contains(raw, []byte("rustydocs-review-")) {
+			t.Fatalf("unexpected deletion-only report: %s", raw)
+		}
+		if len(result.Repositories) != 1 || result.Repositories[0].Path != "." ||
+			result.Repositories[0].ID != *result.Config.ContentDir.RepositoryID {
+			t.Fatalf("unexpected repository metadata: %+v", result.Repositories)
+		}
+		if repositoryID != "" && repositoryID != *result.Config.ContentDir.RepositoryID {
+			t.Fatal("temporary snapshots gave the same repository different identities")
+		}
+		repositoryID = *result.Config.ContentDir.RepositoryID
+	}
+	if err := runArgs(append(args, "--content-dir", "typo", "--output-dir", t.TempDir()), &bytes.Buffer{}, &bytes.Buffer{}); err == nil {
+		t.Fatal("accepted a content directory absent from base and head")
+	}
+}
+
+func TestReviewMissingBlameHistory(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now(), "old", map[string]string{"page.md": "# Heading\noldest\n"})
+	repo.Commit(time.Now(), "base", map[string]string{"page.md": "# Heading\nold\n"})
+	repo.Commit(time.Now(), "head", map[string]string{"page.md": "# Heading\nnew\n"})
+	raw, err := exec.Command("git", "rev-parse", "HEAD~2:page.md").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oid := strings.TrimSpace(string(raw))
+	if err := os.Remove(repo.Path(".git/objects/" + oid[:2] + "/" + oid[2:])); err != nil {
+		t.Fatal(err)
+	}
+	err = runArgs([]string{"review", "--base", "HEAD^", "--head", "HEAD", "--output-dir", t.TempDir()}, &bytes.Buffer{}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "incomplete Git history") {
+		t.Fatalf("review returned %v for a missing historical blob", err)
+	}
+}
+
+func TestReviewLiteralFileNamesAndEmptyFile(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now(), "base", map[string]string{"keep.txt": "base"})
+	pages := map[string]string{"-option.md": "# Heading\n", "empty.md": ""}
+	if runtime.GOOS != "windows" {
+		pages[":name.md"] = "# Heading\n"
+	}
+	repo.Commit(time.Now(), "head", pages)
+	output := t.TempDir()
+	if err := runArgs([]string{"review", "--base", "HEAD^", "--head", "HEAD", "--output-dir", output}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(output, "review.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result report.JSONReport
+	if err := json.Unmarshal(raw, &result); err != nil || len(result.Files) != len(pages) {
+		t.Fatalf("unexpected review: %v %s", err, raw)
+	}
+	for _, file := range result.Files {
+		if file.Path == "empty.md" && len(file.Sections) != 0 {
+			t.Fatalf("empty file has fabricated sections: %+v", file.Sections)
+		}
 	}
 }

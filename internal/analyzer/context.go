@@ -49,16 +49,21 @@ func relativePath(base, path string) string {
 }
 
 // gitOutput captures optional repository metadata without turning absence into a scan failure.
-func gitOutput(root string, args ...string) (string, bool) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = root
+func gitOutput(root string, review bool, args ...string) (string, bool) {
+	var cmd *exec.Cmd
+	if review {
+		cmd = git.ReviewCommand(root, args...)
+	} else {
+		cmd = exec.Command("git", args...)
+		cmd.Dir = root
+	}
 	data, err := cmd.Output()
 	return strings.TrimSpace(string(data)), err == nil
 }
 
 // captureContext snapshots repository metadata at analysis time. Export never
 // re-queries Git or rereads content, so later checkout changes cannot alter it.
-func (r *Results) captureContext(baseDir string) {
+func (r *Results) captureContext(baseDir string, review bool) {
 	r.Locations = map[string]Location{}
 	r.Repositories = []Repository{}
 	baseDir = physicalPath(baseDir)
@@ -107,18 +112,18 @@ func (r *Results) captureContext(baseDir string) {
 			id = "repo:" + strings.TrimPrefix(parser.Fingerprint(rel), "sha256:")
 			roots[root] = id
 			repo := Repository{ID: id, Path: rel, Status: "available"}
-			if out, ok := gitOutput(root, "rev-parse", "--verify", "HEAD"); ok {
+			if out, ok := gitOutput(root, review, "rev-parse", "--verify", "HEAD"); ok {
 				repo.Revision = &out
 			} else {
 				repo.Status = "partial"
 			}
-			if out, ok := gitOutput(root, "status", "--porcelain=v1", "--untracked-files=normal"); ok {
+			if out, ok := gitOutput(root, review, "status", "--porcelain=v1", "--untracked-files=normal"); ok {
 				dirty := out != ""
 				repo.Dirty = &dirty
 			} else {
 				repo.Status = "partial"
 			}
-			if out, ok := gitOutput(root, "rev-parse", "--is-shallow-repository"); ok && (out == "true" || out == "false") {
+			if out, ok := gitOutput(root, review, "rev-parse", "--is-shallow-repository"); ok && (out == "true" || out == "false") {
 				shallow := out == "true"
 				repo.Shallow = &shallow
 			} else {

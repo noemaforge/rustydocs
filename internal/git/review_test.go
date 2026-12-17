@@ -132,3 +132,45 @@ func TestReviewPatchContext(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewCommandDisablesInheritedHookSettings(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	t.Setenv("GIT_CONFIG_KEY_0", "core.hooksPath")
+	t.Setenv("GIT_CONFIG_VALUE_0", ".myhooks")
+	t.Setenv("GIT_CONFIG_KEY_1", "core.fsmonitor")
+	t.Setenv("GIT_CONFIG_VALUE_1", ".myhooks/fsmonitor")
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available on PATH")
+	}
+	for _, tc := range []struct{ key, value string }{
+		{"core.hooksPath", filepath.Join(dir, ".git", "rustydocs-disabled-hooks")},
+		{"core.fsmonitor", "false"},
+	} {
+		out, err := ReviewCommand(dir, "config", "--get", tc.key).Output()
+		if err != nil || strings.TrimSpace(string(out)) != tc.value {
+			t.Fatalf("%s resolved to %q, %v", tc.key, out, err)
+		}
+	}
+}
+
+func TestReviewBlankContextWithInheritedConfig(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(time.Now(), "base", map[string]string{"a.md": "# A\n\nold\nlast\n"})
+	repo.Commit(time.Now(), "head", map[string]string{"a.md": "# A\n\nnew\nlast\n"})
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "diff.suppressBlankEmpty")
+	t.Setenv("GIT_CONFIG_VALUE_0", "true")
+	r, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err := r.PopulateRanges(); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Files) != 1 || !reflect.DeepEqual(r.Files[0].ChangedLines, []LineRange{{3, 3}}) ||
+		!reflect.DeepEqual(r.Files[0].HunkLines, []LineRange{{1, 4}}) {
+		t.Fatalf("wrong ranges with inherited diff.suppressBlankEmpty: %+v", r.Files)
+	}
+}

@@ -71,6 +71,12 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 	if r.Root, err = os.MkdirTemp("", "rustydocs-review-"); err != nil {
 		return nil, err
 	}
+	canonical, err := filepath.EvalSymlinks(r.Root)
+	if err != nil {
+		r.Close()
+		return nil, err
+	}
+	r.Root = canonical
 	if err := r.snapshot(dir); err != nil {
 		r.Close()
 		return nil, fmt.Errorf("prepare review head: %w", err)
@@ -98,13 +104,31 @@ func resolveCommit(dir, role, ref string) (string, error) {
 func reviewGit(dir string, input []byte, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
+	return runReviewGit(cmd, input, args[0])
+}
+
+// ReviewCommand runs Git against a private review snapshot. The command-line
+// settings take precedence over system, global and environment-supplied config.
+func ReviewCommand(dir string, args ...string) *exec.Cmd {
+	disabledHooks := filepath.Join(dir, ".git", "rustydocs-disabled-hooks")
+	options := []string{"--no-optional-locks", "-c", "core.hooksPath=" + disabledHooks, "-c", "core.fsmonitor=false"}
+	cmd := exec.Command("git", append(options, args...)...)
+	cmd.Dir = dir
+	return cmd
+}
+
+func (r *Review) git(input []byte, args ...string) ([]byte, error) {
+	return runReviewGit(ReviewCommand(r.Root, args...), input, args[0])
+}
+
+func runReviewGit(cmd *exec.Cmd, input []byte, operation string) ([]byte, error) {
 	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.Output()
 	if err != nil {
 		if exit, ok := err.(*exec.ExitError); ok && len(exit.Stderr) > 0 {
-			return nil, fmt.Errorf("git %s: %s", args[0], bytes.TrimSpace(exit.Stderr))
+			return nil, fmt.Errorf("git %s: %s", operation, bytes.TrimSpace(exit.Stderr))
 		}
-		return nil, fmt.Errorf("git %s: %w", args[0], err)
+		return nil, fmt.Errorf("git %s: %w", operation, err)
 	}
 	return out, nil
 }
@@ -125,7 +149,7 @@ func (r *Review) snapshot(dir string) error {
 	if len(r.Head) == 64 {
 		format = "sha256"
 	}
-	if _, err := reviewGit(r.Root, nil, "init", "-q", "--template=", "--object-format="+format); err != nil {
+	if _, err := r.git(nil, "init", "-q", "--template=", "--object-format="+format); err != nil {
 		return err
 	}
 	gitDir := filepath.Join(r.Root, ".git")
@@ -142,12 +166,12 @@ func (r *Review) snapshot(dir string) error {
 	if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte(r.Head+"\n"), 0600); err != nil {
 		return err
 	}
-	if _, err := reviewGit(r.Root, nil, "read-tree", r.Head); err != nil {
+	if _, err := r.git(nil, "read-tree", r.Head); err != nil {
 		return err
 	}
 	// Keep symlinks and submodules in the index for status, but never
 	// materialize them where profile detection or includes could follow them.
-	entries, err := reviewGit(r.Root, nil, "ls-files", "--stage", "-z")
+	entries, err := r.git(nil, "ls-files", "--stage", "-z")
 	if err != nil {
 		return err
 	}
@@ -161,10 +185,52 @@ func (r *Review) snapshot(dir string) error {
 		skip.WriteByte(0)
 	}
 	if skip.Len() > 0 {
-		if _, err := reviewGit(r.Root, skip.Bytes(), "update-index", "-z", "--skip-worktree", "--stdin"); err != nil {
+		if _, err := r.git(skip.Bytes(), "update-index", "-z", "--skip-worktree", "--stdin"); err != nil {
 			return err
 		}
 	}
-	_, err = reviewGit(r.Root, nil, "checkout-index", "--all", "--index")
+	_, err = r.git(nil, "checkout-index", "--all", "--index")
 	return err
+}
+
+// Directory restores an empty placeholder for a configured directory that was
+// present at the merge base and is absent at head. A symlink or file at head
+// cannot serve as a directory, even if it was a directory at the merge base.
+func (r *Review) Directory(rel string) (string, error) {
+	if !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("invalid review directory %q", rel)
+	}
+	path := filepath.Join(r.Root, rel)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		return path, err
+	}
+	// Include the exact path only, even if its spelling contains glob magic.
+	spec := filepath.ToSlash(rel)
+	head, err := r.git(nil, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", r.Head, "--", spec)
+	if err != nil {
+		return "", err
+	}
+	if len(head) > 0 {
+		return path, nil
+	}
+	base, err := r.git(nil, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", r.MergeBase, "--", spec)
+	if err != nil {
+		return "", err
+	}
+	if bytes.HasPrefix(base, []byte("040000 tree ")) {
+		// Do not replace a directory's omitted symlink/submodule ancestor.
+		for parent := filepath.Dir(rel); parent != "."; parent = filepath.Dir(parent) {
+			entry, err := r.git(nil, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", r.Head, "--", filepath.ToSlash(parent))
+			if err != nil {
+				return "", err
+			}
+			if bytes.HasPrefix(entry, []byte("120000 ")) || bytes.HasPrefix(entry, []byte("160000 ")) {
+				return path, nil
+			}
+		}
+		if err := os.MkdirAll(path, 0700); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
 }

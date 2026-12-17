@@ -1,15 +1,17 @@
 package analyzer
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 func TestReviewSelectionAndExclusions(t *testing.T) {
-	root := t.TempDir()
+	repo := testutil.NewRepo(t)
+	root := repo.Dir
 	cfg := config.DefaultConfig()
 	cfg.ContentDir = root
 	cfg.Profile = "starlight"
@@ -29,17 +31,17 @@ func TestReviewSelectionAndExclusions(t *testing.T) {
 			t.Errorf("%s: got %v", tc.path, got)
 		}
 	}
-	for _, p := range []string{"one.md", "two.md"} {
-		if err := os.WriteFile(filepath.Join(root, p), []byte("# One\nbody\n\n## Two\nbody\n"), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	page := "# One\nbody\n\n## Two\nbody\n\n"
+	repo.Commit(time.Now(), "docs", map[string]string{"one.md": page, "two.md": page})
 	res, err := AnalyzeSelected(cfg, []string{filepath.Join(root, "one.md")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Files) != 1 || res.Files[0].RelativePath != "one.md" || len(res.Files[0].Sections) != 2 {
 		t.Fatalf("unexpected selection: %+v", res.Files)
+	}
+	if end := res.Files[0].Sections[1].EndLine; end != 6 {
+		t.Fatalf("section ended on %d instead of the final blank line 6", end)
 	}
 	res, err = AnalyzeSelected(cfg, nil)
 	if err != nil || len(res.Files) != 0 {
@@ -50,7 +52,7 @@ func TestReviewSelectionAndExclusions(t *testing.T) {
 func TestReviewMissingContentDirectory(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.ContentDir = filepath.Join(t.TempDir(), "deleted")
-	if _, err := AnalyzeSelected(cfg, nil); err != nil {
-		t.Fatal(err)
+	if _, err := AnalyzeSelected(cfg, nil); err == nil {
+		t.Fatal("accepted unknown content directory")
 	}
 }

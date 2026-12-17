@@ -10,7 +10,7 @@ import (
 // Read raw records, not quoted patch headers. Paths may contain tabs,
 // newlines and pathspec magic. A rename has two NUL-delimited names.
 func (r *Review) diffFiles() ([]ReviewFile, error) {
-	out, err := reviewGit(r.Root, nil, "diff", "--raw", "-z", "--no-abbrev", "--find-renames",
+	out, err := r.git(nil, "diff", "--raw", "-z", "--no-abbrev", "--find-renames",
 		"--no-ext-diff", "--no-textconv", "--ignore-submodules=all", r.MergeBase, r.Head, "--")
 	if err != nil {
 		return nil, err
@@ -59,7 +59,7 @@ func (r *Review) PopulateRanges() error {
 			continue
 		}
 		if f.Status == "added" {
-			data, err := reviewGit(r.Root, nil, "cat-file", "blob", f.newBlob)
+			data, err := r.git(nil, "cat-file", "blob", f.newBlob)
 			if err != nil {
 				return err
 			}
@@ -73,7 +73,7 @@ func (r *Review) PopulateRanges() error {
 			}
 			continue
 		}
-		patch, err := reviewGit(r.Root, nil, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+		patch, err := r.git(nil, "-c", "diff.suppressBlankEmpty=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
 			"--text", "--unified=3", "--inter-hunk-context=0", f.oldBlob, f.newBlob, "--")
 		if err != nil {
 			return err
