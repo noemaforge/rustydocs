@@ -62,5 +62,6 @@ request cannot change its own exclusions.
 
 Use the [review JSON](../json/#locate-a-pull-request-edit) to check the whole
 page and locate the edit. A pull request with no matching pages succeeds.
-Missing revisions, a missing merge base or shallow history fail the command.
-Section age alone never blocks a review.
+The command fails if a revision or merge base is missing, the checkout is
+shallow, or Git cannot read a selected page's history. Section age alone
+never blocks a review.

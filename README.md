@@ -174,8 +174,10 @@ before running the command.
 
 Use `--content-dir`, `--profile`, `--extensions`, and `--output-dir` to override
 configuration values. Input directories must be inside the repository.
-Relative paths resolve from the caller's working directory. Review always
-uses sections, even with file-level or paragraph-level settings.
+Relative paths resolve from the caller's working directory. To write reports
+outside the checkout, pass an absolute path such as `--output-dir "$RUNNER_TEMP/review"`
+in GitHub Actions. Review always uses sections, even with file-level or
+paragraph-level settings.
 
 Open `reports/review.json` in the default output directory. Join
 `review.files` to `files` by repository-relative path to see which lines
