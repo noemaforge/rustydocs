@@ -144,7 +144,7 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 			"additive on top of the default exclusions")
 		noDefaultExcludes = fs.Bool("no-default-excludes", false, "Scan everything: turn off the default exclusions "+
 			"(dot-directories, "+strings.Join(config.DefaultExcludeDirNames(), "/")+", directories holding their own .git, "+
-			"and files git ignores). --exclude-dirs / --exclude-patterns still apply. "+
+			"and files git ignores). --exclude-dirs and the exclude_patterns config option still apply. "+
 			"Config-file spelling: \"no_default_excludes\"")
 		extensions  = fs.String("extensions", "", "Comma-separated documentation extensions to analyze (default: from profile)")
 		profile     = fs.String("profile", "", "Documentation profile: "+strings.Join(config.Profiles(), ", ")+" (default: auto-detect)")

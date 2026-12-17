@@ -526,7 +526,7 @@ Options:
   --no-default-excludes   Scan everything: turn off the default exclusions
                           (dot-directories, build/dist/node_modules/vendor, directories
                           holding their own .git, and files git ignores).
-                          --exclude-dirs / --exclude-patterns still apply.
+                          --exclude-dirs and the exclude_patterns config option still apply.
                           Config-file spelling: "no_default_excludes"
   --extensions STRING     Comma-separated documentation extensions to analyze (default: from profile)
   --profile NAME          Documentation profile (see --list-profiles; default: auto-detect)
