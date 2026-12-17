@@ -12,6 +12,7 @@ import (
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
 	"github.com/noemaforge/rustydocs/internal/parser"
 )
 
@@ -21,6 +22,7 @@ var nowFunc = time.Now
 
 // JSONReport is the complete, versioned single-run scan snapshot.
 type JSONReport struct {
+	Review       *git.Review           `json:"review,omitempty"`
 	Version      string                `json:"version"`
 	GeneratedAt  string                `json:"generated_at"`
 	Tool         JSONTool              `json:"tool"`
@@ -566,7 +568,14 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 
 // GenerateJSON writes all analyzed sections, including fresh and unknown.
 func GenerateJSON(results *analyzer.Results, cfg *config.Config, outputPath string) error {
-	data, err := json.MarshalIndent(buildJSON(results, cfg), "", "  ")
+	return GenerateReviewJSON(results, cfg, outputPath, nil)
+}
+
+// GenerateReviewJSON extends the ordinary snapshot with optional review metadata.
+func GenerateReviewJSON(results *analyzer.Results, cfg *config.Config, outputPath string, review *git.Review) error {
+	snapshot := buildJSON(results, cfg)
+	snapshot.Review = review
+	data, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
 		return err
 	}

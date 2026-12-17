@@ -905,6 +905,50 @@ func Analyze(cfg *config.Config) (*Results, error) {
 
 // AnalyzeWithProgress runs analysis with progress reporting.
 func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results, error) {
+	return analyzeSelected(cfg, progress, nil)
+}
+
+// AnalyzeSelected analyzes only the absolute paths in files. An empty slice
+// is an intentionally empty selection; nil is reserved for ordinary scans.
+func AnalyzeSelected(cfg *config.Config, files []string) (*Results, error) {
+	selected := make(map[string]bool, len(files))
+	for _, f := range files {
+		selected[filepath.Clean(f)] = true
+	}
+	return analyzeSelected(cfg, nil, selected)
+}
+
+// ReviewFileIncluded applies selection rules to a candidate, including deleted paths.
+func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
+	base, err := filepath.Abs(cfg.ContentDir)
+	if err != nil {
+		return false
+	}
+	filePath, err = filepath.Abs(filePath)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(base, filePath)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	if !isContentFile(filePath, contentExtensionSet(cfg.ContentExtensions)) || shouldExclude(filePath, cfg, base) {
+		return false
+	}
+	if !cfg.NoDefaultExcludes {
+		dir := base
+		parts := strings.Split(rel, string(filepath.Separator))
+		for _, part := range parts[:len(parts)-1] {
+			dir = filepath.Join(dir, part)
+			if isDefaultExcludedDir(dir, part) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool) (*Results, error) {
 	analysisTime := nowFunc()
 	if cfg.ContentDir == "" {
 		return nil, os.ErrInvalid
@@ -958,6 +1002,10 @@ func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results,
 	)
 	err := filepath.WalkDir(baseDir, func(filePath string, d os.DirEntry, err error) error {
 		if err != nil {
+			// A deleted-only review may have removed the whole content tree.
+			if selected != nil && len(selected) == 0 && filePath == baseDir && os.IsNotExist(err) {
+				return nil
+			}
 			return err
 		}
 		if d.IsDir() {
@@ -988,6 +1036,9 @@ func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results,
 			return nil
 		}
 		if isContentFile(filePath, extSet) {
+			if selected != nil && !selected[filepath.Clean(filePath)] {
+				return nil
+			}
 			if shouldExclude(filePath, cfg, baseDir) {
 				excluded++
 			} else {

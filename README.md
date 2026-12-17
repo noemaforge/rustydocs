@@ -157,6 +157,37 @@ rustydocs --config config.json
 rustydocs --content-dir ./docs --threshold-days 180
 ```
 
+## Review changed documentation
+
+Use review mode in a full Git checkout to analyze every section of the
+documentation files added, modified, or renamed between the merge base and
+the head revision:
+
+```bash
+rustydocs review --base origin/main --head HEAD --config /trusted/rustydocs.json
+```
+
+The trusted config is read from the caller's filesystem, not from the head
+revision. Its content and project paths are relative to the current working
+directory and must lie within the repository; `output_dir` is relative to the
+caller. `--content-dir`, `--profile`, `--extensions`, and `--output-dir` may
+override config values. For example, `--profile starlight` selects `.md`,
+`.mdx`, and `.mdoc` by default. The same exclusion settings as a normal scan
+apply. Review always analyzes sections, even if the config requests file-level
+or paragraph-level output.
+
+The command writes `review.json` in the configured output directory. It is a
+JSON 2.0 scan with an additional `review` object containing resolved `base`,
+`head`, and `merge_base` commit IDs and selected `files`. Paths are relative
+to the repository. Each file has a status; renames also have `old_path` and
+deletions use the original path without head ranges. `changed_lines` are
+one-based inclusive ranges of added or replaced head lines; `hunk_lines` also
+include unchanged context. Lines outside both are existing content. The normal
+`files` array contains every analyzed head section, including old sections
+outside the diff. An empty review is successful, and age never sets a failure
+exit code. Missing revisions, shallow history, and unavailable merge bases
+fail; fetch complete history and both refs before running in CI.
+
 ## Profiles
 
 A **profile** describes how a documentation tool lays out its content: which file
