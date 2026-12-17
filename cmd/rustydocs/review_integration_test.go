@@ -65,11 +65,11 @@ func TestReviewDivergedHead(t *testing.T) {
 	if err := os.WriteFile(trusted, []byte(`{"profile":"mintlify","content_dir":"docs","exclude_dirs":["private"]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	scan := func(from, to string) report.JSONReport {
+	scan := func(from, to string) (report.JSONReport, report.Comparison) {
 		t.Helper()
 		out := t.TempDir()
 		var stdout, stderr bytes.Buffer
-		if err := runArgs([]string{"review", "--config", trusted, "--base", from, "--head", to, "--output-dir", out}, &stdout, &stderr); err != nil {
+		if err := runArgs([]string{"review", "--compare", "--config", trusted, "--base", from, "--head", to, "--output-dir", out}, &stdout, &stderr); err != nil {
 			t.Fatalf("review: %v %s", err, stderr.String())
 		}
 		raw, err := os.ReadFile(filepath.Join(out, "review.json"))
@@ -80,9 +80,17 @@ func TestReviewDivergedHead(t *testing.T) {
 		if err := json.Unmarshal(raw, &result); err != nil || result.Review == nil {
 			t.Fatalf("decode review: %v %s", err, raw)
 		}
-		return result
+		var comparison report.Comparison
+		raw, err = os.ReadFile(filepath.Join(out, "comparison.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &comparison); err != nil {
+			t.Fatalf("decode comparison: %v", err)
+		}
+		return result, comparison
 	}
-	result := scan("HEAD", "review-topic")
+	result, comparison := scan("HEAD", "review-topic")
 	r := result.Review
 	if r.Base != base || r.Head != head || r.MergeBase != common || len(r.Files) != 4 || len(result.Files) != 3 {
 		t.Fatalf("unexpected selection: %+v, summary %+v", r, result.Summary)
@@ -118,6 +126,28 @@ func TestReviewDivergedHead(t *testing.T) {
 		sections[1].StartLine != 4 || sections[1].EndLine != 11 || sections[1].IsStale {
 		t.Fatalf("expected full head page including stale first section: %+v", sections)
 	}
+	// The newer base-only page is outside the merge-base diff. The edited
+	// Use section became fresh, while the untouched Setup section stayed stale.
+	seen := map[string]string{}
+	for _, row := range comparison.Sections {
+		if row.Before != nil && row.After != nil {
+			if row.Before.Path != "docs/page.mdx" || row.After.Path != "docs/page.mdx" {
+				t.Fatalf("unexpected matched comparison row: %+v", row)
+			}
+			seen[row.After.Section.Title] = row.Change
+			if row.Resolved != (row.After.Section.Title == "Use") {
+				t.Fatalf("unexpected resolution: %+v", row)
+			}
+		} else if row.Before != nil && row.Before.Path == "docs/remove.md" {
+			seen["deleted"] = row.Status
+		} else if row.After != nil && row.After.Path == "docs/new.md" {
+			seen["added"] = row.Status
+		}
+	}
+	if seen["Setup"] != "unchanged" || seen["Use"] != "direct" || seen["deleted"] != "removed" || seen["added"] != "added" ||
+		comparison.BeforeGeneratedAt != comparison.AfterGeneratedAt {
+		t.Fatalf("unexpected comparison: %+v", comparison)
+	}
 	if gotHead, gotStatus, gotIndex, gotDiff := runGit("rev-parse", "HEAD"), runGit("status", "--porcelain"), runGit("show", ":docs/page.mdx"), runGit("diff", "--name-only"); gotHead != base || gotStatus != status || gotIndex != "# Dirty local page" || gotDiff != "docs/page.mdx" {
 		t.Fatalf("review modified caller checkout or index: head=%q (want %q) status=%q (want %q) index=%q diff=%q",
 			gotHead, base, gotStatus, status, gotIndex, gotDiff)
@@ -126,8 +156,8 @@ func TestReviewDivergedHead(t *testing.T) {
 		t.Fatalf("unexpected working copy after review: %q, %v", data, err)
 	}
 	repo.Commit(time.Now(), "non-doc", map[string]string{"code.go": "package other\n", "docs/page.mdx": page})
-	empty := scan(base, "HEAD")
-	if empty.Review.Files == nil || len(empty.Review.Files) != 0 || len(empty.Files) != 0 {
+	empty, emptyComparison := scan(base, "HEAD")
+	if empty.Review.Files == nil || len(empty.Review.Files) != 0 || len(empty.Files) != 0 || len(emptyComparison.Sections) != 0 {
 		t.Fatalf("not an empty selection: %+v", empty.Review)
 	}
 }

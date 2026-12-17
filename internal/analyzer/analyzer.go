@@ -928,17 +928,22 @@ func Analyze(cfg *config.Config) (*Results, error) {
 
 // AnalyzeWithProgress runs analysis with progress reporting.
 func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results, error) {
-	return analyzeSelected(cfg, progress, nil)
+	return analyzeSelected(cfg, progress, nil, nowFunc())
 }
 
 // AnalyzeSelected analyzes only the absolute paths in files. An empty slice
 // is an intentionally empty selection; nil is reserved for ordinary scans.
 func AnalyzeSelected(cfg *config.Config, files []string) (*Results, error) {
+	return AnalyzeSelectedAt(cfg, files, nowFunc())
+}
+
+// AnalyzeSelectedAt uses a shared timestamp for both sides of a PR comparison.
+func AnalyzeSelectedAt(cfg *config.Config, files []string, analysisTime time.Time) (*Results, error) {
 	selected := make(map[string]bool, len(files))
 	for _, f := range files {
 		selected[filepath.Clean(f)] = true
 	}
-	return analyzeSelected(cfg, nil, selected)
+	return analyzeSelected(cfg, nil, selected, analysisTime)
 }
 
 // ReviewFileIncluded applies selection rules to a candidate, including deleted paths.
@@ -971,8 +976,7 @@ func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
 	return true
 }
 
-func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool) (*Results, error) {
-	analysisTime := nowFunc()
+func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, analysisTime time.Time) (*Results, error) {
 	if cfg.ContentDir == "" {
 		return nil, os.ErrInvalid
 	}
