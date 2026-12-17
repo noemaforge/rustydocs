@@ -273,6 +273,7 @@ func TestReviewLiteralFileNamesAndEmptyFile(t *testing.T) {
 	pages := map[string]string{"-option.md": "# Heading\n", "empty.md": ""}
 	if runtime.GOOS != "windows" {
 		pages[":name.md"] = "# Heading\n"
+		pages[":empty.md"] = ""
 	}
 	repo.Commit(time.Now(), "head", pages)
 	output := t.TempDir()
@@ -287,9 +288,15 @@ func TestReviewLiteralFileNamesAndEmptyFile(t *testing.T) {
 	if err := json.Unmarshal(raw, &result); err != nil || len(result.Files) != len(pages) {
 		t.Fatalf("unexpected review: %v %s", err, raw)
 	}
+	if result.Summary.FilesMissingHistory != 0 {
+		t.Fatalf("tracked pages reported missing history: %+v", result.Summary)
+	}
 	for _, file := range result.Files {
-		if file.Path == "empty.md" && len(file.Sections) != 0 {
-			t.Fatalf("empty file has fabricated sections: %+v", file.Sections)
+		if file.HistoryStatus != "available" {
+			t.Fatalf("%q history status = %q, want available", file.Path, file.HistoryStatus)
+		}
+		if pages[file.Path] == "" && len(file.Sections) != 0 {
+			t.Fatalf("empty file %q has fabricated sections: %+v", file.Path, file.Sections)
 		}
 	}
 }

@@ -28,6 +28,7 @@ type FileInfoCache struct {
 	hits    int
 	misses  int
 
+	review       bool
 	lastModified bool
 	repositories map[string]*lastModifiedEntry
 	directories  map[string]*fileInfoRootEntry
@@ -63,6 +64,14 @@ func NewFileInfoCache() *FileInfoCache {
 func NewFileInfoCacheWithLastModified() *FileInfoCache {
 	c := NewFileInfoCache()
 	c.lastModified = true
+	return c
+}
+
+// NewReviewFileInfoCache looks up literal paths in the private head snapshot.
+func NewReviewFileInfoCache(lastModified bool) *FileInfoCache {
+	c := NewFileInfoCache()
+	c.review = true
+	c.lastModified = lastModified
 	return c
 }
 

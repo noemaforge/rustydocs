@@ -39,6 +39,10 @@ type FileInfo struct {
 
 // GetFileLastModified returns the last modification info for a file using git log.
 func GetFileLastModified(filePath string) (*FileInfo, error) {
+	return getFileLastModified(filePath, false)
+}
+
+func getFileLastModified(filePath string, review bool) (*FileInfo, error) {
 	// Get git root from the file's directory (not the current working directory)
 	// This is important when analyzing files from different repositories
 	gitRoot, err := GetGitRootForPath(filePath)
@@ -67,8 +71,14 @@ func GetFileLastModified(filePath string) (*FileInfo, error) {
 		}
 	}
 
-	cmd := exec.Command("git", "log", "-1", "--format=%H%n%an%n%ai", "--", relPath)
-	cmd.Dir = gitRoot
+	const format = "--format=%H%n%an%n%ai"
+	var cmd *exec.Cmd
+	if review {
+		cmd = ReviewCommand(gitRoot, "--literal-pathspecs", "log", "-1", format, "HEAD", "--", filepath.ToSlash(relPath))
+	} else {
+		cmd = exec.Command("git", "log", "-1", format, "--", relPath)
+		cmd.Dir = gitRoot
+	}
 
 	output, err := cmd.Output()
 	if err != nil {
@@ -132,16 +142,24 @@ func readBlame(cmd *exec.Cmd) ([]LineInfo, error) {
 	// Parse output as it streams
 	linesInfo, parseErr := parseBlameFromReader(stdout)
 
-	// Wait for command to complete
-	if err := cmd.Wait(); err != nil {
+	// Stop the producer if parsing stopped before consuming all output.
+	// Reap Git even when it exits on the now-closed pipe.
+	if parseErr != nil {
+		_ = stdout.Close()
+	}
+	waitErr := cmd.Wait()
+	if parseErr != nil {
+		return nil, parseErr
+	}
+	if waitErr != nil {
 		errMsg := strings.TrimSpace(stderr.String())
 		if errMsg != "" {
 			return nil, fmt.Errorf("git blame failed: %s", errMsg)
 		}
-		return nil, fmt.Errorf("git blame failed: %w", err)
+		return nil, fmt.Errorf("git blame failed: %w", waitErr)
 	}
 
-	return linesInfo, parseErr
+	return linesInfo, nil
 }
 
 // parseBlameFromReader parses git blame output from an io.Reader (streaming).

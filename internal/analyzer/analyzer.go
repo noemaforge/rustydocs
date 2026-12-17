@@ -628,7 +628,7 @@ func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache 
 	thresholdDate := now.Add(-time.Duration(cfg.ThresholdDays) * 24 * time.Hour)
 
 	// Get file-level info
-	fileInfo, _ := cache.FileLastModified(filePath)
+	fileInfo, fileInfoErr := cache.FileLastModified(filePath)
 
 	// Read file content
 	content, err := os.ReadFile(filepath.Clean(filePath))
@@ -871,6 +871,12 @@ func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache 
 	// staleness is unknown for this file — record it so it is reported as such
 	// instead of silently passing as fresh. See #55.
 	historyMissing := fileInfo == nil && len(linesInfo) == 0
+	if review && historyMissing {
+		if fileInfoErr != nil {
+			return FileAnalysis{}, fmt.Errorf("incomplete Git history for review file %q: %w", relativePath, fileInfoErr)
+		}
+		return FileAnalysis{}, fmt.Errorf("incomplete Git history for review file %q: no covering commit", relativePath)
+	}
 
 	return FileAnalysis{
 		Path:                 filePath,
@@ -1091,7 +1097,9 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 	// and shared by every worker: a shared include is resolved once rather
 	// than once per referencing page (#65).
 	fileInfoCache := git.NewFileInfoCache()
-	if cfg.GitLastModified {
+	if review {
+		fileInfoCache = git.NewReviewFileInfoCache(cfg.GitLastModified)
+	} else if cfg.GitLastModified {
 		fileInfoCache = git.NewFileInfoCacheWithLastModified()
 	}
 
