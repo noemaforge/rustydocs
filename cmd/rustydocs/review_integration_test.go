@@ -416,3 +416,27 @@ func readComparison(t *testing.T, dir string) report.Comparison {
 	}
 	return comparison
 }
+
+func TestReviewComparisonWithMissingReusableDirectory(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", map[string]string{"docs/page.md": "# Instructions\nOld prose\n"})
+	repo.Commit(time.Now(), "head", map[string]string{"docs/page.md": "# Instructions\nUpdated prose\n"})
+	trusted := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(trusted, []byte(`{"content_dir":"docs","reusables":{"dir":"absent/path"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	args := []string{"review", "--compare", "--base", "HEAD^", "--head", "HEAD", "--config", trusted, "--output-dir", out}
+	if err := runArgs(args, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	comparison := readComparison(t, out)
+	if len(comparison.Sections) != 1 || len(comparison.Warnings) != 0 {
+		t.Fatalf("unexpected comparison: %+v", comparison)
+	}
+	row := comparison.Sections[0]
+	if row.Change != "direct" || row.FreshnessCause != "date_changed" || !row.Resolved {
+		t.Fatalf("direct edit not resolved: %+v", row)
+	}
+}

@@ -2,6 +2,7 @@
 package analyzer
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/noemaforge/rustydocs/internal/config"
@@ -937,9 +939,10 @@ func AnalyzeSelected(cfg *config.Config, files []string) (*Results, error) {
 	return analyzeSelected(cfg, nil, selectedPaths(files), "", nowFunc())
 }
 
-// AnalyzeReviewBefore uses the head's timestamp and the pinned merge-base root.
-// An empty selection needs no content directory in the merge-base tree.
-func AnalyzeReviewBefore(cfg *config.Config, files []string, root string, analysisTime time.Time) (*Results, error) {
+// AnalyzeReviewAt captures repository context relative to a pinned review root.
+// Both sides of a comparison use one analysis time. An empty selection does
+// not require a content directory in the snapshot.
+func AnalyzeReviewAt(cfg *config.Config, files []string, root string, analysisTime time.Time) (*Results, error) {
 	return analyzeSelected(cfg, nil, selectedPaths(files), root, analysisTime)
 }
 
@@ -1032,7 +1035,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		dirsExcluded int
 		gitIgnored   int
 	)
-	visit := func(filePath string, d os.DirEntry, err error) error {
+	err := filepath.WalkDir(baseDir, func(filePath string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1083,9 +1086,10 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 			skippedExts[strings.ToLower(filepath.Ext(filePath))] = struct{}{}
 		}
 		return nil
-	}
-	if reviewRoot == "" || len(selected) > 0 {
-		if err := filepath.WalkDir(baseDir, visit); err != nil {
+	})
+	if err != nil {
+		missingDir := errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+		if reviewRoot == "" || len(selected) != 0 || !missingDir {
 			return nil, err
 		}
 	}

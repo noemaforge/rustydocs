@@ -2,6 +2,7 @@ package report
 
 import (
 	"fmt"
+	"path"
 	"reflect"
 	"sort"
 	"strings"
@@ -72,6 +73,7 @@ type snapshotIndex struct {
 	files        map[fileKey]*JSONFile
 	repositories map[string]*analyzer.Repository
 	reusables    map[string]*JSONReusable
+	prunedDirs   map[string]bool
 	generatedAt  time.Time
 }
 
@@ -82,6 +84,10 @@ func indexSnapshot(s *JSONReport) snapshotIndex {
 		files:        make(map[fileKey]*JSONFile, len(s.Files)),
 		repositories: make(map[string]*analyzer.Repository, len(s.Repositories)),
 		reusables:    make(map[string]*JSONReusable, len(s.Reusables)),
+		prunedDirs:   make(map[string]bool, len(s.Coverage.PrunedDirectoryNames)),
+	}
+	for _, name := range s.Coverage.PrunedDirectoryNames {
+		index.prunedDirs[name] = true
 	}
 	index.generatedAt, _ = time.Parse(time.RFC3339Nano, s.GeneratedAt)
 	for i := range s.Files {
@@ -214,6 +220,13 @@ func absenceReason(other snapshotIndex, present sectionEntry, compatible, knownR
 	}
 	if other.report.Coverage.GitIgnoredFiles > 0 {
 		return "Git ignore rules may hide the file; the snapshot records only a count"
+	}
+	// Coverage lists directory names, so a matching ancestor makes the
+	// missing path ambiguous even when its repository is still scanned.
+	for ancestor := range strings.SplitSeq(path.Dir(present.file.ContentPath), "/") {
+		if other.prunedDirs[ancestor] {
+			return "a pruned ancestor directory may hide the file"
+		}
 	}
 	if key.repository != "" && other.repositories[key.repository] == nil {
 		return "repository is missing from the other snapshot"

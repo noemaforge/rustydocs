@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/config"
@@ -232,7 +233,12 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	if err := rv.PopulateRanges(); err != nil {
 		return err
 	}
-	results, err := analyzer.AnalyzeSelected(cfg, selected)
+	var results *analyzer.Results
+	if *compare {
+		results, err = analyzer.AnalyzeReviewAt(cfg, selected, rv.Root, time.Now())
+	} else {
+		results, err = analyzer.AnalyzeSelected(cfg, selected)
+	}
 	if err != nil {
 		return fmt.Errorf("unable to analyze review: %w", err)
 	}
@@ -303,7 +309,7 @@ func compareReview(head *git.Review, headConfig *config.Config, candidates []git
 			selected = append(selected, p)
 		}
 	}
-	baseResult, err := analyzer.AnalyzeReviewBefore(&baseConfig, selected, before.Root, headResult.GeneratedAt)
+	baseResult, err := analyzer.AnalyzeReviewAt(&baseConfig, selected, before.Root, headResult.GeneratedAt)
 	if err != nil {
 		return nil, err
 	}
