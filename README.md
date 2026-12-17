@@ -185,6 +185,21 @@ changed and which sections already existed. Deleted pages appear only in
 `review.files`. An empty selection succeeds. Age alone never fails a review.
 See the [JSON contract](docs/json-v2.md#pull-request-reviews) for range semantics.
 
+## Compare saved snapshots
+
+Save JSON 2.0 reports from two scans, then compare them:
+
+```bash
+rustydocs compare --before last-week.json --after this-week.json --output comparison.json
+```
+
+The separate comparison artifact includes both section records, independent
+content and dependency changes, freshness causes, and explicit additions,
+removals and unmatched evidence. Duplicate heading identities, missing
+history, partial coverage and configuration changes limit reliable matching.
+A removed or unmatched section is never counted as resolved. The scan schema
+and consumer-owned review state remain unchanged.
+
 ## Profiles
 
 A **profile** describes how a documentation tool lays out its content: which file

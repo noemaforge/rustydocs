@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Compare saved JSON 2.0 snapshots with a separate section comparison artifact (#100).
 - Opt-in `review` mode scans full changed documentation files at a pinned Git
   head and exports merge-base diff ranges alongside JSON 2.0 sections (#99).
 
