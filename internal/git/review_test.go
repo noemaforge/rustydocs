@@ -1,0 +1,134 @@
+package git
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/noemaforge/rustydocs/internal/testutil"
+)
+
+func TestReviewSnapshotAndRanges(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	old := "# Same\n" + strings.Repeat("context\n", 12) + "end\n"
+	name := "old page.md"
+	if runtime.GOOS != "windows" {
+		name = "old\tpage\n[1].md"
+	}
+	repo.Commit(time.Now(), "base", map[string]string{
+		name: old, "remove.md": "gone", "less.md": "keep\ndelete\nlast\n", "empty.md": "old\n",
+	})
+	if err := os.Remove(repo.Path(name)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(repo.Path("remove.md")); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit(time.Now(), "head", map[string]string{
+		"renamed page.md": strings.Replace(old, "end\n", "++ plus\nextra", 1),
+		"less.md":         "keep\nlast\n", "empty.md": "", "new.md": "# New\nbody", "blank.md": "",
+	})
+	repo.Write("new.md", "local dirty copy")
+	r, err := PrepareReview(repo.Dir, "HEAD~1", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err := r.PopulateRanges(); err != nil {
+		t.Fatal(err)
+	}
+	want := []ReviewFile{
+		{Path: "blank.md", Status: "added"},
+		{Path: "empty.md", Status: "modified"},
+		{Path: "less.md", Status: "modified", HunkLines: []LineRange{{1, 2}}},
+		{Path: "new.md", Status: "added", HunkLines: []LineRange{{1, 2}}, ChangedLines: []LineRange{{1, 2}}},
+		{Path: "remove.md", Status: "deleted"},
+		{Path: "renamed page.md", OldPath: name, Status: "renamed", HunkLines: []LineRange{{11, 15}}, ChangedLines: []LineRange{{14, 15}}},
+	}
+	for i := range r.Files {
+		r.Files[i].oldBlob, r.Files[i].newBlob = "", ""
+	}
+	if !reflect.DeepEqual(r.Files, want) {
+		t.Fatalf("files: %+v, want %+v", r.Files, want)
+	}
+	for dir, expected := range map[string]string{r.Root: "# New\nbody", repo.Dir: "local dirty copy"} {
+		data, err := os.ReadFile(filepath.Join(dir, "new.md"))
+		if err != nil || string(data) != expected {
+			t.Fatalf("%s: %q, %v", dir, data, err)
+		}
+	}
+	r.Close()
+	if _, err := os.Stat(r.Root); !os.IsNotExist(err) {
+		t.Fatalf("snapshot still exists: %v", err)
+	}
+}
+
+func TestReviewOmitsSymlinks(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(time.Now(), "base", map[string]string{"a.md": "base"})
+	if err := os.Symlink(repo.Path("a.md"), repo.Path("link.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	repo.Commit(time.Now(), "add symlink", nil)
+	r, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if _, err := os.Lstat(filepath.Join(r.Root, "link.md")); !os.IsNotExist(err) || len(r.Files) != 0 {
+		t.Fatalf("symlink in review: %+v, %v", r.Files, err)
+	}
+}
+
+func TestReviewHistoryErrors(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(time.Now(), "base", map[string]string{"a.md": "base"})
+	repo.Commit(time.Now(), "head", map[string]string{"a.md": "head"})
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	if data, err := exec.Command("git", "clone", "--no-local", "--depth=1", repo.Dir, shallow).CombinedOutput(); err != nil {
+		t.Fatalf("clone: %v %s", err, data)
+	}
+	if data, err := exec.Command("git", "-C", repo.Dir, "branch", "original-tip").CombinedOutput(); err != nil {
+		t.Fatalf("branch: %v %s", err, data)
+	}
+	if data, err := exec.Command("git", "-C", repo.Dir, "checkout", "--orphan", "unrelated").CombinedOutput(); err != nil {
+		t.Fatalf("orphan: %v %s", err, data)
+	}
+	repo.Commit(time.Now(), "unrelated", map[string]string{"b.md": "b"})
+	for _, tc := range []struct{ dir, base, head, message string }{
+		{repo.Dir, "--help", "HEAD", "base revision"},
+		{repo.Dir, "HEAD", "missing", "head revision"},
+		{repo.Dir, "HEAD", "original-tip", "merge base"},
+		{shallow, "HEAD", "HEAD", "shallow"},
+	} {
+		r, err := PrepareReview(tc.dir, tc.base, tc.head)
+		if err == nil {
+			r.Close()
+			t.Fatalf("accepted %+v", tc)
+		}
+		if !strings.Contains(err.Error(), tc.message) {
+			t.Errorf("%+v: %v", tc, err)
+		}
+	}
+}
+
+func TestReviewPatchContext(t *testing.T) {
+	var f ReviewFile
+	if err := f.readHunks([]byte("+++ b/file\n@@ -1 +1 @@\n-a\n+b\n@@ -10,3 +10,4 @@ text\n context\n+added\n more\n-last\n+new\n\\ No newline at end of file\n")); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(f.HunkLines, []LineRange{{1, 1}, {10, 13}}) ||
+		!reflect.DeepEqual(f.ChangedLines, []LineRange{{1, 1}, {11, 11}, {13, 13}}) {
+		t.Fatalf("ranges: %+v", f)
+	}
+	for _, bad := range []string{"@@ invalid", "@@ -1 +0,3 @@", "@@ -2 +2,no @@"} {
+		if err := f.readHunks([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
