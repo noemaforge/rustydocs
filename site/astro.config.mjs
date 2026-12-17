@@ -1,9 +1,11 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
+const base = '/rustydocs';
+
 export default defineConfig({
   site: 'https://noemaforge.github.io',
-  base: '/rustydocs',
+  base,
   trailingSlash: 'always',
   integrations: [
     starlight({
@@ -16,6 +18,9 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/noemaforge/rustydocs' }],
       editLink: { baseUrl: 'https://github.com/noemaforge/rustydocs/edit/main/site/' },
       head: [{
+        tag: 'link',
+        attrs: { rel: 'describedby', href: `${base}/llms.txt` },
+      }, {
         tag: 'link',
         attrs: {
           rel: 'stylesheet',

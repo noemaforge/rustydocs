@@ -1,0 +1,31 @@
+# Rustydocs
+
+> Rustydocs is a Go CLI that uses Git history to find stale sections in documentation and trace the freshness of shared snippets.
+
+Base URL: https://noemaforge.github.io/rustydocs/
+
+Use a full Git checkout for blame and section comparisons. Section age helps prioritize review. It does not establish whether the instructions are correct.
+
+## Start here
+
+- [Quickstart](quickstart/): Run a scan and interpret the first report.
+- [Installation](installation/): Install with Homebrew, Go, a release binary, or Docker.
+- [Reports](reports/): Read Markdown, HTML, and JSON reports and understand section age.
+
+## Guides
+
+- [GitHub Actions](github-actions/): Run scheduled scans and review changed documentation in pull requests.
+- [Documentation profiles](profiles/): Choose Markdown, GitBook, Hugo, Mintlify, or Starlight and understand auto-detection.
+- [Shared snippets and includes](includes/): Follow reusable content and understand how changes affect section freshness.
+- [Troubleshooting](troubleshooting/): Diagnose missing Git history, unmatched files, and unresolved references.
+
+## Reference
+
+- [CLI reference](cli/): Look up command-line flags and analysis options.
+- [Configuration](configuration/): Find JSON settings for scope, thresholds, extensions, and exclusions.
+- [JSON reference](json/): Query scan records, diff ranges, and section comparisons.
+- [JSON 2.0 contract in Markdown](https://raw.githubusercontent.com/noemaforge/rustydocs/main/docs/json-v2.md): Read the scan schema, section identity and fingerprint rules, and comparison format.
+
+## Optional
+
+- [Releases](https://github.com/noemaforge/rustydocs/releases): Find versioned downloads and release notes.
