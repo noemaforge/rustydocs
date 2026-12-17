@@ -68,17 +68,7 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 		return nil, fmt.Errorf("no merge base for %s and %s: %w", r.Base, r.Head, err)
 	}
 	r.MergeBase = strings.TrimSpace(string(merge))
-	if r.Root, err = os.MkdirTemp("", "rustydocs-review-"); err != nil {
-		return nil, err
-	}
-	canonical, err := filepath.EvalSymlinks(r.Root)
-	if err != nil {
-		r.Close()
-		return nil, err
-	}
-	r.Root = canonical
-	if err := r.snapshot(dir); err != nil {
-		r.Close()
+	if err := r.materialize(dir); err != nil {
 		return nil, fmt.Errorf("prepare review head: %w", err)
 	}
 	r.Files, err = r.diffFiles()
@@ -87,6 +77,34 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 		return nil, err
 	}
 	return r, nil
+}
+
+// PrepareBefore materializes the resolved merge base for section comparison.
+func (r *Review) PrepareBefore() (*Review, error) {
+	before := &Review{Head: r.MergeBase}
+	if err := before.materialize(r.Root); err != nil {
+		return nil, fmt.Errorf("prepare review merge base: %w", err)
+	}
+	return before, nil
+}
+
+func (r *Review) materialize(source string) error {
+	root, err := os.MkdirTemp("", "rustydocs-review-")
+	if err != nil {
+		return err
+	}
+	r.Root = root
+	canonical, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		r.Close()
+		return err
+	}
+	r.Root = canonical
+	if err := r.snapshot(source); err != nil {
+		r.Close()
+		return err
+	}
+	return nil
 }
 
 func resolveCommit(dir, role, ref string) (string, error) {

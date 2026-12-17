@@ -2,6 +2,7 @@
 package analyzer
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/noemaforge/rustydocs/internal/config"
@@ -928,17 +930,28 @@ func Analyze(cfg *config.Config) (*Results, error) {
 
 // AnalyzeWithProgress runs analysis with progress reporting.
 func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results, error) {
-	return analyzeSelected(cfg, progress, nil)
+	return analyzeSelected(cfg, progress, nil, "", nowFunc())
 }
 
 // AnalyzeSelected analyzes only the absolute paths in files. An empty slice
 // is an intentionally empty selection; nil is reserved for ordinary scans.
 func AnalyzeSelected(cfg *config.Config, files []string) (*Results, error) {
+	return analyzeSelected(cfg, nil, selectedPaths(files), "", nowFunc())
+}
+
+// AnalyzeReviewAt captures repository context relative to a pinned review root.
+// Both sides of a comparison use one analysis time. An empty selection does
+// not require a content directory in the snapshot.
+func AnalyzeReviewAt(cfg *config.Config, files []string, root string, analysisTime time.Time) (*Results, error) {
+	return analyzeSelected(cfg, nil, selectedPaths(files), root, analysisTime)
+}
+
+func selectedPaths(files []string) map[string]bool {
 	selected := make(map[string]bool, len(files))
 	for _, f := range files {
 		selected[filepath.Clean(f)] = true
 	}
-	return analyzeSelected(cfg, nil, selected)
+	return selected
 }
 
 // ReviewFileIncluded applies selection rules to a candidate, including deleted paths.
@@ -971,8 +984,7 @@ func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
 	return true
 }
 
-func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool) (*Results, error) {
-	analysisTime := nowFunc()
+func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, reviewRoot string, analysisTime time.Time) (*Results, error) {
 	if cfg.ContentDir == "" {
 		return nil, os.ErrInvalid
 	}
@@ -1076,7 +1088,10 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		missingDir := errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+		if reviewRoot == "" || len(selected) != 0 || !missingDir {
+			return nil, err
+		}
 	}
 
 	// Drop the files git itself ignores, in one subprocess for the whole run.
@@ -1242,6 +1257,6 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		unresolvedReusables: unresolved,
 		unresolvedRefs:      unresolvedRefs,
 	}
-	results.captureContext(baseDir, review)
+	results.captureContext(baseDir, review, reviewRoot)
 	return results, nil
 }

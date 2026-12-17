@@ -65,3 +65,12 @@ page and locate the edit. A pull request with no matching pages succeeds.
 The command fails if a revision or merge base is missing, the checkout is
 shallow, or Git cannot read a selected page's history. Section age alone
 never blocks a review.
+
+### Compare the merge base and head
+
+Add `--compare` to that command to write `comparison.json` alongside
+`review.json`. Rustydocs applies the same review configuration and analysis
+time to both revisions. Read the comparison to see whether edits to the
+section, changes to a shared snippet, or both refreshed a previously stale
+section. A renamed or ambiguous heading can appear as unmatched. Pages outside
+the review scope are still covered by the weekly full scan.
