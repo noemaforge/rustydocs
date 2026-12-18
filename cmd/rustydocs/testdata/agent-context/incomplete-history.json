@@ -1,18 +1,196 @@
 {
   "schema": "rustydocs.agent-context",
   "version": "1.0",
-  "status": "failed",
-  "error": {
-    "code": "shallow_history",
-    "message": "The repository is a shallow clone. Fetch full history (fetch-depth: 0) and rerun. See stderr for details."
-  },
+  "status": "incomplete",
+  "error": null,
   "tool": "<tool>",
-  "revisions": null,
-  "analysis": null,
-  "selection": null,
-  "files": [],
-  "comparison": null,
-  "snippet_impact": null,
-  "coverage": null,
-  "diagnostics": []
+  "revisions": {
+    "base": "<commit>",
+    "head": "<commit>",
+    "merge_base": "<commit>"
+  },
+  "analysis": {
+    "generated_at": "2026-06-01T00:00:00Z",
+    "threshold_days": 90
+  },
+  "selection": {
+    "content_dir": "content",
+    "profile": "hugo",
+    "content_extensions": [
+      ".md",
+      ".markdown",
+      ".mdx"
+    ],
+    "changed_files": 1,
+    "selected_files": 1,
+    "excluded": []
+  },
+  "files": [
+    {
+      "path": "content/install.md",
+      "status": "modified",
+      "file_id": "file:40d7440cf5df984621319f1815218ef230be1d902e4c96ed59194887773dd36d",
+      "analysis_status": "analyzed",
+      "history_status": "partial",
+      "changed_lines": [
+        {
+          "start": 5,
+          "end": 5
+        }
+      ],
+      "hunk_lines": [
+        {
+          "start": 2,
+          "end": 6
+        }
+      ],
+      "frontmatter_changed": false,
+      "touched_sections": [
+        {
+          "id": "section:c4f34afda2c1d7be42934f526b9df991e7e601ded875f8fe4db61e35b8cf03d7",
+          "title": "Versions",
+          "heading_path": [
+            "Install",
+            "Versions"
+          ],
+          "start_line": 4,
+          "end_line": 6,
+          "touch": {
+            "by": [
+              "changed_lines",
+              "content_changed"
+            ],
+            "changed_lines": [
+              {
+                "start": 5,
+                "end": 5
+              }
+            ]
+          },
+          "age_evidence": {
+            "own_last_change": "2026-05-30T12:00:00Z",
+            "own_age_days": 1,
+            "own_is_stale": false,
+            "effective_last_change": "2026-05-30T12:00:00Z",
+            "effective_age_days": 1,
+            "effective_is_stale": false,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": true,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "dependencies": [
+            {
+              "reference": "versions",
+              "line": 6,
+              "status": "partial",
+              "paths": [
+                "layouts/shortcodes/versions.html"
+              ]
+            }
+          ],
+          "comparison": {
+            "status": "matched",
+            "change": "direct",
+            "freshness_cause": "date_changed",
+            "resolved": false,
+            "reason": "incomplete Git history or dependency evidence"
+          }
+        }
+      ],
+      "untouched_sections": [
+        {
+          "id": "section:9e03fb54c0baebdf8f0e74745047e498b5cfc1e0d7b3619fd70a0698fc3eafe1",
+          "title": "Install",
+          "heading_path": [
+            "Install"
+          ],
+          "start_line": 1,
+          "end_line": 3,
+          "age_evidence": {
+            "own_last_change": "2024-01-15T09:00:00Z",
+            "own_age_days": 867,
+            "own_is_stale": true,
+            "effective_last_change": "2024-01-15T09:00:00Z",
+            "effective_age_days": 867,
+            "effective_is_stale": true,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": false,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "comparison": {
+            "status": "matched",
+            "change": "unchanged",
+            "freshness_cause": "unchanged",
+            "resolved": false,
+            "reason": "incomplete Git history or dependency evidence"
+          }
+        }
+      ],
+      "removed_sections": []
+    }
+  ],
+  "comparison": {
+    "status": "partial",
+    "counts": {
+      "matched": 2,
+      "added": 0,
+      "removed": 0,
+      "unmatched": 0,
+      "resolved": 0,
+      "content_changed": 1,
+      "dependency_only": 0
+    },
+    "warnings": []
+  },
+  "snippet_impact": {
+    "status": "collected",
+    "head": {
+      "scope": "configured_tree",
+      "status": "partial",
+      "analyzed_files": 1,
+      "failed_files": 0,
+      "unresolved_references": 0,
+      "partial_references": 1,
+      "limitations": [
+        "Some references could not be fully resolved."
+      ]
+    },
+    "base": null,
+    "snippets": []
+  },
+  "coverage": {
+    "complete": false,
+    "incomplete_reasons": [
+      "comparison_partial",
+      "dependency_evidence_incomplete",
+      "history_partial"
+    ],
+    "caveats": [
+      "snippet_impact_partial"
+    ],
+    "analyzed_files": 1,
+    "failed_files": 0,
+    "files_missing_history": 0,
+    "files_partial_history": 1,
+    "sections_with_incomplete_dependencies": 1
+  },
+  "diagnostics": [
+    {
+      "code": "reusable_support_missing",
+      "severity": "warning",
+      "message": "Supporting reference \".Site.Data.versions\" is unavailable",
+      "path": "content/install.md",
+      "section_id": "section:c4f34afda2c1d7be42934f526b9df991e7e601ded875f8fe4db61e35b8cf03d7",
+      "reference": "versions",
+      "line": 6
+    }
+  ]
 }

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -256,9 +257,39 @@ func TestAgentContextDeletion(t *testing.T) {
 	checkGolden(t, "deletion", run)
 }
 
-// A shallow clone is the common way CI loses history. Review refuses it,
-// and the failure is still one document with a stable code.
+// History that the review can see only in part makes it incomplete. A Hugo
+// shortcode that reads build-generated data is the common real case: the
+// data file is not committed, so the page's history is partial and the
+// section's effective date is unproven.
 func TestAgentContextIncompleteHistory(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	page := "# Install\nDownload the archive.\n\n## Versions\n{{< versions >}}\n"
+	repo.Commit(agentOld, "base", map[string]string{
+		"hugo.toml":                        "title = \"Fixture\"\n",
+		"layouts/shortcodes/versions.html": "<p>Latest: {{ .Site.Data.versions.latest }}</p>\n",
+		"content/install.md":               page,
+	})
+	repo.Commit(agentRecent, "edit", map[string]string{
+		"content/install.md": strings.Replace(page, "{{< versions >}}", "Pick a release.\n{{< versions >}}", 1),
+	})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "content")
+	if run.err != nil {
+		t.Fatalf("review: %v\n%s", run.err, run.stderr)
+	}
+	doc := run.doc
+	if doc.Status != report.AgentStatusIncomplete || doc.Selection.Profile != "hugo" || doc.Coverage.FilesPartialHistory != 1 ||
+		!slices.Contains(doc.Coverage.IncompleteReasons, "history_partial") || doc.Files[0].HistoryStatus != "partial" {
+		t.Fatalf("expected incomplete history: %s", run.stdout)
+	}
+	checkGolden(t, "incomplete-history", run)
+}
+
+// A shallow clone is the common way CI loses all history. Review refuses it
+// rather than dating every line to the tip, and the failure is still one
+// document with a stable code.
+func TestAgentContextShallowHistory(t *testing.T) {
 	pinReviewClock(t)
 	origin := testutil.NewRepo(t)
 	origin.Commit(agentOld, "base", map[string]string{"docs/guide.md": "# Guide\nOld.\n"})
@@ -279,7 +310,7 @@ func TestAgentContextIncompleteHistory(t *testing.T) {
 		run.doc.Error == nil || run.doc.Error.Code != "shallow_history" {
 		t.Fatalf("expected a shallow_history failure document, err=%v\n%s\n%s", run.err, run.stdout, run.stderr)
 	}
-	checkGolden(t, "incomplete-history", run)
+	checkGolden(t, "shallow-history-failure", run)
 }
 
 // An include that resolves to nothing leaves the effective date unproven.
