@@ -2,6 +2,7 @@ package git
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -47,6 +48,24 @@ type LineRange struct {
 	End   int `json:"end"`
 }
 
+// ReviewError classifies a failure to establish the reviewed revisions, so a
+// caller can report it without parsing the message. Codes are
+// ReviewShallowHistory, ReviewRevisionUnresolved and ReviewMergeBaseUnavailable.
+type ReviewError struct {
+	Code string
+	Err  error
+}
+
+// Review failure codes. They are part of the agent context contract.
+const (
+	ReviewShallowHistory       = "shallow_history"
+	ReviewRevisionUnresolved   = "revision_unresolved"
+	ReviewMergeBaseUnavailable = "merge_base_unavailable"
+)
+
+func (e *ReviewError) Error() string { return e.Err.Error() }
+func (e *ReviewError) Unwrap() error { return e.Err }
+
 func (r *Review) Close() {
 	_ = os.RemoveAll(r.Root)
 }
@@ -66,7 +85,7 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 		return nil, err
 	}
 	if string(shallow) != "false\n" {
-		return nil, fmt.Errorf("review requires full Git history, fetch the shallow checkout with fetch-depth: 0")
+		return nil, &ReviewError{Code: ReviewShallowHistory, Err: errors.New("review requires full Git history, fetch the shallow checkout with fetch-depth: 0")}
 	}
 	r := &Review{}
 	if r.Base, err = resolveCommit(dir, "base", base); err != nil {
@@ -77,7 +96,7 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 	}
 	merge, err := reviewGit(dir, nil, "merge-base", r.Base, r.Head)
 	if err != nil {
-		return nil, fmt.Errorf("no merge base for %s and %s: %w", r.Base, r.Head, err)
+		return nil, &ReviewError{Code: ReviewMergeBaseUnavailable, Err: fmt.Errorf("no merge base for %s and %s: %w", r.Base, r.Head, err)}
 	}
 	r.MergeBase = strings.TrimSpace(string(merge))
 	if err := r.materialize(dir); err != nil {
@@ -122,11 +141,11 @@ func (r *Review) materialize(source string) error {
 func resolveCommit(dir, role, ref string) (string, error) {
 	out, err := reviewGit(dir, nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve %s revision %q: %w", role, ref, err)
+		return "", &ReviewError{Code: ReviewRevisionUnresolved, Err: fmt.Errorf("cannot resolve %s revision %q: %w", role, ref, err)}
 	}
 	oid := strings.TrimSpace(string(out))
 	if !isCommitHash(oid) {
-		return "", fmt.Errorf("invalid %s revision %q", role, ref)
+		return "", &ReviewError{Code: ReviewRevisionUnresolved, Err: fmt.Errorf("invalid %s revision %q", role, ref)}
 	}
 	return oid, nil
 }
