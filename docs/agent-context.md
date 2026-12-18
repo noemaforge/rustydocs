@@ -358,7 +358,8 @@ resolved profile:
 The rule is lexical and deliberately narrower than resolution, so that a
 code-only change does not count when the project root is the repository
 root. It misses an explicit include of a non-content file outside the snippet
-directories, such as `<Snippet file="main.go" />`, and a Hugo template that
+directories, such as `<Snippet file="main.go" />` or a GitBook
+`{% include "includes/shared" %}` that names an extensionless file, and a Hugo template that
 reads another file with `readFile`. With snippet impact on, the consumer scan
 still observes such a file when it has consumers, and the review then treats
 it as a supporting file. With `--snippet-impact=false` the gap shows only as a
