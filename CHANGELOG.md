@@ -50,7 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   observes it, and with `--snippet-impact=false` the gap is a
   `snippet_impact_disabled` caveat. Editing only a page's frontmatter or the blank lines
   after it, including adding or removing the whole block, sets
-  `frontmatter_changed` and touches no section (#104).
+  `frontmatter_changed` and touches no section; removing body text right
+  after the frontmatter still touches the first section. Editing an MDX
+  import declaration sets `imports_changed` instead, and touches by
+  `import_changed` the sections that use a name the edit bound, unless the
+  comparison shows their dependencies unchanged (#104).
 - Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
 - Report a section’s own committed age and staleness alongside its effective
   age. Show when supporting snippets supply freshness and flag incomplete

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -178,25 +180,68 @@ func agentReview(in agentContextInput) (*git.Review, error) {
 	return &review, nil
 }
 
-// setLeadLines records how many lines at the top of each side of f are
-// frontmatter or the blank lines after it, so the agent context can tell a
-// frontmatter edit from a body edit. A side is read only when the diff
-// changed or removed lines there.
+// setLeadLines records, for each side of f the diff changed or removed lines
+// on, how many lines at its top are frontmatter or the blank lines after it,
+// so the agent context can tell a frontmatter edit from a body edit, and,
+// under an import map, which lines are import declarations and which names
+// the changed declarations bind. Only those sides are read.
 func setLeadLines(review *git.Review, f *git.ReviewFile, importMap bool) error {
-	if len(f.RemovedLines) == 0 && len(f.ChangedLines) == 0 {
-		return nil
-	}
-	base, head, err := review.Contents(f)
-	if err != nil {
-		return err
-	}
+	bindings := map[string]bool{}
 	if len(f.RemovedLines) > 0 {
-		f.BaseLeadLines = parser.LeadLines(string(base), importMap)
+		base, err := review.BaseContent(f)
+		if err != nil {
+			return err
+		}
+		lead := parser.PageLead(string(base), importMap)
+		f.BaseLeadLines = lead.Lines
+		f.BaseImportLines = importLines(lead, f.RemovedLines, bindings)
 	}
 	if len(f.ChangedLines) > 0 {
-		f.HeadLeadLines = parser.LeadLines(string(head), importMap)
+		head, err := review.HeadContent(f)
+		if err != nil {
+			return err
+		}
+		lead := parser.PageLead(string(head), importMap)
+		f.HeadLeadLines = lead.Lines
+		f.HeadImportLines = importLines(lead, f.ChangedLines, bindings)
 	}
+	f.ImportBindingsChanged = nil
+	for name := range bindings {
+		f.ImportBindingsChanged = append(f.ImportBindingsChanged, name)
+	}
+	slices.Sort(f.ImportBindingsChanged)
 	return nil
+}
+
+// importLines returns the sorted, merged line ranges of lead's import
+// declarations and import block, and adds to bindings the names bound by each
+// declaration that edited intersects.
+func importLines(lead parser.PageLeadInfo, edited []git.LineRange, bindings map[string]bool) []git.LineRange {
+	var ranges []git.LineRange
+	if lead.ImportBlock.Start > 0 {
+		ranges = append(ranges, lead.ImportBlock)
+	}
+	for _, d := range lead.Imports {
+		ranges = append(ranges, git.LineRange{Start: d.StartLine, End: d.EndLine})
+		for _, r := range edited {
+			if r.Start <= d.EndLine && r.End >= d.StartLine {
+				for _, name := range d.Bindings {
+					bindings[name] = true
+				}
+				break
+			}
+		}
+	}
+	slices.SortFunc(ranges, func(a, b git.LineRange) int { return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End)) })
+	merged := []git.LineRange{}
+	for _, r := range ranges {
+		if n := len(merged); n > 0 && r.Start <= merged[n-1].End+1 {
+			merged[n-1].End = max(merged[n-1].End, r.End)
+			continue
+		}
+		merged = append(merged, r)
+	}
+	return merged
 }
 
 // supportingFileChanged reports whether any changed path, on either side of

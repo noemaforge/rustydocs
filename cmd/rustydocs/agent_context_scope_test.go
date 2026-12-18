@@ -484,6 +484,7 @@ func TestAgentContextRemovalsAtTheTopOfThePage(t *testing.T) {
 		"docs/i.md": "---\ntitle: X\n---\nLead.\n\n# H\n",
 		"docs/j.md": "---\ntitle: X\n---\n",
 		"docs/k.md": "---\ntitle: X\n---\n\nFirst line.\n",
+		"docs/l.md": "---\ntitle: X\n---\nFirst.\nSecond.\n\n# H\n",
 	})
 	repo.Commit(agentRecent, "remove", map[string]string{
 		"docs/a.md": "Second lead.\n\n# H\n\nbody\nlast\n",
@@ -497,6 +498,7 @@ func TestAgentContextRemovalsAtTheTopOfThePage(t *testing.T) {
 		"docs/i.md": "---\ntitle: X\n---\n\nLead.\n\n# H\n",
 		"docs/j.md": "---\ntitle: Y\n---\n",
 		"docs/k.md": "---\ntitle: X\n---\n\nFirst line.\nAdded.\n",
+		"docs/l.md": "---\ntitle: X\n---\nSecond.\n\n# H\n",
 	})
 	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
 	if run.err != nil || run.doc.Status != report.AgentStatusReviewed {
@@ -525,10 +527,75 @@ func TestAgentContextRemovalsAtTheTopOfThePage(t *testing.T) {
 		// A page of only frontmatter has one section covering it.
 		{"docs/j.md", false, []string{"(no header)"}},
 		{"docs/k.md", false, []string{"(no header)"}},
+		// The first body line removed right after the frontmatter: the
+		// removal is anchored on the closing delimiter, above the first
+		// section, and still touches it.
+		{"docs/l.md", false, []string{"(preamble)"}},
 	} {
 		file := agentFile(t, run, tc.path)
 		if file.FrontmatterChanged != tc.frontmatter || !slices.Equal(titles(file.TouchedSections), tc.touched) {
 			t.Errorf("%s: frontmatter_changed=%v touched=%v", tc.path, file.FrontmatterChanged, titles(file.TouchedSections))
+		}
+	}
+	if by := agentFile(t, run, "docs/l.md").TouchedSections[0].Touch.By; !slices.Contains(by, "removed_lines") {
+		t.Errorf("docs/l.md: touched by %v", by)
+	}
+}
+
+// An MDX import edit is neither frontmatter nor section text. It sets
+// imports_changed and touches the sections that use a binding it changed,
+// when the comparison shows their dependencies changed. An imports-only page
+// has no section the edit can reach, but still reports it.
+func TestAgentContextImportEdits(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	page := func(imports, body string) string { return "---\ntitle: x\n---\n\n" + imports + body }
+	repo.Commit(agentOld, "base", map[string]string{
+		"docs.json":          `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
+		"snippets/a.mdx":     "A snippet\n",
+		"snippets/b.mdx":     "B snippet\n",
+		"docs/imp.mdx":       page("import A from \"/snippets/a.mdx\"\n", "\n## H\n<A />\n\n## I\nText.\n"),
+		"docs/imp2.mdx":      page("import A from \"/snippets/a.mdx\"\n", "\nLead <A />\n\n## H\nbody\n"),
+		"docs/imponly.mdx":   page("import A from \"/snippets/a.mdx\"\n", ""),
+		"docs/quotes.mdx":    page("import A from \"/snippets/a.mdx\"\n", "\n## H\n<A />\n"),
+		"docs/dropped.mdx":   page("import A from \"/snippets/a.mdx\"\nimport B from \"/snippets/b.mdx\"\n", "\n## H\n<A />\n\n## I\n<B />\n"),
+		"docs/separator.mdx": page("import A from \"/snippets/a.mdx\"\n", "\n\n## H\n<A />\n"),
+	})
+	repo.Commit(agentRecent, "imports", map[string]string{
+		"docs/imp.mdx":       page("import A from \"/snippets/b.mdx\"\n", "\n## H\n<A />\n\n## I\nText.\n"),
+		"docs/imp2.mdx":      page("import A from \"/snippets/b.mdx\"\n", "\nLead <A />\n\n## H\nbody\n"),
+		"docs/imponly.mdx":   page("import A from \"/snippets/b.mdx\"\n", ""),
+		"docs/quotes.mdx":    page("import A from '/snippets/a.mdx'\n", "\n## H\n<A />\n"),
+		"docs/dropped.mdx":   page("import A from \"/snippets/a.mdx\"\n", "\n## H\n<A />\n\n## I\n<B />\n"),
+		"docs/separator.mdx": page("import A from \"/snippets/a.mdx\"\n", "\n## H\n<A />\n"),
+	})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
+	if run.err != nil || run.doc.Selection.Profile != "mintlify" {
+		t.Fatalf("import edits: err=%v\n%s", run.err, run.stdout)
+	}
+	for _, tc := range []struct {
+		path    string
+		touched []string
+	}{
+		{"docs/imp.mdx", []string{"H"}},
+		// An import in the preamble is still not the preamble's own text.
+		{"docs/imp2.mdx", []string{"(preamble)"}},
+		{"docs/imponly.mdx", []string{}},
+		// Same target, other quotes: nothing the page renders changed.
+		{"docs/quotes.mdx", []string{}},
+		// B is no longer imported, so <B /> no longer includes a snippet.
+		{"docs/dropped.mdx", []string{"I"}},
+		// A blank line removed between the import and the first heading.
+		{"docs/separator.mdx", []string{}},
+	} {
+		file := agentFile(t, run, tc.path)
+		if file.FrontmatterChanged || !file.ImportsChanged || !slices.Equal(titles(file.TouchedSections), tc.touched) {
+			t.Errorf("%s: frontmatter_changed=%v imports_changed=%v touched=%v", tc.path, file.FrontmatterChanged, file.ImportsChanged, titles(file.TouchedSections))
+			continue
+		}
+		if len(tc.touched) > 0 && !slices.Equal(file.TouchedSections[0].Touch.By, []string{"import_changed"}) {
+			t.Errorf("%s: touched by %v", tc.path, file.TouchedSections[0].Touch.By)
 		}
 	}
 }

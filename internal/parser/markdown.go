@@ -290,6 +290,62 @@ func LeadLines(content string, importMap bool) int {
 	return 0
 }
 
+// ImportDeclaration is one MDX import declaration that section parsing masks
+// under an import map: its one-based, inclusive line span and the local names
+// it binds, which are what a page writes as component tags. A side-effect
+// import binds nothing.
+type ImportDeclaration struct {
+	StartLine, EndLine int
+	Bindings           []string
+}
+
+// PageLeadInfo describes the top of a page for review. Lines is LeadLines.
+// Imports and ImportBlock are set only under an import map: Imports lists
+// every import declaration section parsing masks, and ImportBlock spans the
+// lines between the lead and the first header when those lines hold import
+// declarations and otherwise only blank lines. Such lines are in no section:
+// a "(preamble)" starts only when something other than imports precedes the
+// first header, and a page with no body has one section covering its
+// frontmatter. ImportBlock is the zero range when there is no such block.
+type PageLeadInfo struct {
+	Lines       int
+	Imports     []ImportDeclaration
+	ImportBlock git.LineRange
+}
+
+// PageLead returns the review description of a page's top; see PageLeadInfo.
+func PageLead(content string, importMap bool) PageLeadInfo {
+	lead := PageLeadInfo{Lines: LeadLines(content, importMap)}
+	if !importMap {
+		return lead
+	}
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	for _, d := range importDeclarations(content) {
+		lead.Imports = append(lead.Imports, ImportDeclaration{StartLine: d.startLine, EndLine: d.endLine, Bindings: d.bindings})
+	}
+	masked, ignored := maskImports(maskFencedLines(content))
+	lines := strings.Split(masked, "\n")
+	physical := len(lines)
+	if strings.HasSuffix(masked, "\n") {
+		physical--
+	}
+	start := max(lead.Lines, frontmatterLines(lines))
+	stop := start
+	for stop < physical && strings.TrimSpace(lines[stop]) == "" {
+		stop++
+	}
+	if stop < physical && !headerPattern.MatchString(lines[stop]) {
+		return lead
+	}
+	for line := start + 1; line <= stop; line++ {
+		if ignored[line] {
+			lead.ImportBlock = git.LineRange{Start: start + 1, End: stop}
+			break
+		}
+	}
+	return lead
+}
+
 const (
 	// noHeaderTitle labels the chunks of a file that has no header at all.
 	noHeaderTitle = "(no header)"

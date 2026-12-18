@@ -532,3 +532,51 @@ func TestLeadLinesAgreesWithSections(t *testing.T) {
 		}
 	}
 }
+
+// PageLead lists a page's import declarations with their bindings, and the
+// import block between the lead and the first header, which no section
+// covers. Imports in a preamble or a fence are no block.
+func TestPageLead(t *testing.T) {
+	rp, err := NewReusablePatternsFor(ReusableConfig{ImportMap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type decl = ImportDeclaration
+	for _, tc := range []struct {
+		name, content string
+		importMap     bool
+		want          PageLeadInfo
+	}{
+		{"imports above a heading", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n\n## H\n<A />\n", true, PageLeadInfo{
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 5, End: 6},
+		}},
+		{"imports-only page", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n", true, PageLeadInfo{
+			Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 4, End: 5},
+		}},
+		{"imports in a preamble", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n\nLead <A />\n\n## H\n", true, PageLeadInfo{
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}},
+		}},
+		{"no frontmatter, multi-line import", "import {\n  A,\n  B as C,\n} from './x.mdx';\nimport './style.css'\n\n# H\n<C />\n", true, PageLeadInfo{
+			Imports: []decl{{1, 4, []string{"A", "C"}}, {5, 5, nil}}, ImportBlock: git.LineRange{Start: 1, End: 6},
+		}},
+		{"crlf", "---\r\ntitle: X\r\n---\r\n\r\nimport A from './a.mdx'\r\n\r\n# H\r\n", true, PageLeadInfo{
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 5, End: 6},
+		}},
+		{"fenced import", "---\ntitle: X\n---\n\n```\nimport A from './a.mdx'\n```\n\n# H\n", true, PageLeadInfo{Lines: 4}},
+		{"blank lines only", "---\ntitle: X\n---\n\n\n# H\n", true, PageLeadInfo{Lines: 5}},
+		{"no import map", "---\ntitle: X\n---\n\nimport A from './a.mdx'\n\n# H\n", false, PageLeadInfo{Lines: 4}},
+	} {
+		got := PageLead(tc.content, tc.importMap)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+		if got.ImportBlock.Start == 0 {
+			continue
+		}
+		for _, c := range ParseReviewSections(tc.content, blameEveryLine(tc.content, time.Now(), nil), rp) {
+			if c.StartLine <= got.ImportBlock.End && c.EndLine >= got.ImportBlock.Start {
+				t.Errorf("%s: section %s [%d, %d] overlaps the import block", tc.name, c.Title, c.StartLine, c.EndLine)
+			}
+		}
+	}
+}

@@ -64,6 +64,7 @@
         }
       ],
       "frontmatter_changed": false,
+      "imports_changed": false,
       "touched_sections": [
         {
           "id": "section:3c770fe609996720cde6300626066c8b8edbf9dcae0466b252f8e113d6a4a498",
@@ -131,6 +132,7 @@
         }
       ],
       "frontmatter_changed": false,
+      "imports_changed": false,
       "touched_sections": [
         {
           "id": "section:1973ea0e7974ae041ab3f1252e21106855ce2a36075b41663d59da06485dc62f",
@@ -225,6 +227,7 @@
       "changed_lines": [],
       "hunk_lines": [],
       "frontmatter_changed": false,
+      "imports_changed": false,
       "touched_sections": [],
       "untouched_sections": [],
       "removed_sections": [

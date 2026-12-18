@@ -175,7 +175,18 @@ One entry per selected page.
   removed, the first section starts on line 1. An edit that also reaches a
   body line touches that line's section as well. A page that is only
   frontmatter has one `(no header)` section covering it, so an edit there
-  touches that section instead.
+  touches that section instead. An edit of an MDX import declaration is not
+  a frontmatter edit, even above the first section.
+- `imports_changed`: `true` when the diff changed or removed an MDX import
+  declaration, at head or at the merge base, under a profile that maps
+  imports (Mintlify, Starlight, Docusaurus). The blank lines between the lead
+  and the first heading of a page whose only content there is imports count
+  as import lines too: no section covers them. An import line is never a
+  section's own text, so it is left out of every section's `changed_lines`
+  and an import removal never touches a section by `removed_lines`. The
+  sections the edit reaches are touched by `import_changed` instead, and an
+  edit that reaches none, such as one on a page of only imports, is reported
+  here alone.
 - `touched_sections`: head sections the change reached.
 - `untouched_sections`: the other head sections of the same page. They are
   included because an edit in one section often leaves older text elsewhere
@@ -189,8 +200,8 @@ One entry per selected page.
   exists at head.
 
 A deleted or `moved_out` page has empty `changed_lines`, `hunk_lines`,
-`touched_sections` and `untouched_sections`, and `frontmatter_changed` is
-`false`.
+`touched_sections` and `untouched_sections`, and `frontmatter_changed` and
+`imports_changed` are `false`.
 
 ### Sections
 
@@ -200,20 +211,30 @@ Each touched or untouched section has these fields.
 - `title`, `heading_path`, `start_line` and `end_line` (head revision).
 - `touch`: present only on touched sections.
   - `by`: one or more of these, in this order.
-    - `changed_lines`: a changed head line falls in the section.
+    - `changed_lines`: a changed head line other than a lead or import line
+      falls in the section.
     - `content_changed`: the comparison found that the section's own text
       changed (a `matched` or `renamed` comparison with `direct` or `both`).
     - `removed_lines`: lines were removed from the section and nothing was
       added in their place. Each such removal is located at the head line
       just before it; a removal of body text at the top of the page belongs
-      to the section that starts on line 1. A removal lying entirely in the
-      merge base's lead removed only frontmatter or blank separator lines: it
-      sets `frontmatter_changed` and touches no section.
+      to the first section, including one anchored on the frontmatter's
+      closing line or a separator line above that section. A removal lying
+      entirely in the merge base's lead and import lines removed only
+      frontmatter, blank separator lines or import declarations: it sets
+      `frontmatter_changed` or `imports_changed` and touches no section.
+    - `import_changed`: the section uses a name, such as `A` in `<A />`,
+      bound by an import declaration the diff changed at head or removed at
+      the merge base, and its comparison does not show its dependencies
+      unchanged (it is not a `matched` or `renamed` comparison with
+      `unchanged` or `direct`). Without a comparison, using the name is
+      enough. Retargeting `import A from "/snippets/a.mdx"` touches the
+      sections that write `<A />`; changing only its quotes touches none.
 
     Text removed from a section produces `removed_lines`, and usually
     `content_changed`, with no changed lines.
   - `changed_lines`: the file's `changed_lines` clipped to the section,
-    without lead lines.
+    without lead or import lines.
 - `age_evidence`:
   - `own_last_change`, `own_age_days`, `own_is_stale`: the newest committed
     change to the section's own lines.
@@ -312,7 +333,7 @@ Codes:
 | `repository_metadata_unavailable` | Repository metadata is incomplete. | |
 | `dependency_evidence_incomplete` | A touched section has a reference that is partial, whose supporting file lacks complete history, or that is unresolved under a profile that reports unresolved includes. | Only untouched sections have such references, or the only gap is unresolved references under a profile that does not report them. |
 | `comparison_unavailable` | The merge base could not be compared. | |
-| `comparison_partial` | A row with a `reason` covers a section the diff changed: a changed line, a removal or a removed merge-base line falls in it, or its page was added, deleted or moved. A comparison warning other than the two that describe such rows also counts. | Rows with a `reason` cover only sections the diff did not change, or their only gaps are unresolved references under a profile that does not report them and a page history that is partial only because other sections use an unavailable supporting file. |
+| `comparison_partial` | A row with a `reason` covers a section the diff changed: a changed line, a removal or a removed merge-base line falls in it, it uses a name bound by a changed import declaration, or its page was added, deleted or moved. A comparison warning other than the two that describe such rows also counts. | Rows with a `reason` cover only sections the diff did not change, or their only gaps are unresolved references under a profile that does not report them and a page history that is partial only because other sections use an unavailable supporting file. |
 | `snippet_impact_unavailable` | A needed consumer scan failed and a changed path could be a supporting file. | No changed path could be a supporting file. |
 | `snippet_impact_partial` | A changed path could be a supporting file and the consumer scan could have missed a consumer: files failed analysis, the snapshot omitted symlinks or submodules, or the scan was otherwise limited. | The only limitation is references that did not fully resolve, or no changed path could be a supporting file. |
 | `snippet_impact_disabled` | `--snippet-impact=false` and a changed path could be a supporting file. | Snippet impact was disabled and other paths changed. |

@@ -99,21 +99,22 @@ func (r *Review) WholeFileRanges(f *ReviewFile) error {
 	return nil
 }
 
-// Contents returns the merge-base and head contents of f. The side a change
-// does not have, the merge base of an added file or the head of a deleted
-// one, is nil.
-func (r *Review) Contents(f *ReviewFile) (base, head []byte, err error) {
-	if f.Status != "added" {
-		if base, err = r.git(nil, "cat-file", "blob", f.oldBlob); err != nil {
-			return nil, nil, err
-		}
+// BaseContent returns the merge-base content of f, or nil for an added file,
+// which has none. It reads one blob, so a caller that needs only one side of
+// a change pays for one read.
+func (r *Review) BaseContent(f *ReviewFile) ([]byte, error) {
+	if f.Status == "added" {
+		return nil, nil
 	}
-	if f.Status != "deleted" {
-		if head, err = r.git(nil, "cat-file", "blob", f.newBlob); err != nil {
-			return nil, nil, err
-		}
+	return r.git(nil, "cat-file", "blob", f.oldBlob)
+}
+
+// HeadContent returns the head content of f, or nil for a deleted file.
+func (r *Review) HeadContent(f *ReviewFile) ([]byte, error) {
+	if f.Status == "deleted" {
+		return nil, nil
 	}
-	return base, head, nil
+	return r.git(nil, "cat-file", "blob", f.newBlob)
 }
 
 // appendLine extends the last range when line follows it, else starts one.

@@ -56,15 +56,22 @@ func TestReviewSnapshotAndRanges(t *testing.T) {
 		if !ok {
 			continue
 		}
-		base, head, err := r.Contents(&r.Files[i])
+		base, err := r.BaseContent(&r.Files[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		head, err := r.HeadContent(&r.Files[i])
 		if err != nil || string(base) != expected[0] || string(head) != expected[1] || (r.Files[i].Status == "added") != (base == nil) {
 			t.Errorf("%s contents: %q %q %v", r.Files[i].Path, base, head, err)
 		}
 	}
-	for _, bad := range []ReviewFile{{Status: "modified", oldBlob: "bad"}, {Status: "modified", oldBlob: r.Files[1].oldBlob, newBlob: "bad"}} {
-		if _, _, err := r.Contents(&bad); err == nil {
-			t.Errorf("read blobs %q %q", bad.oldBlob, bad.newBlob)
-		}
+	badBase := ReviewFile{Status: "modified", oldBlob: "bad"}
+	if _, err := r.BaseContent(&badBase); err == nil {
+		t.Error("read merge-base blob \"bad\"")
+	}
+	badHead := ReviewFile{Status: "modified", oldBlob: r.Files[1].oldBlob, newBlob: "bad"}
+	if _, err := r.HeadContent(&badHead); err == nil {
+		t.Error("read head blob \"bad\"")
 	}
 	for i := range r.Files {
 		r.Files[i].oldBlob, r.Files[i].newBlob = "", ""

@@ -481,14 +481,14 @@ func TestAgentContextFrontmatterChanges(t *testing.T) {
 		change git.ReviewFile
 		want   bool
 	}{
-		{"edited key", git.ReviewFile{Path: "docs/p.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 2, End: 2}}}, true},
-		{"removed key", git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 2, End: 2}}, RemovalAnchors: []int{1}}, true},
+		{"edited key", git.ReviewFile{Path: "docs/p.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 2, End: 2}}, HeadLeadLines: 4}, true},
+		{"removed key", git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 2, End: 2}}, RemovalAnchors: []int{1}, BaseLeadLines: 4}, true},
 		// The whole block removed: the first section now starts on line 1.
-		{"removed block", git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 1, End: 3}}, RemovalAnchors: []int{0}}, true},
-		{"body edit", git.ReviewFile{Path: "docs/p.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 6, End: 6}}}, false},
+		{"removed block", git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 1, End: 3}}, RemovalAnchors: []int{0}, BaseLeadLines: 4}, true},
+		{"body edit", git.ReviewFile{Path: "docs/p.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 6, End: 6}}, HeadLeadLines: 4}, false},
 		// Removing the first heading leaves an anchor above the new first
 		// section, but the merge base shows the removed lines were a section.
-		{"removed heading", git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 5, End: 6}}, RemovalAnchors: []int{4}}, false},
+		{"removed heading", git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 5, End: 6}}, RemovalAnchors: []int{4}, BaseLeadLines: 4}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			start := 5
@@ -508,8 +508,8 @@ func TestAgentContextFrontmatterChanges(t *testing.T) {
 			}
 		})
 	}
-	// Without a comparison, a removal is located by its head anchor.
-	change := git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 2, End: 2}}, RemovalAnchors: []int{1}}
+	// Without a comparison, the merge base's lead still places a removal.
+	change := git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 2, End: 2}}, RemovalAnchors: []int{1}, BaseLeadLines: 3}
 	fx := newScopedFixture(t, "markdown", change, scopedSection("Guide", 4, 6))
 	fx.in.Comparison = nil
 	if doc := BuildAgentContext(fx.in); !doc.Files[0].FrontmatterChanged {
@@ -604,4 +604,87 @@ func TestAgentContextDiagnosticsTotalOrder(t *testing.T) {
 	if got := encodeAgent(t, BuildAgentContext(in)); !bytes.Equal(got, want) {
 		t.Fatalf("diagnostics differing only in severity are not totally ordered")
 	}
+}
+
+// Removing the first body line right after the frontmatter anchors the
+// removal on the frontmatter's closing line, above the first section. The run
+// reaches past the merge base's lead, so it removed body text and belongs to
+// the first section, with or without a comparison.
+func TestAgentContextRemovalAboveTheFirstSection(t *testing.T) {
+	// Base: "---", "title: x", "---", "First.", "Second.", "", "# H"; head
+	// drops "First.", so (preamble) starts on head line 4.
+	change := git.ReviewFile{Path: "docs/a.md", Status: "modified", RemovedLines: []git.LineRange{{Start: 4, End: 4}},
+		RemovalAnchors: []int{3}, RemovalRuns: []git.LineRange{{Start: 4, End: 4}}, BaseLeadLines: 3}
+	for _, comparison := range []bool{true, false} {
+		fx := newScopedFixture(t, "markdown", change, scopedSection("(preamble)", 4, 5), scopedSection("H", 6, 6))
+		if comparison {
+			row := fx.row("matched", "(preamble)", "", true, true)
+			row.Change = "direct"
+			row.Before.Section.StartLine, row.Before.Section.EndLine = 4, 6
+			fx.in.Comparison.Sections = []ComparisonSection{row}
+		} else {
+			fx.in.Comparison = nil
+		}
+		file := BuildAgentContext(fx.in).Files[0]
+		if file.FrontmatterChanged || len(file.TouchedSections) != 1 || file.TouchedSections[0].Title != "(preamble)" ||
+			!slices.Contains(file.TouchedSections[0].Touch.By, "removed_lines") {
+			t.Errorf("comparison %v: frontmatter_changed=%v touched=%+v", comparison, file.FrontmatterChanged, file.TouchedSections)
+		}
+	}
+}
+
+// An import declaration edit is not frontmatter and not a section's own text.
+// It sets imports_changed and touches each section that uses a name the edit
+// bound, unless the comparison shows that section's dependencies unchanged.
+func TestAgentContextImportEdits(t *testing.T) {
+	uses := func(name string, line int) parser.Dependency {
+		return parser.Dependency{Reference: name, Line: line, Status: "resolved"}
+	}
+	// Head: frontmatter 1-3, blank 4, imports 5-6, blank 7, "## H" 8-9 using
+	// A, "## I" 10-11 using B; the edit retargets A's import on line 5.
+	retarget := git.ReviewFile{Path: "docs/p.mdx", Status: "modified", ChangedLines: []git.LineRange{{Start: 5, End: 5}},
+		RemovedLines: []git.LineRange{{Start: 5, End: 5}}, HeadLeadLines: 4, BaseLeadLines: 4,
+		HeadImportLines: []git.LineRange{{Start: 5, End: 7}}, BaseImportLines: []git.LineRange{{Start: 5, End: 7}},
+		ImportBindingsChanged: []string{"A"}}
+	// The same import removed outright: a run anchored on the blank line 4.
+	removed := git.ReviewFile{Path: "docs/p.mdx", Status: "modified", RemovedLines: []git.LineRange{{Start: 5, End: 5}},
+		RemovalAnchors: []int{4}, RemovalRuns: []git.LineRange{{Start: 5, End: 5}}, BaseLeadLines: 4,
+		BaseImportLines: []git.LineRange{{Start: 5, End: 7}}, ImportBindingsChanged: []string{"A"}}
+	for _, tc := range []struct {
+		name       string
+		change     git.ReviewFile
+		comparison string // the change of H's comparison row; "" for none
+		touched    []string
+	}{
+		{"retarget, dependency changed", retarget, "dependency_only", []string{"H"}},
+		{"retarget, no comparison", retarget, "", []string{"H"}},
+		{"reformatted, dependencies unchanged", retarget, "unchanged", []string{}},
+		{"removed import", removed, "dependency_only", []string{"H"}},
+		{"removed import, no comparison", removed, "", []string{"H"}},
+	} {
+		fx := newScopedFixture(t, "mintlify", tc.change, scopedSection("H", 8, 9, uses("A", 9)), scopedSection("I", 10, 11, uses("B", 11)))
+		if tc.comparison != "" {
+			row := fx.row("matched", "H", "", true, true)
+			row.Change = tc.comparison
+			fx.in.Comparison.Sections = []ComparisonSection{row}
+		} else {
+			fx.in.Comparison = nil
+		}
+		file := BuildAgentContext(fx.in).Files[0]
+		if file.FrontmatterChanged || !file.ImportsChanged || !slices.Equal(titles(file.TouchedSections), tc.touched) {
+			t.Errorf("%s: frontmatter_changed=%v imports_changed=%v touched=%v", tc.name, file.FrontmatterChanged, file.ImportsChanged, titles(file.TouchedSections))
+			continue
+		}
+		if len(tc.touched) > 0 && !slices.Equal(file.TouchedSections[0].Touch.By, []string{"import_changed"}) {
+			t.Errorf("%s: touched by %v", tc.name, file.TouchedSections[0].Touch.By)
+		}
+	}
+}
+
+func titles(sections []AgentSection) []string {
+	out := []string{}
+	for _, s := range sections {
+		out = append(out, s.Title)
+	}
+	return out
 }

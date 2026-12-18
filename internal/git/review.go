@@ -59,6 +59,17 @@ type ReviewFile struct {
 	// part of review.json.
 	BaseLeadLines int `json:"-"`
 	HeadLeadLines int `json:"-"`
+	// BaseImportLines and HeadImportLines are the merge-base and head lines
+	// of the page's MDX import declarations and of its import block, the
+	// import declarations and blank lines between the lead and the first
+	// header (parser.PageLead). ImportBindingsChanged are the sorted local
+	// names bound by a declaration the diff changed at head or removed at
+	// the merge base. The agent context sets them under an import map, for a
+	// side only when the diff changed or removed lines there; they are not
+	// part of review.json.
+	BaseImportLines       []LineRange `json:"-"`
+	HeadImportLines       []LineRange `json:"-"`
+	ImportBindingsChanged []string    `json:"-"`
 }
 
 // LineRange is one-based and inclusive in the head version.

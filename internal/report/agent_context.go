@@ -111,14 +111,18 @@ type AgentFile struct {
 	ChangedLines   []git.LineRange `json:"changed_lines"`
 	HunkLines      []git.LineRange `json:"hunk_lines"`
 	// FrontmatterChanged is true when the diff changed or removed a page's
-	// lead, at head or at the merge base: the lines above the first section
-	// and the frontmatter and blank lines before the first body line
-	// (ReviewFile's HeadLeadLines and BaseLeadLines). A lead edit touches no
-	// section.
-	FrontmatterChanged bool                  `json:"frontmatter_changed"`
-	TouchedSections    []AgentSection        `json:"touched_sections"`
-	UntouchedSections  []AgentSection        `json:"untouched_sections"`
-	RemovedSections    []AgentRemovedSection `json:"removed_sections"`
+	// lead, at head or at the merge base: the frontmatter and the blank
+	// lines before the first body line (ReviewFile's HeadLeadLines and
+	// BaseLeadLines). A lead edit touches no section.
+	FrontmatterChanged bool `json:"frontmatter_changed"`
+	// ImportsChanged is true when the diff changed or removed an MDX import
+	// declaration, or a line of the import block between the lead and the
+	// first header (ReviewFile's HeadImportLines and BaseImportLines). The
+	// sections the edit reaches are touched by "import_changed".
+	ImportsChanged    bool                  `json:"imports_changed"`
+	TouchedSections   []AgentSection        `json:"touched_sections"`
+	UntouchedSections []AgentSection        `json:"untouched_sections"`
+	RemovedSections   []AgentRemovedSection `json:"removed_sections"`
 }
 
 // AgentSection is a head section. Touch is present only on touched sections.
@@ -387,9 +391,14 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 	}
 	headFiles := map[string]*JSONFile{}
 	filePaths := map[string]string{}
+	// headFirstLine is the start of each analyzed page's first section.
+	headFirstLine := map[string]int{}
 	for i := range scan.Files {
 		headFiles[scan.Files[i].Path] = &scan.Files[i]
 		filePaths[scan.Files[i].ID] = scan.Files[i].Path
+		if sections := scan.Files[i].Sections; len(sections) > 0 {
+			headFirstLine[scan.Files[i].Path] = sections[0].StartLine
+		}
 	}
 	for _, repo := range scan.Repositories {
 		if repo.Status != "available" {
@@ -422,7 +431,6 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 	}
 	afterRows := map[afterKey]*ComparisonSection{}
 	baseRows := map[string][]*ComparisonSection{}
-	baseFirstLine := map[string]int{}
 	paired := map[*ComparisonSection]*ComparisonSection{}
 	if in.Comparison != nil {
 		out.Comparison = summarizeComparison(in.Comparison)
@@ -432,11 +440,6 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 				afterRows[afterKey{row.After.Path, row.ID, row.After.Section.StartLine}] = row
 			} else if row.Before != nil {
 				baseRows[row.Before.Path] = append(baseRows[row.Before.Path], row)
-			}
-			if b := row.Before; b != nil {
-				if first, ok := baseFirstLine[b.Path]; !ok || b.Section.StartLine < first {
-					baseFirstLine[b.Path] = b.Section.StartLine
-				}
 			}
 		}
 		paired = pairRenamedSections(in.Review.Files, in.Comparison.Sections)
@@ -451,7 +454,7 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 			if row.Reason == "" || rowExplainedByMove(row, changes, baseChanges) {
 				continue
 			}
-			note("comparison_partial", !row.sectionEvidenceComplete && rowChanged(row, changes, baseChanges, baseFirstLine))
+			note("comparison_partial", !row.sectionEvidenceComplete && rowChanged(row, changes, baseChanges, headFirstLine))
 		}
 	} else {
 		out.Comparison = &AgentComparison{Status: "unavailable", Warnings: []string{}}
@@ -499,15 +502,8 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 				out.Coverage.FilesPartialHistory++
 				historyGap = !jf.historyPartialBySupportOnly
 			}
-			if len(jf.Sections) > 0 {
-				first := jf.Sections[0].StartLine
-				af.FrontmatterChanged = len(intersectRanges(change.ChangedLines, 1, max(first-1, change.HeadLeadLines))) > 0
-				if _, known := baseFirstLine[basePath]; !known {
-					// Without merge-base sections, locate removals at head.
-					af.FrontmatterChanged = af.FrontmatterChanged || anchoredBefore(change.RemovalAnchors, first)
-				}
-			}
-			bodyChanged := bodyLines(change.ChangedLines, change.HeadLeadLines)
+			af.FrontmatterChanged = len(intersectRanges(change.ChangedLines, 1, change.HeadLeadLines)) > 0
+			bodyChanged := bodyLines(change.ChangedLines, change.HeadLeadLines, change.HeadImportLines)
 			for _, js := range jf.Sections {
 				headHeadings[strings.Join(js.HeadingPath, "\x00")] = true
 				section := agentSection(js, reusablePaths)
@@ -523,8 +519,11 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 				if c := section.Comparison; c != nil && (c.Status == "matched" || c.Status == agentSectionRenamed) && (c.Change == "direct" || c.Change == "both") {
 					touch.By = append(touch.By, "content_changed")
 				}
-				if anchoredIn(bodyRemovalAnchors(&change, baseFirstLine), js.StartLine, js.EndLine) {
+				if anchoredIn(bodyRemovalAnchors(&change, headFirstLine[jf.Path]), js.StartLine, js.EndLine) {
 					touch.By = append(touch.By, "removed_lines")
+				}
+				if importChangeReaches(js.Dependencies, &change, section.Comparison) {
+					touch.By = append(touch.By, "import_changed")
 				}
 				touched := len(touch.By) > 0
 				if section.AgeEvidence.DependencyEvidenceIncomplete {
@@ -548,9 +547,10 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 				note("history_partial", historyGap)
 			}
 		}
+		af.ImportsChanged = rangesIntersect(change.ChangedLines, change.HeadImportLines) || rangesIntersect(change.RemovedLines, change.BaseImportLines)
 		if change.Status != "added" && change.Status != AgentFileMovedIn {
 			if !af.FrontmatterChanged {
-				af.FrontmatterChanged = len(intersectRanges(change.RemovedLines, 1, baseLead(&change, baseFirstLine))) > 0
+				af.FrontmatterChanged = len(intersectRanges(change.RemovedLines, 1, change.BaseLeadLines)) > 0
 			}
 			for _, row := range baseRows[basePath] {
 				if paired[row] != nil {
@@ -716,18 +716,20 @@ func rowExplainedByMove(row *ComparisonSection, changes, baseChanges map[string]
 }
 
 // rowChanged reports whether the diff reached a comparison row's section on
-// either side. A section outside every changed line, removal and removed
-// merge-base line cannot have changed, so a gap in comparing it says
-// nothing about the change. A row this review cannot place counts as changed.
-func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.ReviewFile, baseFirstLine map[string]int) bool {
+// either side. A section outside every changed line, removal, removed
+// merge-base line and changed import binding cannot have changed, so a gap in
+// comparing it says nothing about the change. A row this review cannot place
+// counts as changed.
+func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.ReviewFile, headFirstLine map[string]int) bool {
 	placed := false
 	if a := row.After; a != nil {
 		if change := changes[a.Path]; change != nil {
 			placed = true
 			s := a.Section
 			if change.Status == "added" || change.Status == AgentFileMovedIn ||
-				len(intersectRanges(bodyLines(change.ChangedLines, change.HeadLeadLines), s.StartLine, s.EndLine)) > 0 ||
-				anchoredIn(bodyRemovalAnchors(change, baseFirstLine), s.StartLine, s.EndLine) {
+				len(intersectRanges(bodyLines(change.ChangedLines, change.HeadLeadLines, change.HeadImportLines), s.StartLine, s.EndLine)) > 0 ||
+				anchoredIn(bodyRemovalAnchors(change, headFirstLine[a.Path]), s.StartLine, s.EndLine) ||
+				importChangeReaches(s.Dependencies, change, nil) {
 				return true
 			}
 		}
@@ -737,7 +739,7 @@ func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.Rev
 			placed = true
 			s := b.Section
 			if change.Status == "deleted" || change.Status == AgentFileMovedOut ||
-				len(intersectRanges(bodyLines(change.RemovedLines, change.BaseLeadLines), s.StartLine, s.EndLine)) > 0 {
+				len(intersectRanges(bodyLines(change.RemovedLines, change.BaseLeadLines, change.BaseImportLines), s.StartLine, s.EndLine)) > 0 {
 				return true
 			}
 		}
@@ -746,68 +748,98 @@ func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.Rev
 }
 
 // bodyRemovalAnchors returns the anchors of change's removal runs that can
-// touch a section. A run lying entirely in the merge base's lead (baseLead)
-// removed only frontmatter or the blank lines after it, which
-// frontmatter_changed reports; it touches no section. For a change without
+// touch a section. A run lying entirely in the merge base's lead
+// (BaseLeadLines) and import lines (BaseImportLines) removed only
+// frontmatter, blank separator lines or import declarations, which
+// frontmatter_changed and imports_changed report; it touches no section. A
+// run that reaches the body but is anchored above first, the head page's
+// first section, removed body text at the top of the page: like a run at the
+// start of the file, it belongs to that section. For a change without
 // RemovalRuns every anchor counts.
-func bodyRemovalAnchors(change *git.ReviewFile, baseFirstLine map[string]int) []int {
+func bodyRemovalAnchors(change *git.ReviewFile, first int) []int {
 	if len(change.RemovalRuns) != len(change.RemovalAnchors) {
 		return change.RemovalAnchors
 	}
-	lead := baseLead(change, baseFirstLine)
 	anchors := []int{}
 	for i, anchor := range change.RemovalAnchors {
-		if change.RemovalRuns[i].End > lead {
-			anchors = append(anchors, anchor)
+		run := change.RemovalRuns[i]
+		if len(bodyLines([]git.LineRange{run}, change.BaseLeadLines, change.BaseImportLines)) == 0 {
+			continue
 		}
+		anchors = append(anchors, max(anchor, first))
 	}
 	return anchors
 }
 
-// baseLead returns the last line of a page's lead at the merge base: the
-// lines above its first section, when the comparison placed it, and the
-// frontmatter and blank lines before its first body line. A (preamble) or
-// (no header) section starts right after the frontmatter, so its separator
-// blank lines are part of both.
-func baseLead(change *git.ReviewFile, baseFirstLine map[string]int) int {
-	basePath := change.Path
-	if change.OldPath != "" {
-		basePath = change.OldPath
+// importChangeReaches reports whether an edit of change's import declarations
+// reaches a section with these dependencies: the section uses a name a changed
+// declaration binds, and its comparison, when there is one, does not show the
+// section's dependencies unchanged.
+func importChangeReaches(deps []JSONDependency, change *git.ReviewFile, c *AgentSectionComparison) bool {
+	if c != nil && (c.Status == "matched" || c.Status == agentSectionRenamed) && (c.Change == "unchanged" || c.Change == "direct") {
+		return false
 	}
-	lead := change.BaseLeadLines
-	if first, ok := baseFirstLine[basePath]; ok {
-		lead = max(lead, first-1)
-	}
-	return lead
-}
-
-// bodyLines drops the lines of a page's lead, the first lead lines, from
-// sorted inclusive ranges.
-func bodyLines(ranges []git.LineRange, lead int) []git.LineRange {
-	if lead <= 0 {
-		return ranges
-	}
-	return intersectRanges(ranges, lead+1, math.MaxInt)
-}
-
-// anchoredIn reports whether a removal anchor falls in [start, end]. Anchor
-// 0, a removal at the start of the file, belongs to whatever begins on line 1.
-func anchoredIn(anchors []int, start, end int) bool {
-	for _, a := range anchors {
-		if a = max(a, 1); a >= start && a <= end {
+	for _, d := range deps {
+		if _, found := slices.BinarySearch(change.ImportBindingsChanged, d.Reference); found {
 			return true
 		}
 	}
 	return false
 }
 
-// anchoredBefore reports whether a removal anchor lies above line first, the
-// start of the first section. In section mode only frontmatter and the blank
-// lines after it come before the first section. It is the fallback for a
-// page without merge-base sections, where removed lines cannot be placed.
-func anchoredBefore(anchors []int, first int) bool {
+// subtractRanges removes sorted inclusive ranges cut from sorted inclusive
+// ranges.
+func subtractRanges(ranges, cut []git.LineRange) []git.LineRange {
+	out := []git.LineRange{}
+	for _, r := range ranges {
+		for _, c := range cut {
+			if c.End < r.Start || c.Start > r.End {
+				continue
+			}
+			if c.Start > r.Start {
+				out = append(out, git.LineRange{Start: r.Start, End: c.Start - 1})
+			}
+			r.Start = c.End + 1
+			if r.Start > r.End {
+				break
+			}
+		}
+		if r.Start <= r.End {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// rangesIntersect reports whether two sets of sorted inclusive ranges share a
+// line.
+func rangesIntersect(a, b []git.LineRange) bool {
+	for _, r := range b {
+		if len(intersectRanges(a, r.Start, r.End)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// bodyLines drops the lines of a page's lead, the first lead lines, and its
+// import lines from sorted inclusive ranges: an edit there is reported by
+// frontmatter_changed or imports_changed, not as a section's own text, which
+// never includes an import declaration.
+func bodyLines(ranges []git.LineRange, lead int, imports []git.LineRange) []git.LineRange {
+	if lead > 0 {
+		ranges = intersectRanges(ranges, lead+1, math.MaxInt)
+	}
+	return subtractRanges(ranges, imports)
+}
+
+// anchoredIn reports whether a removal anchor falls in [start, end]. Anchor
+// 0, a removal at the start of the file, belongs to whatever begins on line 1.
+// bodyRemovalAnchors has already moved an anchor above the first section onto
+// it.
+func anchoredIn(anchors []int, start, end int) bool {
 	for _, a := range anchors {
-		if a >= 1 && a < first {
+		if a = max(a, 1); a >= start && a <= end {
 			return true
 		}
 	}
