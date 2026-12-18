@@ -448,7 +448,7 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 			if row.Reason == "" || rowExplainedByMove(row, changes, baseChanges) {
 				continue
 			}
-			note("comparison_partial", !row.unreportedReferencesOnly && rowChanged(row, changes, baseChanges))
+			note("comparison_partial", !row.sectionEvidenceComplete && rowChanged(row, changes, baseChanges, baseFirstLine))
 		}
 	} else {
 		out.Comparison = &AgentComparison{Status: "unavailable", Warnings: []string{}}
@@ -483,13 +483,18 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 			default:
 				out.Coverage.AnalyzedFiles++
 			}
+			// A page's history can be partial only because a supporting file
+			// of one section is unavailable. That is a gap in this change's
+			// evidence when the page's own history is partial or a touched
+			// section uses the file, and a caveat otherwise.
+			historyGap := false
 			switch jf.HistoryStatus {
 			case "missing":
 				out.Coverage.FilesMissingHistory++
 				reasons["history_missing"] = true
 			case "partial":
 				out.Coverage.FilesPartialHistory++
-				reasons["history_partial"] = true
+				historyGap = !jf.historyPartialBySupportOnly
 			}
 			if len(jf.Sections) > 0 {
 				first := jf.Sections[0].StartLine
@@ -514,7 +519,7 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 				if c := section.Comparison; c != nil && (c.Status == "matched" || c.Status == agentSectionRenamed) && (c.Change == "direct" || c.Change == "both") {
 					touch.By = append(touch.By, "content_changed")
 				}
-				if anchoredIn(change.RemovalAnchors, js.StartLine, js.EndLine) {
+				if anchoredIn(bodyRemovalAnchors(&change, baseFirstLine), js.StartLine, js.EndLine) {
 					touch.By = append(touch.By, "removed_lines")
 				}
 				touched := len(touch.By) > 0
@@ -525,12 +530,18 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 					}
 					note("dependency_evidence_incomplete", gap)
 				}
+				if touched && js.supportHistoryPartial {
+					historyGap = true
+				}
 				if touched {
 					section.Touch = &touch
 					af.TouchedSections = append(af.TouchedSections, section)
 				} else {
 					af.UntouchedSections = append(af.UntouchedSections, section)
 				}
+			}
+			if jf.HistoryStatus == "partial" {
+				note("history_partial", historyGap)
 			}
 		}
 		if change.Status != "added" && change.Status != AgentFileMovedIn {
@@ -704,14 +715,14 @@ func rowExplainedByMove(row *ComparisonSection, changes, baseChanges map[string]
 // either side. A section outside every changed line, removal and removed
 // merge-base line cannot have changed, so a gap in comparing it says
 // nothing about the change. A row this review cannot place counts as changed.
-func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.ReviewFile) bool {
+func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.ReviewFile, baseFirstLine map[string]int) bool {
 	placed := false
 	if a := row.After; a != nil {
 		if change := changes[a.Path]; change != nil {
 			placed = true
 			s := a.Section
 			if change.Status == "added" || change.Status == AgentFileMovedIn ||
-				len(intersectRanges(change.ChangedLines, s.StartLine, s.EndLine)) > 0 || anchoredIn(change.RemovalAnchors, s.StartLine, s.EndLine) {
+				len(intersectRanges(change.ChangedLines, s.StartLine, s.EndLine)) > 0 || anchoredIn(bodyRemovalAnchors(change, baseFirstLine), s.StartLine, s.EndLine) {
 				return true
 			}
 		}
@@ -727,6 +738,30 @@ func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.Rev
 		}
 	}
 	return !placed
+}
+
+// bodyRemovalAnchors returns the anchors of change's removal runs that can
+// touch a section. When the merge base's first section line is known, a run
+// lying entirely above it removed only frontmatter (and the blank lines after
+// it), which frontmatter_changed reports; it touches no section. Without
+// merge-base sections, or for a change without RemovalRuns, every anchor
+// counts.
+func bodyRemovalAnchors(change *git.ReviewFile, baseFirstLine map[string]int) []int {
+	basePath := change.Path
+	if change.OldPath != "" {
+		basePath = change.OldPath
+	}
+	first, known := baseFirstLine[basePath]
+	if !known || len(change.RemovalRuns) != len(change.RemovalAnchors) {
+		return change.RemovalAnchors
+	}
+	anchors := []int{}
+	for i, anchor := range change.RemovalAnchors {
+		if change.RemovalRuns[i].End >= first {
+			anchors = append(anchors, anchor)
+		}
+	}
+	return anchors
 }
 
 // anchoredIn reports whether a removal anchor falls in [start, end]. Anchor

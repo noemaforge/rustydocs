@@ -44,8 +44,8 @@ func TestReviewSnapshotAndRanges(t *testing.T) {
 	}
 	want := []ReviewFile{
 		{Path: "blank.md", Status: "added"},
-		{Path: "empty.md", Status: "modified", RemovedLines: []LineRange{{1, 1}}, RemovalAnchors: []int{0}},
-		{Path: "less.md", Status: "modified", HunkLines: []LineRange{{1, 2}}, RemovedLines: []LineRange{{2, 2}}, RemovalAnchors: []int{1}},
+		{Path: "empty.md", Status: "modified", RemovedLines: []LineRange{{1, 1}}, RemovalAnchors: []int{0}, RemovalRuns: []LineRange{{1, 1}}},
+		{Path: "less.md", Status: "modified", HunkLines: []LineRange{{1, 2}}, RemovedLines: []LineRange{{2, 2}}, RemovalAnchors: []int{1}, RemovalRuns: []LineRange{{2, 2}}},
 		{Path: "new.md", Status: "added", HunkLines: []LineRange{{1, 2}}, ChangedLines: []LineRange{{1, 2}}},
 		{Path: "remove.md", Status: "deleted"},
 		{Path: "renamed page.md", OldPath: name, Status: "renamed", HunkLines: []LineRange{{11, 15}}, ChangedLines: []LineRange{{14, 15}}, RemovedLines: []LineRange{{14, 14}}},
@@ -148,9 +148,10 @@ func TestReviewRemovalAnchors(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(f.RemovalAnchors, []int{0, 6, 20}) ||
+		!reflect.DeepEqual(f.RemovalRuns, []LineRange{{1, 2}, {9, 10}, {23, 23}}) ||
 		!reflect.DeepEqual(f.RemovedLines, []LineRange{{1, 2}, {9, 10}, {23, 23}}) ||
 		!reflect.DeepEqual(f.ChangedLines, []LineRange{{8, 8}}) {
-		t.Fatalf("anchors %v removed %v changed %v", f.RemovalAnchors, f.RemovedLines, f.ChangedLines)
+		t.Fatalf("anchors %v runs %v removed %v changed %v", f.RemovalAnchors, f.RemovalRuns, f.RemovedLines, f.ChangedLines)
 	}
 }
 

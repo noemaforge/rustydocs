@@ -41,10 +41,12 @@ type ComparisonSection struct {
 	Before         *ComparisonEvidence `json:"before,omitempty"`
 	After          *ComparisonEvidence `json:"after,omitempty"`
 
-	// unreportedReferencesOnly marks a reasonEvidenceIncomplete row whose
-	// only gap is references that resolved to no file under a resolver that
-	// does not report them (config.Resolver.ReportsUnresolvedIncludes).
-	unreportedReferencesOnly bool
+	// sectionEvidenceComplete marks a reasonEvidenceIncomplete row whose
+	// sections' own evidence is complete: the only gaps are references that
+	// resolved to no file under a resolver that does not report them
+	// (config.Resolver.ReportsUnresolvedIncludes), and a page history made
+	// partial only by another section's supporting files. Fresh scans only.
+	sectionEvidenceComplete bool
 }
 
 // Comparison row reasons and warnings that the agent context interprets.
@@ -152,16 +154,20 @@ func (s snapshotIndex) evidenceComplete(e sectionEntry) bool {
 	return s.evidenceCompleteExcept(e, false)
 }
 
-// evidenceCompleteExcept is evidenceComplete, optionally disregarding
-// references that resolved to no file when the snapshot's resolver does not
-// report them as broken includes.
-func (s snapshotIndex) evidenceCompleteExcept(e sectionEntry, unreported bool) bool {
-	ignoreUnresolved := unreported && !s.report.Config.Reusables.Resolver.ReportsUnresolvedIncludes()
+// evidenceCompleteExcept is evidenceComplete, optionally judging only the
+// section's own evidence: it then disregards references that resolved to no
+// file when the snapshot's resolver does not report them as broken includes,
+// and a page history that is partial only because supporting files of other
+// sections are unavailable.
+func (s snapshotIndex) evidenceCompleteExcept(e sectionEntry, sectionOnly bool) bool {
+	ignoreUnresolved := sectionOnly && !s.report.Config.Reusables.Resolver.ReportsUnresolvedIncludes()
 	if e.section.JSONFreshnessAttribution != nil && e.section.DependencyEvidenceIncomplete &&
 		!(ignoreUnresolved && e.section.unresolvedReferencesOnly) {
 		return false
 	}
-	if e.file.AnalysisStatus != "analyzed" || e.file.HistoryStatus != "available" ||
+	historyAvailable := e.file.HistoryStatus == "available" ||
+		(sectionOnly && e.file.historyPartialBySupportOnly && !e.section.supportHistoryPartial)
+	if e.file.AnalysisStatus != "analyzed" || !historyAvailable ||
 		!completeHistory(s.repositories[optionalID(e.file.RepositoryID)]) {
 		return false
 	}
@@ -348,7 +354,7 @@ func compareMatched(id string, before, after snapshotIndex, x, y sectionEntry, c
 		item.Reason = "missing fingerprint evidence"
 	case !before.evidenceComplete(x) || !after.evidenceComplete(y):
 		item.Reason = reasonEvidenceIncomplete
-		item.unreportedReferencesOnly = before.evidenceCompleteExcept(x, true) && after.evidenceCompleteExcept(y, true)
+		item.sectionEvidenceComplete = before.evidenceCompleteExcept(x, true) && after.evidenceCompleteExcept(y, true)
 	case compatible && bs.IsStale && !as.IsStale &&
 		item.Change != "unchanged" && item.FreshnessCause == "date_changed" &&
 		as.EffectiveLastChange.Date.After(*bs.EffectiveLastChange.Date):

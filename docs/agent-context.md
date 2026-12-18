@@ -27,8 +27,11 @@ rustydocs review --base origin/main --head HEAD \
   includes argument errors and `-h`: they write an `invalid_arguments`
   document and print usage to stderr. Agent context mode is recognized
   wherever `--agent-context` appears among the flags, before `--` or the
-  first positional argument; the last occurrence wins, and a malformed value
-  such as `--agent-context=maybe` still selects it.
+  first positional argument, and a later occurrence overrides an earlier
+  one. Flag parsing stops at the first argument it rejects, such as an
+  unknown flag or an invalid value, so a later occurrence cannot switch off
+  the mode in effect there; it can still select it. A malformed value such
+  as `--agent-context=maybe` selects it.
 
 ## Reading the result
 
@@ -162,9 +165,10 @@ One entry per selected page.
 - `frontmatter_changed`: `true` when the diff changed or removed lines above
   the page's first section, at head or at the merge base. Sections start
   after a page's frontmatter, so these lines are the frontmatter block and
-  the blank lines after it. Such an edit touches no section. A page that is
-  only frontmatter has one `(no header)` section covering it, so an edit
-  there touches that section instead.
+  the blank lines after it. Such an edit touches no section, including the
+  removal of the whole frontmatter, after which the first section starts on
+  line 1. A page that is only frontmatter has one `(no header)` section
+  covering it, so an edit there touches that section instead.
 - `touched_sections`: head sections the change reached.
 - `untouched_sections`: the other head sections of the same page. They are
   included because an edit in one section often leaves older text elsewhere
@@ -194,8 +198,10 @@ Each touched or untouched section has these fields.
       changed (a `matched` or `renamed` comparison with `direct` or `both`).
     - `removed_lines`: lines were removed from the section and nothing was
       added in their place. Each such removal is located at the head line
-      just before it; a removal at the top of the page belongs to the
-      section that starts on line 1.
+      just before it; a removal of body text at the top of the page belongs
+      to the section that starts on line 1. A removal lying entirely above
+      the merge base's first section removed frontmatter: it sets
+      `frontmatter_changed` and touches no section.
 
     Text removed from a section produces `removed_lines`, and usually
     `content_changed`, with no changed lines.
@@ -282,7 +288,8 @@ snippet has no consumers.
   affect the evidence about this change. A code appears in at most one of
   the two lists. Caveats never change the status.
 - `analyzed_files`, `failed_files`, `files_missing_history`,
-  `files_partial_history` count the selected head pages.
+  `files_partial_history` count the selected head pages, whether or not
+  the limitation is an incomplete reason.
   `sections_with_incomplete_dependencies` counts the touched sections behind
   a `dependency_evidence_incomplete` reason.
 
@@ -292,11 +299,12 @@ Codes:
 | --- | --- | --- |
 | `analysis_failed` | A selected page failed analysis. | |
 | `file_not_analyzed` | A selected page was not analyzed. | |
-| `history_missing`, `history_partial` | A selected page's history is missing or partial. | |
+| `history_missing` | A selected page's history is missing. | |
+| `history_partial` | A selected page's own history is partial, or a touched section uses a supporting file that is unavailable. | Only untouched sections use an unavailable supporting file. |
 | `repository_metadata_unavailable` | Repository metadata is incomplete. | |
 | `dependency_evidence_incomplete` | A touched section has a reference that is partial, whose supporting file lacks complete history, or that is unresolved under a profile that reports unresolved includes. | Only untouched sections have such references, or the only gap is unresolved references under a profile that does not report them. |
 | `comparison_unavailable` | The merge base could not be compared. | |
-| `comparison_partial` | A row with a `reason` covers a section the diff changed: a changed line, a removal or a removed merge-base line falls in it, or its page was added, deleted or moved. A comparison warning other than the two that describe such rows also counts. | Rows with a `reason` cover only sections the diff did not change, or their only gap is unresolved references under a profile that does not report them. |
+| `comparison_partial` | A row with a `reason` covers a section the diff changed: a changed line, a removal or a removed merge-base line falls in it, or its page was added, deleted or moved. A comparison warning other than the two that describe such rows also counts. | Rows with a `reason` cover only sections the diff did not change, or their only gaps are unresolved references under a profile that does not report them and a page history that is partial only because other sections use an unavailable supporting file. |
 | `snippet_impact_unavailable` | A needed consumer scan failed and a changed path could be a supporting file. | No changed path could be a supporting file. |
 | `snippet_impact_partial` | A changed path could be a supporting file and the consumer scan could have missed a consumer: files failed analysis, the snapshot omitted symlinks or submodules, or the scan was otherwise limited. | The only limitation is references that did not fully resolve, or no changed path could be a supporting file. |
 | `snippet_impact_disabled` | `--snippet-impact=false` and a changed path could be a supporting file. | Snippet impact was disabled and other paths changed. |
@@ -304,9 +312,10 @@ Codes:
 A changed path could be a supporting file when a changed snippet has
 observed consumers, or when the resolved profile could resolve an include to
 it: a path in the configured reusables directory; for Mintlify, GitBook,
-Starlight and other path profiles, a path with a reusable extension such as
-`.mdx`; for Hugo, a path under the project root's `layouts/`, `themes/` or
-`data/`. A Hugo template can read other files with `readFile`; such a file
+Starlight and other path profiles, a path inside the project root with a
+reusable extension such as `.mdx` (the path resolver resolves nothing
+outside the root, or without one); for Hugo, a path under the project
+root's `layouts/`, `themes/` or `data/`. A Hugo template can read other files with `readFile`; such a file
 counts only when the scan observes a consumer.
 
 Unresolved references never make snippet coverage incomplete on their own.
@@ -324,8 +333,11 @@ evidence. Fetch with `fetch-depth: 0`. In a full clone, every line of a
 committed page has a date, so a review usually lacks history only through
 supporting files. A page's `history_status` is `partial` when a supporting
 file it uses is unavailable, for example a Hugo data file generated at build
-time and never committed. Such a page makes the review `incomplete` with
-`history_partial`.
+time and never committed. When a section the change touched uses that file,
+the review is `incomplete` with `history_partial`. When only other sections
+of the page use it, `history_partial` is a caveat, and so is the
+comparison of the touched sections, whose rows carry the page-level
+`reason`.
 
 ### `diagnostics`
 

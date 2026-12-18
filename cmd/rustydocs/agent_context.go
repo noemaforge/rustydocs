@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/config"
@@ -44,10 +45,22 @@ func reviewFailureCode(err error) string {
 // agentContextRequested reports whether argv asks for agent context mode,
 // reading it the way fs.Parse would: flags end at "--" or the first
 // non-flag argument, a non-boolean flag without "=" consumes the next
-// argument, and the last occurrence wins. A malformed value still counts as
-// a request, so the argument error is reported as a document.
+// argument, and a later occurrence overrides an earlier one.
+//
+// fs.Parse stops at the first argument it rejects (an unknown flag, an
+// invalid value, a non-boolean flag missing its value), so occurrences
+// after that point never override the mode in effect there: the mode is
+// requested when it was in effect where parsing stopped, or when the rest
+// of the arguments request it, read the same way. A malformed
+// --agent-context value counts as a request. Either way the argument error
+// is reported as a document.
 func agentContextRequested(fs *flag.FlagSet, argv []string) bool {
-	requested := false
+	requested, failed, atFailure := false, false, false
+	fail := func() {
+		if !failed {
+			failed, atFailure, requested = true, requested, false
+		}
+	}
 	for i := 0; i < len(argv); i++ {
 		arg := argv[i]
 		if len(arg) < 2 || arg[0] != '-' || arg == "--" {
@@ -59,22 +72,61 @@ func agentContextRequested(fs *flag.FlagSet, argv []string) bool {
 		}
 		name, value, hasValue := strings.Cut(name, "=")
 		if name == "agent-context" {
-			requested = true
-			if v, err := strconv.ParseBool(value); hasValue && err == nil {
-				requested = v
+			v, err := strconv.ParseBool(value)
+			if hasValue && err != nil {
+				requested = true
+				fail()
+				continue
 			}
+			requested = !hasValue || v
 			continue
 		}
 		f := fs.Lookup(name)
-		if f == nil || hasValue {
+		if f == nil {
+			fail()
 			continue
 		}
 		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+			if _, err := strconv.ParseBool(value); hasValue && err != nil {
+				fail()
+			}
 			continue
 		}
-		i++
+		if !hasValue {
+			if i+1 == len(argv) {
+				fail()
+				break
+			}
+			i++
+			value = argv[i]
+		}
+		if !flagValueValid(f, value) {
+			fail()
+		}
 	}
-	return requested
+	return atFailure || requested
+}
+
+// flagValueValid reports whether fs.Parse would accept value for a
+// non-boolean flag of one of the standard numeric kinds. Any other flag
+// accepts every value as far as the pre-scan can tell without setting it.
+func flagValueValid(f *flag.Flag, value string) bool {
+	getter, ok := f.Value.(flag.Getter)
+	if !ok {
+		return true
+	}
+	var err error
+	switch getter.Get().(type) {
+	case int, int64:
+		_, err = strconv.ParseInt(value, 0, 64)
+	case uint, uint64:
+		_, err = strconv.ParseUint(value, 0, 64)
+	case float64:
+		_, err = strconv.ParseFloat(value, 64)
+	case time.Duration:
+		_, err = time.ParseDuration(value)
+	}
+	return err == nil
 }
 
 // agentContextInput is what runReview has already collected.
@@ -113,7 +165,7 @@ func agentReview(in agentContextInput) (*git.Review, error) {
 	}
 	for _, f := range in.movedOut {
 		f.Status = report.AgentFileMovedOut
-		f.ChangedLines, f.HunkLines, f.RemovalAnchors = nil, nil, nil
+		f.ChangedLines, f.HunkLines, f.RemovalAnchors, f.RemovalRuns = nil, nil, nil, nil
 		review.Files = append(review.Files, f)
 	}
 	return &review, nil

@@ -20,11 +20,13 @@ var hugoSupportDirs = []string{"layouts", "themes", "data"}
 // from the dependency scan.
 //
 // A path qualifies when reusable detection is configured and the path is in
-// the configured reusables directory, or the resolver can resolve a capture
-// to it: an extension in Reusables.Extensions for the path resolver (and the
-// legacy name resolver), or a path under the project root's layouts/,
-// themes/ or data/ for the hugo resolver. A file that a Hugo template reads
-// with readFile from anywhere else is only seen when the scan observes it.
+// the configured reusables directory (the legacy resolver looks nowhere
+// else), or the profile's resolver can resolve a capture to it: a path with
+// an extension in Reusables.Extensions inside the project root for the path
+// resolver, which rejects every candidate outside the root and resolves
+// nothing without one, or a path under the project root's layouts/, themes/
+// or data/ for the hugo resolver. A file that a Hugo template reads with
+// readFile from anywhere else is only seen when the scan observes it.
 func ReviewSupportCandidate(cfg *config.Config, filePath string) bool {
 	if len(cfg.Reusables.Patterns) == 0 {
 		return false
@@ -33,16 +35,22 @@ func ReviewSupportCandidate(cfg *config.Config, filePath string) bool {
 	if err != nil {
 		return false
 	}
-	if pathWithin(cfg.Reusables.Dir, filePath) != "" {
+	reusablesDir := cfg.Reusables.Dir
+	if reusablesDir == "" {
+		reusablesDir = cfg.ReusablesDir
+	}
+	if pathWithin(reusablesDir, filePath) != "" {
 		return true
 	}
+	rel := pathWithin(cfg.ProjectRoot, filePath)
 	switch cfg.ResolvedProfile.Resolver {
 	case config.ResolverHugo:
-		rel := pathWithin(cfg.ProjectRoot, filePath)
 		first, _, nested := strings.Cut(rel, string(filepath.Separator))
 		return nested && slices.Contains(hugoSupportDirs, first)
+	case config.ResolverPath:
+		return rel != "" && slices.Contains(cfg.Reusables.Extensions, filepath.Ext(filePath))
 	default:
-		return slices.Contains(cfg.Reusables.Extensions, filepath.Ext(filePath))
+		return false
 	}
 }
 
@@ -56,9 +64,41 @@ func pathWithin(dir, path string) string {
 	if err != nil {
 		return ""
 	}
+	if rel := localRel(base, path); rel != "" {
+		return rel
+	}
+	// The same directory can be spelled through a symlink on one side only,
+	// such as /var and /private/var on macOS.
+	resolvedBase, errBase := filepath.EvalSymlinks(base)
+	resolvedPath, errPath := resolveExistingPrefix(path)
+	if errBase != nil || errPath != nil {
+		return ""
+	}
+	return localRel(resolvedBase, resolvedPath)
+}
+
+func localRel(base, path string) string {
 	rel, err := filepath.Rel(base, path)
 	if err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return ""
 	}
 	return rel
+}
+
+// resolveExistingPrefix resolves the symlinks of the longest existing prefix
+// of path and appends the rest, so a deleted file still has a physical path.
+func resolveExistingPrefix(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return resolved, nil
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return "", err
+	}
+	resolvedParent, err := resolveExistingPrefix(parent)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(resolvedParent, filepath.Base(path)), nil
 }

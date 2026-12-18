@@ -113,6 +113,11 @@ type JSONFile struct {
 	Sections       []JSONSection `json:"sections"`
 
 	ownHistoryPartial bool
+	// historyPartialBySupportOnly records, for a fresh scan, that the page's
+	// history is partial only because supporting files of some of its
+	// sections are unavailable (JSONSection.supportHistoryPartial). A decoded
+	// snapshot leaves it false, which is the conservative reading.
+	historyPartialBySupportOnly bool
 }
 
 // JSONChange retains all authors and commits tied at a source change instant.
@@ -161,6 +166,10 @@ type JSONSection struct {
 	// to no file. A decoded snapshot leaves it false, which is the
 	// conservative reading. See config.Resolver.ReportsUnresolvedIncludes.
 	unresolvedReferencesOnly bool
+	// supportHistoryPartial records, for a fresh scan, that a supporting
+	// file of this section is unavailable or rejected, which makes the
+	// page's history_status partial.
+	supportHistoryPartial bool
 }
 
 // JSONFreshnessAttribution holds the fields added to JSON 2.0 together.
@@ -564,6 +573,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 						message = "Supporting reference " + strconv.Quote(issue.Reference) + " is outside its authorized root"
 					}
 					addDiagnostic(issue.Code, message, loc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
+					js.supportHistoryPartial = true
 					if jf.HistoryStatus == "available" {
 						jf.HistoryStatus = "partial"
 					}
@@ -604,6 +614,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			}
 			jf.Sections = append(jf.Sections, js)
 		}
+		jf.historyPartialBySupportOnly = jf.HistoryStatus == "partial" && !jf.ownHistoryPartial
 		jf.TotalSections = len(jf.Sections)
 		out.Summary.TotalSections += jf.TotalSections
 		if jf.StaleSections > 0 {

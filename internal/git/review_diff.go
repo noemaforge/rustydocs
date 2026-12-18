@@ -80,7 +80,7 @@ func (r *Review) PopulateRanges() error {
 // file. A caller uses it for a page that enters the review selection, whose
 // whole text is new to the reviewed scope even when Git saw a rename.
 func (r *Review) WholeFileRanges(f *ReviewFile) error {
-	f.ChangedLines, f.HunkLines, f.RemovedLines, f.RemovalAnchors = nil, nil, nil, nil
+	f.ChangedLines, f.HunkLines, f.RemovedLines, f.RemovalAnchors, f.RemovalRuns = nil, nil, nil, nil, nil
 	if f.Status == "deleted" {
 		return nil
 	}
@@ -129,10 +129,11 @@ func (f *ReviewFile) readHunks(patch []byte) error {
 	// anchor is the head position of the current run of removed lines, or
 	// -1 outside a run. A run ends at context, the next hunk or the patch end;
 	// a '+' line turns it into a replacement, which is not a removal anchor.
-	anchor := -1
+	anchor, runStart := -1, 0
 	endRun := func() {
 		if anchor >= 0 {
 			f.RemovalAnchors = append(f.RemovalAnchors, anchor)
+			f.RemovalRuns = append(f.RemovalRuns, LineRange{runStart, baseLine - 1})
 		}
 		anchor = -1
 	}
@@ -171,7 +172,7 @@ func (f *ReviewFile) readHunks(patch []byte) error {
 			line++
 		case '-':
 			if anchor < 0 {
-				anchor = line - 1
+				anchor, runStart = line-1, baseLine
 			}
 			f.RemovedLines = appendLine(f.RemovedLines, baseLine)
 			baseLine++

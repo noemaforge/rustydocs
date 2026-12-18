@@ -36,7 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `review.json` is still written. `selection` echoes the effective
   selection, including `exclude_paths`, and counts the changed paths each rule
   excluded, `exclude_paths` among them; an unmatched `exclude_paths` entry is
-  an `exclude_path_unmatched` diagnostic and a stderr note (#104).
+  an `exclude_path_unmatched` diagnostic and a stderr note. A page history
+  that is partial only because an untouched section uses an unavailable
+  supporting file is a caveat, a changed file outside a path profile's project
+  root is never a possible snippet, and removing a page's whole frontmatter
+  touches no section (#104).
 - Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
 - Report a section’s own committed age and staleness alongside its effective
   age. Show when supporting snippets supply freshness and flag incomplete

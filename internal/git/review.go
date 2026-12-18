@@ -49,6 +49,9 @@ type ReviewFile struct {
 	// start of the file. A removal followed by added lines is a replacement
 	// and is located by ChangedLines instead. Not part of review.json.
 	RemovalAnchors []int `json:"-"`
+	// RemovalRuns are the merge-base line ranges of those runs, index-aligned
+	// with RemovalAnchors. Not part of review.json.
+	RemovalRuns []LineRange `json:"-"`
 }
 
 // LineRange is one-based and inclusive in the head version.

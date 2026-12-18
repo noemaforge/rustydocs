@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -239,6 +240,11 @@ func TestAgentContextArgumentErrors(t *testing.T) {
 		{"--agent-context=maybe"},
 		{"--base", "x", "--agent-context", "--base"},
 		{"--config", "trusted.json", "--agent-context=1", "--compare=nope"},
+		// fs.Parse stops at the first rejected argument, so a later
+		// occurrence cannot switch off the mode in effect there.
+		{"--agent-context=maybe", "--agent-context=false"},
+		{"--agent-context", "--bogus", "--agent-context=false"},
+		{"--agent-context", "--compare=nope", "--agent-context=0"},
 	} {
 		var stdout, stderr bytes.Buffer
 		err := runArgs(append([]string{"review"}, argv...), &stdout, &stderr)
@@ -264,6 +270,145 @@ func TestAgentContextArgumentErrors(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		if err := runArgs(append([]string{"review"}, argv...), &stdout, &stderr); err == nil || stdout.Len() != 0 {
 			t.Errorf("%v: err=%v stdout=%q", argv, err, stdout.String())
+		}
+	}
+}
+
+// The pre-scan reads argv the way fs.Parse does and, past the first
+// argument fs.Parse rejects, only adds requests: the mode in effect where
+// parsing stopped is kept.
+func TestAgentContextRequested(t *testing.T) {
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	fs.String("base", "", "")
+	fs.Bool("compare", false, "")
+	fs.Bool("agent-context", false, "")
+	fs.Int("days", 0, "")
+	for _, tc := range []struct {
+		argv []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{"--agent-context"}, true},
+		{[]string{"-agent-context=true"}, true},
+		{[]string{"--agent-context", "--agent-context=false"}, false},
+		{[]string{"--agent-context=0", "--agent-context"}, true},
+		{[]string{"--agent-context=maybe"}, true},
+		{[]string{"--agent-context=maybe", "--agent-context=false"}, true},
+		{[]string{"--agent-context", "--bogus", "--agent-context=false"}, true},
+		{[]string{"--agent-context", "--compare=nope", "--agent-context=false"}, true},
+		{[]string{"--agent-context", "--days=x", "--agent-context=false"}, true},
+		{[]string{"--agent-context", "--days", "x", "--agent-context=false"}, true},
+		{[]string{"--agent-context", "--days", "7", "--agent-context=false"}, false},
+		{[]string{"--agent-context=false", "--bogus"}, false},
+		{[]string{"--bogus", "--agent-context"}, true},
+		{[]string{"--bogus", "--agent-context", "--agent-context=0"}, false},
+		{[]string{"--agent-context", "--base"}, true},
+		{[]string{"--base", "--agent-context"}, false},
+		{[]string{"--base", "x", "--agent-context"}, true},
+		{[]string{"--", "--agent-context"}, false},
+		{[]string{"positional", "--agent-context"}, false},
+		{[]string{"---agent-context"}, false},
+		{[]string{"--agent-context", "-=x", "--agent-context=false"}, true},
+	} {
+		if got := agentContextRequested(fs, tc.argv); got != tc.want {
+			t.Errorf("%q: got %v, want %v", tc.argv, got, tc.want)
+		}
+	}
+}
+
+// A page's history is partial when one section uses a supporting file that
+// is unavailable. Editing another section is still a complete review of the
+// change: the page-level status is a caveat, and so is the comparison row it
+// taints. Editing the section that uses the file is a real gap.
+func TestAgentContextHistoryGapInAnotherSection(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	page := "# Install\n\nDownload.\n\n## Versions\n\n{{< versions >}}\n\n## Other\n\nother text\n"
+	repo.Commit(agentOld, "base", map[string]string{
+		"hugo.toml":                        "title = \"x\"\n",
+		"layouts/shortcodes/versions.html": "<p>{{ .Site.Data.versions.latest }}</p>\n",
+		"content/install.md":               page,
+	})
+	page = strings.Replace(page, "other text", "other text changed", 1)
+	repo.Commit(agentRecent, "edit other", map[string]string{"content/install.md": page})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "content")
+	file := agentFile(t, run, "content/install.md")
+	if run.err != nil || run.doc.Status != report.AgentStatusReviewed || len(run.doc.Coverage.IncompleteReasons) != 0 ||
+		!slices.Contains(run.doc.Coverage.Caveats, "history_partial") || !slices.Contains(run.doc.Coverage.Caveats, "comparison_partial") ||
+		run.doc.Coverage.FilesPartialHistory != 1 || file.HistoryStatus != "partial" ||
+		!slices.Equal(titles(file.TouchedSections), []string{"Other"}) {
+		t.Fatalf("history gap in an untouched section: err=%v\n%s", run.err, run.stdout)
+	}
+
+	repo.Commit(agentRecent, "edit versions", map[string]string{
+		"content/install.md": strings.Replace(page, "{{< versions >}}", "Pick one.\n{{< versions >}}", 1),
+	})
+	run = runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "content")
+	file = agentFile(t, run, "content/install.md")
+	if run.doc.Status != report.AgentStatusIncomplete || !slices.Contains(run.doc.Coverage.IncompleteReasons, "history_partial") ||
+		slices.Contains(run.doc.Coverage.Caveats, "history_partial") || !slices.Equal(titles(file.TouchedSections), []string{"Versions"}) {
+		t.Fatalf("history gap in the touched section:\n%s", run.stdout)
+	}
+}
+
+// The path resolver resolves nothing outside the project root, so a changed
+// file there cannot be a supporting file even with a reusable extension.
+func TestAgentContextSupportCandidatesOutsideProjectRoot(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(agentOld, "base", map[string]string{
+		"docs/docs.json":         `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
+		"docs/guide.mdx":         "# Guide\n<Snippet file=\"note.mdx\" />\n",
+		"docs/snippets/note.mdx": "Note.\n",
+	})
+	repo.Commit(agentRecent, "readme", map[string]string{"README.md": "# Project\n"})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--snippet-impact=false")
+	if run.err != nil || run.doc.Selection.Profile != "mintlify" || run.doc.Status != report.AgentStatusNoChanges ||
+		!slices.Equal(run.doc.Coverage.Caveats, []string{"snippet_impact_disabled"}) {
+		t.Fatalf("change outside the project root: err=%v\n%s", run.err, run.stdout)
+	}
+	// A file inside the root with a reusable extension could still be one.
+	repo.Commit(agentRecent, "new snippet", map[string]string{"docs/snippets/unused.mdx": "Unused.\n"})
+	run = runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--snippet-impact=false")
+	if run.doc.Status != report.AgentStatusIncomplete || !slices.Equal(run.doc.Coverage.IncompleteReasons, []string{"snippet_impact_disabled"}) {
+		t.Fatalf("change inside the project root:\n%s", run.stdout)
+	}
+}
+
+// Removing a page's whole frontmatter changes the frontmatter only; removing
+// body text at the top of the page touches the section that starts there.
+func TestAgentContextRemovalsAtTheTopOfThePage(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(agentOld, "base", map[string]string{
+		"docs/a.md": "Lead line.\nSecond lead.\n\n# H\n\nbody\nlast\n",
+		"docs/b.md": "---\ntitle: X\n---\n\n# H\n\nbody\n",
+		"docs/c.md": "---\ntitle: X\nsummary: Y\n---\n\n# H\n\nbody\n",
+	})
+	repo.Commit(agentRecent, "remove", map[string]string{
+		"docs/a.md": "Second lead.\n\n# H\n\nbody\nlast\n",
+		"docs/b.md": "# H\n\nbody\n",
+		"docs/c.md": "---\ntitle: X\n---\n\n# H\n\nbody\n",
+	})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
+	if run.err != nil || run.doc.Status != report.AgentStatusReviewed {
+		t.Fatalf("removals at the top of the page: err=%v\n%s", run.err, run.stdout)
+	}
+	for _, tc := range []struct {
+		path        string
+		frontmatter bool
+		touched     []string
+	}{
+		{"docs/a.md", false, []string{"(preamble)"}},
+		{"docs/b.md", true, []string{}},
+		{"docs/c.md", true, []string{}},
+	} {
+		file := agentFile(t, run, tc.path)
+		if file.FrontmatterChanged != tc.frontmatter || !slices.Equal(titles(file.TouchedSections), tc.touched) {
+			t.Errorf("%s: frontmatter_changed=%v touched=%v", tc.path, file.FrontmatterChanged, titles(file.TouchedSections))
 		}
 	}
 }
