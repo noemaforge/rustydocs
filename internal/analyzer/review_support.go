@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/parser"
 )
 
 // hugoSupportDirs are the project-root directories the hugo resolver reads
@@ -21,12 +22,17 @@ var hugoSupportDirs = []string{"layouts", "themes", "data"}
 //
 // A path qualifies when reusable detection is configured and the path is in
 // the configured reusables directory (the legacy resolver looks nowhere
-// else), or the profile's resolver can resolve a capture to it: a path with
-// an extension in Reusables.Extensions inside the project root for the path
-// resolver, which rejects every candidate outside the root and resolves
-// nothing without one, or a path under the project root's layouts/, themes/
-// or data/ for the hugo resolver. A file that a Hugo template reads with
-// readFile from anywhere else is only seen when the scan observes it.
+// else), or the profile's resolver can resolve a capture to it. For the path
+// resolver that is any file inside the project root whose extension
+// parser.PathTargetExtension accepts under the profile's parser
+// capabilities: a capture may name any file exactly, extension included,
+// unless the profile restricts explicit extensions (GitBook allows only
+// .md), and an extensionless capture also reaches files with a reusable
+// extension. The path resolver rejects every candidate outside the root and
+// resolves nothing without one. For the hugo resolver it is a path under the
+// project root's layouts/, themes/ or data/. A file that a Hugo template
+// reads with readFile from anywhere else is only seen when the scan observes
+// it.
 func ReviewSupportCandidate(cfg *config.Config, filePath string) bool {
 	if len(cfg.Reusables.Patterns) == 0 {
 		return false
@@ -48,7 +54,7 @@ func ReviewSupportCandidate(cfg *config.Config, filePath string) bool {
 		first, _, nested := strings.Cut(rel, string(filepath.Separator))
 		return nested && slices.Contains(hugoSupportDirs, first)
 	case config.ResolverPath:
-		return rel != "" && slices.Contains(cfg.Reusables.Extensions, filepath.Ext(filePath))
+		return rel != "" && parser.PathTargetExtension(cfg.ResolvedProfile.ParserCapabilities, cfg.Reusables.Extensions, filepath.Ext(filePath))
 	default:
 		return false
 	}

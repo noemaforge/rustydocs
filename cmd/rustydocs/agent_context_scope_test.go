@@ -167,13 +167,15 @@ func TestAgentContextPagesCrossingTheContentDir(t *testing.T) {
 }
 
 // A broken include on an unrelated page limits snippet coverage, but cannot
-// hide a consumer of this change: a caveat, not an incomplete review.
+// hide a consumer of this change: a caveat, not an incomplete review. The
+// project root is docs/, so the code change is outside it and cannot be a
+// snippet; inside it, any file could be.
 func TestAgentContextUnrelatedSnippetCoverage(t *testing.T) {
 	pinReviewClock(t)
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
 	repo.Commit(agentOld, "base", map[string]string{
-		"docs.json":      `{"name":"Fixture","navigation":{"pages":["docs/guide"]}}`,
+		"docs/docs.json": `{"name":"Fixture","navigation":{"pages":["guide"]}}`,
 		"docs/guide.mdx": "# Guide\nIntro.\n\n## Setup\nText.\n",
 		"docs/other.mdx": "# Other\n<Snippet file=\"missing.mdx\" />\n",
 	})
@@ -197,7 +199,7 @@ func TestAgentContextUnrelatedSnippetCoverage(t *testing.T) {
 		})
 	}
 	// Changing a snippet with impact disabled leaves its consumers unknown.
-	repo.Commit(agentRecent, "snippet", map[string]string{"snippets/setup.mdx": "Install.\n"})
+	repo.Commit(agentRecent, "snippet", map[string]string{"docs/snippets/setup.mdx": "Install.\n"})
 	run := runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--config", config, "--snippet-impact=false")
 	if run.doc.Status != report.AgentStatusIncomplete || !slices.Equal(run.doc.Coverage.IncompleteReasons, []string{"snippet_impact_disabled"}) {
 		t.Fatalf("disabled snippet impact for a changed snippet:\n%s", run.stdout)
@@ -409,8 +411,36 @@ func TestAgentContextSupportCandidatesOutsideProjectRoot(t *testing.T) {
 	}
 }
 
+// <Snippet file="…" /> resolves a file of any extension inside the project
+// root, so a changed snippet without a reusable extension is still a possible
+// supporting file when snippet impact is off, and an observed one when it is on.
+func TestAgentContextSupportCandidateAnyExtension(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(agentOld, "base", map[string]string{
+		"docs/docs.json":           `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
+		"docs/guide.mdx":           "# Guide\n\nIntro.\n\n## Table\n\n<Snippet file=\"table.html\" />\n",
+		"docs/snippets/table.html": "<table></table>\n",
+	})
+	repo.Commit(agentRecent, "edit table", map[string]string{"docs/snippets/table.html": "<table><tr></tr></table>\n"})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--snippet-impact=false")
+	if run.err != nil || run.doc.Status != report.AgentStatusIncomplete ||
+		!slices.Equal(run.doc.Coverage.IncompleteReasons, []string{"snippet_impact_disabled"}) {
+		t.Fatalf("changed .html snippet with snippet impact off: err=%v\n%s", run.err, run.stdout)
+	}
+	run = runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
+	if run.err != nil || run.doc.Status != report.AgentStatusReviewed || len(run.doc.SnippetImpact.Snippets) != 1 ||
+		run.doc.SnippetImpact.Snippets[0].Path != "docs/snippets/table.html" {
+		t.Fatalf("changed .html snippet with snippet impact on: err=%v\n%s", run.err, run.stdout)
+	}
+}
+
 // Removing a page's whole frontmatter changes the frontmatter only; removing
 // body text at the top of the page touches the section that starts there.
+// A (preamble) or (no header) section starts right after the frontmatter,
+// blank separator lines included, yet adding or removing the frontmatter and
+// its separator, or the separator alone, is still a frontmatter edit.
 func TestAgentContextRemovalsAtTheTopOfThePage(t *testing.T) {
 	pinReviewClock(t)
 	repo := testutil.NewRepo(t)

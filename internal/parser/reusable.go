@@ -508,10 +508,8 @@ func (rp *ReusablePatterns) resolveDirectPath(ref, sourceFile string) (string, b
 	if ref == "" || rp.root == "" {
 		return "", false
 	}
-	if allowed := rp.capabilities.AllowedExplicitPathExtensions; allowed != nil {
-		if ext := filepath.Ext(ref); ext != "" && !slices.Contains(allowed, ext) {
-			return "", false
-		}
+	if !explicitExtensionAllowed(rp.capabilities, filepath.Ext(ref)) {
+		return "", false
 	}
 
 	bases, ref := rp.directPathBases(ref, sourceFile)
@@ -551,6 +549,25 @@ func (rp *ReusablePatterns) resolveDirectPath(ref, sourceFile string) (string, b
 		}
 	}
 	return "", false
+}
+
+// explicitExtensionAllowed reports whether the path resolver may look up a
+// capture written with extension ext: an extensionless capture always, an
+// explicit extension unless the capabilities restrict explicit extensions to
+// a list that does not hold it.
+func explicitExtensionAllowed(caps config.ParserCapabilities, ext string) bool {
+	return ext == "" || caps.AllowedExplicitPathExtensions == nil || slices.Contains(caps.AllowedExplicitPathExtensions, ext)
+}
+
+// PathTargetExtension reports whether the path resolver, given these
+// capabilities and reusable extensions, can resolve some capture to a file
+// whose extension is ext. A capture may name the file exactly, extension and
+// all, when explicitExtensionAllowed permits ext; an extensionless capture
+// reaches a file named after it (ext "") or after it plus one of extensions,
+// directly or as a directory index (pathCandidates). Review uses it to judge
+// whether a changed file could be a snippet, so the two cannot disagree.
+func PathTargetExtension(caps config.ParserCapabilities, extensions []string, ext string) bool {
+	return explicitExtensionAllowed(caps, ext) || slices.Contains(extensions, ext)
 }
 
 // snippetDirNames are the conventional snippet directories at a Mintlify

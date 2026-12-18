@@ -313,11 +313,14 @@ Codes:
 A changed path could be a supporting file when a changed snippet has
 observed consumers, or when the resolved profile could resolve an include to
 it: a path in the configured reusables directory; for Mintlify, GitBook,
-Starlight and other path profiles, a path inside the project root with a
-reusable extension such as `.mdx` (the path resolver resolves nothing
-outside the root, or without one); for Hugo, a path under the project
-root's `layouts/`, `themes/` or `data/`. A Hugo template can read other files with `readFile`; such a file
-counts only when the scan observes a consumer.
+Starlight and other path profiles, any file inside the project root that an
+include could name, since a capture such as `<Snippet file="table.html" />`
+may name a file of any extension (GitBook accepts only `.md` when the
+extension is written, so there only `.md` and extensionless files count; the
+path resolver resolves nothing outside the root, or without one); for Hugo,
+a path under the project root's `layouts/`, `themes/` or `data/`. A Hugo
+template can read other files with `readFile`; such a file counts only when
+the scan observes a consumer.
 
 Unresolved references never make snippet coverage incomplete on their own.
 A reference that resolved to no file names no file of that revision, so it

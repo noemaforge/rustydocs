@@ -31,8 +31,17 @@ func TestReviewSupportCandidate(t *testing.T) {
 		{"markdown", "", "snippets/setup.md", false},
 		{"mintlify", "", "snippets/setup.mdx", true},
 		{"mintlify", "", "docs/guide.md", true},
-		{"mintlify", "", "main.go", false},
-		{"mintlify", "", "snippets/button.jsx", false},
+		// <Snippet file="…" /> may name any file inside the root, extension
+		// and all, and an extensionless capture names a file exactly.
+		{"mintlify", "", "snippets/table.html", true},
+		{"mintlify", "", "snippets/button.jsx", true},
+		{"mintlify", "", "main.go", true},
+		{"mintlify", "", "snippets/LICENSE", true},
+		// GitBook restricts explicit extensions to .md.
+		{"gitbook", "", "includes/shared.md", true},
+		{"gitbook", "", "includes/shared", true},
+		{"gitbook", "", "includes/table.html", false},
+		{"gitbook", "", "includes/shared.MD", false},
 		{"starlight", "", "src/partials/note.mdoc", true},
 		{"hugo", "", "layouts/shortcodes/note.html", true},
 		{"hugo", "", "themes/base/layouts/partials/x.html", true},
