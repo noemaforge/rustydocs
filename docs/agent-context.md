@@ -163,13 +163,19 @@ One entry per selected page.
 - `changed_lines`: head line ranges that were added or replaced.
 - `hunk_lines`: head line ranges of each diff hunk, including three lines of
   unchanged context. Ranges are one-based and inclusive, as in `review.json`.
-- `frontmatter_changed`: `true` when the diff changed or removed lines above
-  the page's first section, at head or at the merge base. Sections start
-  after a page's frontmatter, so these lines are the frontmatter block and
-  the blank lines after it. Such an edit touches no section, including the
-  removal of the whole frontmatter, after which the first section starts on
-  line 1. A page that is only frontmatter has one `(no header)` section
-  covering it, so an edit there touches that section instead.
+- `frontmatter_changed`: `true` when the diff changed or removed the page's
+  lead, at head or at the merge base. The lead is the frontmatter block and
+  the blank lines between it and the first body line (on a page without
+  frontmatter, its leading blank lines). Such an edit touches no section. A
+  `(preamble)` or `(no header)` section starts on the line after the
+  frontmatter, so its first lines can be blank lead lines: adding or
+  removing the frontmatter together with its blank separator, or the
+  separator alone, still touches no section, and these lines are left out
+  of a touched section's `changed_lines`. After the whole frontmatter is
+  removed, the first section starts on line 1. An edit that also reaches a
+  body line touches that line's section as well. A page that is only
+  frontmatter has one `(no header)` section covering it, so an edit there
+  touches that section instead.
 - `touched_sections`: head sections the change reached.
 - `untouched_sections`: the other head sections of the same page. They are
   included because an edit in one section often leaves older text elsewhere
@@ -200,13 +206,14 @@ Each touched or untouched section has these fields.
     - `removed_lines`: lines were removed from the section and nothing was
       added in their place. Each such removal is located at the head line
       just before it; a removal of body text at the top of the page belongs
-      to the section that starts on line 1. A removal lying entirely above
-      the merge base's first section removed frontmatter: it sets
-      `frontmatter_changed` and touches no section.
+      to the section that starts on line 1. A removal lying entirely in the
+      merge base's lead removed only frontmatter or blank separator lines: it
+      sets `frontmatter_changed` and touches no section.
 
     Text removed from a section produces `removed_lines`, and usually
     `content_changed`, with no changed lines.
-  - `changed_lines`: the file's `changed_lines` clipped to the section.
+  - `changed_lines`: the file's `changed_lines` clipped to the section,
+    without lead lines.
 - `age_evidence`:
   - `own_last_change`, `own_age_days`, `own_is_stale`: the newest committed
     change to the section's own lines.

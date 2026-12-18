@@ -465,3 +465,70 @@ func TestFrontmatterLines(t *testing.T) {
 		})
 	}
 }
+
+// LeadLines counts the frontmatter and the blank lines before the first body
+// line, and stops at the first nonblank line, an import declaration included.
+// A page with no body after its frontmatter has no lead: its one section
+// covers the frontmatter.
+func TestLeadLines(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		importMap     bool
+		want          int
+	}{
+		{"no frontmatter", "Lead.\n\n# H\n", false, 0},
+		{"leading blanks", "\n\nLead.\n", false, 2},
+		{"frontmatter and separator", "---\ntitle: X\n---\n\nLead.\n\n# H\n", false, 4},
+		{"frontmatter only before body", "---\ntitle: X\n---\nLead.\n", false, 3},
+		{"frontmatter before heading", "---\ntitle: X\n---\n\n\n# H\n", false, 5},
+		{"toml frontmatter", "+++\ntitle = 'X'\n+++\n\nLead.\n", false, 4},
+		{"crlf", "---\r\ntitle: X\r\n---\r\n\r\nLead.\r\n", false, 4},
+		{"frontmatter-only stub", "---\ntitle: X\n---\n", false, 0},
+		{"stub with trailing blanks", "---\ntitle: X\n---\n\n\n", false, 0},
+		{"unterminated opener", "---\nLead.\n", false, 0},
+		{"blank page", "\n\n", false, 0},
+		{"empty page", "", false, 0},
+		{"import is body", "---\ntitle: X\n---\n\nimport A from './a.mdx'\n\n<A />\n", true, 4},
+		{"import-only body is a stub", "---\ntitle: X\n---\n\nimport A from './a.mdx'\n", true, 0},
+		{"import-only body without the import map", "---\ntitle: X\n---\n\nimport A from './a.mdx'\n", false, 4},
+	} {
+		if got := LeadLines(tc.content, tc.importMap); got != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+// LeadLines never reaches into a section's body: no section lies inside the
+// lead, and the lead lines a section starts with are blank.
+func TestLeadLinesAgreesWithSections(t *testing.T) {
+	rp, err := NewReusablePatternsFor(ReusableConfig{ImportMap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{
+		"---\ntitle: X\n---\n\nLead.\n\n# H\n\nbody\n",
+		"---\ntitle: X\n---\n\n\nFirst line.\nSecond line.\n",
+		"---\ntitle: X\n---\nLead.\n",
+		"---\ntitle: X\n---\n",
+		"\n\nLead.\n\n# H\n",
+		"---\ntitle: X\n---\n\n```\n# not a heading\n```\n",
+		"---\ntitle: X\n---\n\nimport A from './a.mdx'\n",
+		"---\ntitle: X\n---\n\nimport A from './a.mdx'\n\n<A />\n",
+	} {
+		for _, importMap := range []bool{false, true} {
+			patterns := (*ReusablePatterns)(nil)
+			if importMap {
+				patterns = rp
+			}
+			lead := LeadLines(content, importMap)
+			for _, c := range ParseReviewSections(content, blameEveryLine(content, time.Now(), nil), patterns) {
+				if c.EndLine <= lead {
+					t.Errorf("%q (import map %v): lead %d covers section %s [%d, %d]", content, importMap, lead, c.Title, c.StartLine, c.EndLine)
+				}
+				if lines := strings.Split(content, "\n"); c.StartLine <= lead && hasContent(lines[c.StartLine-1:lead]) {
+					t.Errorf("%q (import map %v): lead %d holds body of %s", content, importMap, lead, c.Title)
+				}
+			}
+		}
+	}
+}

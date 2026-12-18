@@ -50,6 +50,22 @@ func TestReviewSnapshotAndRanges(t *testing.T) {
 		{Path: "remove.md", Status: "deleted"},
 		{Path: "renamed page.md", OldPath: name, Status: "renamed", HunkLines: []LineRange{{11, 15}}, ChangedLines: []LineRange{{14, 15}}, RemovedLines: []LineRange{{14, 14}}},
 	}
+	contents := map[string][2]string{"less.md": {"keep\ndelete\nlast\n", "keep\nlast\n"}, "new.md": {"", "# New\nbody"}, "remove.md": {"gone", ""}}
+	for i := range r.Files {
+		expected, ok := contents[r.Files[i].Path]
+		if !ok {
+			continue
+		}
+		base, head, err := r.Contents(&r.Files[i])
+		if err != nil || string(base) != expected[0] || string(head) != expected[1] || (r.Files[i].Status == "added") != (base == nil) {
+			t.Errorf("%s contents: %q %q %v", r.Files[i].Path, base, head, err)
+		}
+	}
+	for _, bad := range []ReviewFile{{Status: "modified", oldBlob: "bad"}, {Status: "modified", oldBlob: r.Files[1].oldBlob, newBlob: "bad"}} {
+		if _, _, err := r.Contents(&bad); err == nil {
+			t.Errorf("read blobs %q %q", bad.oldBlob, bad.newBlob)
+		}
+	}
 	for i := range r.Files {
 		r.Files[i].oldBlob, r.Files[i].newBlob = "", ""
 	}

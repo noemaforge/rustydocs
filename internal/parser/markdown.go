@@ -134,26 +134,7 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 	// Normalize CRLF so Windows line endings don't leave a trailing \r in
 	// section titles or content. Line counts are unchanged (split is still on
 	// "\n"), so git-blame line-number alignment is preserved.
-	content = strings.ReplaceAll(content, "\r\n", "\n")
-	{
-		// Keep nonblank fenced lines nonblank so paragraph chunks retain
-		// their blame history, while hiding headings and references.
-		masked := []byte(content)
-		for _, span := range fencedSpans(content) {
-			lineHasContent := false
-			for i := span[0]; i < span[1]; i++ {
-				if masked[i] == '\n' {
-					lineHasContent = false
-				} else if !lineHasContent && masked[i] != ' ' && masked[i] != '\t' {
-					masked[i] = 'x'
-					lineHasContent = true
-				} else {
-					masked[i] = ' '
-				}
-			}
-		}
-		content = string(masked)
-	}
+	content = maskFencedLines(strings.ReplaceAll(content, "\r\n", "\n"))
 	if rp != nil && rp.importMap {
 		var ignored map[int]bool
 		content, ignored = maskImports(content)
@@ -253,6 +234,60 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 	}
 
 	return chunks
+}
+
+// maskFencedLines hides headings and references inside fenced code while
+// keeping nonblank fenced lines nonblank, so paragraph chunks retain their
+// blame history. content must already use "\n" line endings.
+func maskFencedLines(content string) string {
+	masked := []byte(content)
+	for _, span := range fencedSpans(content) {
+		lineHasContent := false
+		for i := span[0]; i < span[1]; i++ {
+			if masked[i] == '\n' {
+				lineHasContent = false
+			} else if !lineHasContent && masked[i] != ' ' && masked[i] != '\t' {
+				masked[i] = 'x'
+				lineHasContent = true
+			} else {
+				masked[i] = ' '
+			}
+		}
+	}
+	return string(masked)
+}
+
+// LeadLines returns how many lines at the top of a page come before its first
+// body line: the frontmatter block, read by the same rules section parsing
+// uses, and the blank lines after it (the leading blank lines when there is no
+// frontmatter). It moves no section boundary. A "(preamble)" or "(no header)"
+// section starts right after the frontmatter, separator blank lines included;
+// review uses LeadLines to tell an edit of those lines from a body edit.
+//
+// It returns 0 when the page has no body after its frontmatter, judged as
+// section parsing judges it (with MDX import declarations masked when
+// importMap is set): that page's one "(no header)" section covers the
+// frontmatter itself, so editing it is a body edit. Otherwise the count stops
+// at the first nonblank line, an import declaration included, so a body line
+// is never counted as lead.
+func LeadLines(content string, importMap bool) int {
+	content = maskFencedLines(strings.ReplaceAll(content, "\r\n", "\n"))
+	lines := strings.Split(content, "\n")
+	start := frontmatterLines(lines)
+	body := lines[start:]
+	if importMap {
+		masked, _ := maskImports(content)
+		body = strings.Split(masked, "\n")[start:]
+	}
+	if !hasContent(body) {
+		return 0
+	}
+	for i := start; i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) != "" {
+			return i
+		}
+	}
+	return 0
 }
 
 const (

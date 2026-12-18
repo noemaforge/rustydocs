@@ -99,6 +99,23 @@ func (r *Review) WholeFileRanges(f *ReviewFile) error {
 	return nil
 }
 
+// Contents returns the merge-base and head contents of f. The side a change
+// does not have, the merge base of an added file or the head of a deleted
+// one, is nil.
+func (r *Review) Contents(f *ReviewFile) (base, head []byte, err error) {
+	if f.Status != "added" {
+		if base, err = r.git(nil, "cat-file", "blob", f.oldBlob); err != nil {
+			return nil, nil, err
+		}
+	}
+	if f.Status != "deleted" {
+		if head, err = r.git(nil, "cat-file", "blob", f.newBlob); err != nil {
+			return nil, nil, err
+		}
+	}
+	return base, head, nil
+}
+
 // appendLine extends the last range when line follows it, else starts one.
 func appendLine(ranges []LineRange, line int) []LineRange {
 	if n := len(ranges); n > 0 && ranges[n-1].End == line-1 {

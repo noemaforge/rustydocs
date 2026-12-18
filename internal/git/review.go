@@ -52,6 +52,13 @@ type ReviewFile struct {
 	// RemovalRuns are the merge-base line ranges of those runs, index-aligned
 	// with RemovalAnchors. Not part of review.json.
 	RemovalRuns []LineRange `json:"-"`
+	// BaseLeadLines and HeadLeadLines count the lines at the top of the
+	// merge-base and head versions that precede the first body line: the
+	// frontmatter and the blank lines after it. Zero means none, or not
+	// known. The agent context sets them from parser.LeadLines; they are not
+	// part of review.json.
+	BaseLeadLines int `json:"-"`
+	HeadLeadLines int `json:"-"`
 }
 
 // LineRange is one-based and inclusive in the head version.

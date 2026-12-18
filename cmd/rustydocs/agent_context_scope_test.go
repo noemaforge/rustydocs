@@ -449,11 +449,27 @@ func TestAgentContextRemovalsAtTheTopOfThePage(t *testing.T) {
 		"docs/a.md": "Lead line.\nSecond lead.\n\n# H\n\nbody\nlast\n",
 		"docs/b.md": "---\ntitle: X\n---\n\n# H\n\nbody\n",
 		"docs/c.md": "---\ntitle: X\nsummary: Y\n---\n\n# H\n\nbody\n",
+		"docs/d.md": "---\ntitle: X\n---\n\nLead.\n\n# H\n\nbody\n",
+		"docs/e.md": "---\ntitle: X\n---\n\nFirst line.\nSecond line.\n",
+		"docs/f.md": "---\ntitle: X\n---\n\nLead.\n\n# H\n",
+		"docs/g.md": "---\ntitle: X\n---\n\nLead.\nMore.\n\n# H\n",
+		"docs/h.md": "Lead.\n\n# H\n",
+		"docs/i.md": "---\ntitle: X\n---\nLead.\n\n# H\n",
+		"docs/j.md": "---\ntitle: X\n---\n",
+		"docs/k.md": "---\ntitle: X\n---\n\nFirst line.\n",
 	})
 	repo.Commit(agentRecent, "remove", map[string]string{
 		"docs/a.md": "Second lead.\n\n# H\n\nbody\nlast\n",
 		"docs/b.md": "# H\n\nbody\n",
 		"docs/c.md": "---\ntitle: X\n---\n\n# H\n\nbody\n",
+		"docs/d.md": "Lead.\n\n# H\n\nbody\n",
+		"docs/e.md": "First line.\nSecond line.\n",
+		"docs/f.md": "---\ntitle: X\n---\nLead.\n\n# H\n",
+		"docs/g.md": "More.\n\n# H\n",
+		"docs/h.md": "---\ntitle: X\n---\n\nLead.\n\n# H\n",
+		"docs/i.md": "---\ntitle: X\n---\n\nLead.\n\n# H\n",
+		"docs/j.md": "---\ntitle: Y\n---\n",
+		"docs/k.md": "---\ntitle: X\n---\n\nFirst line.\nAdded.\n",
 	})
 	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
 	if run.err != nil || run.doc.Status != report.AgentStatusReviewed {
@@ -467,6 +483,21 @@ func TestAgentContextRemovalsAtTheTopOfThePage(t *testing.T) {
 		{"docs/a.md", false, []string{"(preamble)"}},
 		{"docs/b.md", true, []string{}},
 		{"docs/c.md", true, []string{}},
+		// Frontmatter and its separator removed: the merge-base (preamble)
+		// or (no header) section began on the separator line.
+		{"docs/d.md", true, []string{}},
+		{"docs/e.md", true, []string{}},
+		// Only the separator removed.
+		{"docs/f.md", true, []string{}},
+		// Body text removed with the frontmatter still touches the section.
+		{"docs/g.md", true, []string{"(preamble)"}},
+		// The same at head: frontmatter with its separator added, or the
+		// separator alone.
+		{"docs/h.md", true, []string{}},
+		{"docs/i.md", true, []string{}},
+		// A page of only frontmatter has one section covering it.
+		{"docs/j.md", false, []string{"(no header)"}},
+		{"docs/k.md", false, []string{"(no header)"}},
 	} {
 		file := agentFile(t, run, tc.path)
 		if file.FrontmatterChanged != tc.frontmatter || !slices.Equal(titles(file.TouchedSections), tc.touched) {

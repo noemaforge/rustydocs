@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"io"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -109,9 +110,11 @@ type AgentFile struct {
 	HistoryStatus  string          `json:"history_status"`
 	ChangedLines   []git.LineRange `json:"changed_lines"`
 	HunkLines      []git.LineRange `json:"hunk_lines"`
-	// FrontmatterChanged is true when the diff changed lines above the first
-	// section, which in section mode are frontmatter and the blank lines
-	// after it, at head or at the merge base.
+	// FrontmatterChanged is true when the diff changed or removed a page's
+	// lead, at head or at the merge base: the lines above the first section
+	// and the frontmatter and blank lines before the first body line
+	// (ReviewFile's HeadLeadLines and BaseLeadLines). A lead edit touches no
+	// section.
 	FrontmatterChanged bool                  `json:"frontmatter_changed"`
 	TouchedSections    []AgentSection        `json:"touched_sections"`
 	UntouchedSections  []AgentSection        `json:"untouched_sections"`
@@ -498,12 +501,13 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 			}
 			if len(jf.Sections) > 0 {
 				first := jf.Sections[0].StartLine
-				af.FrontmatterChanged = len(intersectRanges(change.ChangedLines, 1, first-1)) > 0
+				af.FrontmatterChanged = len(intersectRanges(change.ChangedLines, 1, max(first-1, change.HeadLeadLines))) > 0
 				if _, known := baseFirstLine[basePath]; !known {
 					// Without merge-base sections, locate removals at head.
 					af.FrontmatterChanged = af.FrontmatterChanged || anchoredBefore(change.RemovalAnchors, first)
 				}
 			}
+			bodyChanged := bodyLines(change.ChangedLines, change.HeadLeadLines)
 			for _, js := range jf.Sections {
 				headHeadings[strings.Join(js.HeadingPath, "\x00")] = true
 				section := agentSection(js, reusablePaths)
@@ -512,7 +516,7 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 					row = afterRows[afterKey{jf.Path, js.ID, js.StartLine}]
 					section.Comparison = agentSectionComparison(row, paired[row], change.Status)
 				}
-				touch := AgentTouch{By: []string{}, ChangedLines: intersectRanges(change.ChangedLines, js.StartLine, js.EndLine)}
+				touch := AgentTouch{By: []string{}, ChangedLines: intersectRanges(bodyChanged, js.StartLine, js.EndLine)}
 				if len(touch.ChangedLines) > 0 {
 					touch.By = append(touch.By, "changed_lines")
 				}
@@ -545,8 +549,8 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 			}
 		}
 		if change.Status != "added" && change.Status != AgentFileMovedIn {
-			if first, ok := baseFirstLine[basePath]; ok && !af.FrontmatterChanged {
-				af.FrontmatterChanged = len(intersectRanges(change.RemovedLines, 1, first-1)) > 0
+			if !af.FrontmatterChanged {
+				af.FrontmatterChanged = len(intersectRanges(change.RemovedLines, 1, baseLead(&change, baseFirstLine))) > 0
 			}
 			for _, row := range baseRows[basePath] {
 				if paired[row] != nil {
@@ -722,7 +726,8 @@ func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.Rev
 			placed = true
 			s := a.Section
 			if change.Status == "added" || change.Status == AgentFileMovedIn ||
-				len(intersectRanges(change.ChangedLines, s.StartLine, s.EndLine)) > 0 || anchoredIn(bodyRemovalAnchors(change, baseFirstLine), s.StartLine, s.EndLine) {
+				len(intersectRanges(bodyLines(change.ChangedLines, change.HeadLeadLines), s.StartLine, s.EndLine)) > 0 ||
+				anchoredIn(bodyRemovalAnchors(change, baseFirstLine), s.StartLine, s.EndLine) {
 				return true
 			}
 		}
@@ -732,7 +737,7 @@ func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.Rev
 			placed = true
 			s := b.Section
 			if change.Status == "deleted" || change.Status == AgentFileMovedOut ||
-				len(intersectRanges(change.RemovedLines, s.StartLine, s.EndLine)) > 0 {
+				len(intersectRanges(bodyLines(change.RemovedLines, change.BaseLeadLines), s.StartLine, s.EndLine)) > 0 {
 				return true
 			}
 		}
@@ -741,27 +746,48 @@ func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.Rev
 }
 
 // bodyRemovalAnchors returns the anchors of change's removal runs that can
-// touch a section. When the merge base's first section line is known, a run
-// lying entirely above it removed only frontmatter (and the blank lines after
-// it), which frontmatter_changed reports; it touches no section. Without
-// merge-base sections, or for a change without RemovalRuns, every anchor
-// counts.
+// touch a section. A run lying entirely in the merge base's lead (baseLead)
+// removed only frontmatter or the blank lines after it, which
+// frontmatter_changed reports; it touches no section. For a change without
+// RemovalRuns every anchor counts.
 func bodyRemovalAnchors(change *git.ReviewFile, baseFirstLine map[string]int) []int {
-	basePath := change.Path
-	if change.OldPath != "" {
-		basePath = change.OldPath
-	}
-	first, known := baseFirstLine[basePath]
-	if !known || len(change.RemovalRuns) != len(change.RemovalAnchors) {
+	if len(change.RemovalRuns) != len(change.RemovalAnchors) {
 		return change.RemovalAnchors
 	}
+	lead := baseLead(change, baseFirstLine)
 	anchors := []int{}
 	for i, anchor := range change.RemovalAnchors {
-		if change.RemovalRuns[i].End >= first {
+		if change.RemovalRuns[i].End > lead {
 			anchors = append(anchors, anchor)
 		}
 	}
 	return anchors
+}
+
+// baseLead returns the last line of a page's lead at the merge base: the
+// lines above its first section, when the comparison placed it, and the
+// frontmatter and blank lines before its first body line. A (preamble) or
+// (no header) section starts right after the frontmatter, so its separator
+// blank lines are part of both.
+func baseLead(change *git.ReviewFile, baseFirstLine map[string]int) int {
+	basePath := change.Path
+	if change.OldPath != "" {
+		basePath = change.OldPath
+	}
+	lead := change.BaseLeadLines
+	if first, ok := baseFirstLine[basePath]; ok {
+		lead = max(lead, first-1)
+	}
+	return lead
+}
+
+// bodyLines drops the lines of a page's lead, the first lead lines, from
+// sorted inclusive ranges.
+func bodyLines(ranges []git.LineRange, lead int) []git.LineRange {
+	if lead <= 0 {
+		return ranges
+	}
+	return intersectRanges(ranges, lead+1, math.MaxInt)
 }
 
 // anchoredIn reports whether a removal anchor falls in [start, end]. Anchor

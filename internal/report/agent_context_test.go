@@ -517,6 +517,53 @@ func TestAgentContextFrontmatterChanges(t *testing.T) {
 	}
 }
 
+// A (preamble) section starts right after the frontmatter, so its blank
+// separator lines are both lead and section lines. An edit of the lead alone,
+// at either side, is a frontmatter edit; one that reaches body text touches
+// the section.
+func TestAgentContextLeadEdits(t *testing.T) {
+	run := func(change git.ReviewFile, headStart, baseStart int, comparison bool) AgentFile {
+		t.Helper()
+		fx := newScopedFixture(t, "markdown", change, scopedSection("(preamble)", headStart, headStart+3))
+		if comparison {
+			row := fx.row("matched", "(preamble)", "", true, true)
+			row.Change = "unchanged"
+			row.Before.Section.StartLine, row.Before.Section.EndLine = baseStart, baseStart+3
+			fx.in.Comparison.Sections = []ComparisonSection{row}
+		} else {
+			fx.in.Comparison = nil
+		}
+		return BuildAgentContext(fx.in).Files[0]
+	}
+	removed := func(start, end, lead int) git.ReviewFile {
+		return git.ReviewFile{Path: "docs/p.md", Status: "modified", RemovedLines: []git.LineRange{{Start: start, End: end}},
+			RemovalAnchors: []int{start - 1}, RemovalRuns: []git.LineRange{{Start: start, End: end}}, BaseLeadLines: lead}
+	}
+	for _, tc := range []struct {
+		name                 string
+		change               git.ReviewFile
+		headStart, baseStart int
+		comparison           bool
+		touched              bool
+	}{
+		{"frontmatter and separator removed", removed(1, 4, 4), 1, 4, true, false},
+		{"frontmatter and separator removed, no comparison", removed(1, 4, 4), 1, 4, false, false},
+		{"separator removed", removed(4, 4, 4), 4, 4, true, false},
+		{"lead and body removed", removed(1, 5, 4), 1, 4, true, true},
+		{"separator added", git.ReviewFile{Path: "docs/p.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 4, End: 4}}, HeadLeadLines: 4}, 4, 4, true, false},
+		{"frontmatter and separator added", git.ReviewFile{Path: "docs/p.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 1, End: 4}}, HeadLeadLines: 4}, 4, 1, true, false},
+		{"lead and body added", git.ReviewFile{Path: "docs/p.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 1, End: 5}}, HeadLeadLines: 4}, 4, 1, true, true},
+	} {
+		file := run(tc.change, tc.headStart, tc.baseStart, tc.comparison)
+		if !file.FrontmatterChanged || (len(file.TouchedSections) > 0) != tc.touched {
+			t.Errorf("%s: frontmatter_changed=%v touched=%+v", tc.name, file.FrontmatterChanged, file.TouchedSections)
+		}
+		if tc.touched && len(tc.change.ChangedLines) > 0 && !slices.Equal(file.TouchedSections[0].Touch.ChangedLines, []git.LineRange{{Start: 5, End: 5}}) {
+			t.Errorf("%s: section changed lines include the lead: %+v", tc.name, file.TouchedSections[0].Touch.ChangedLines)
+		}
+	}
+}
+
 // Unresolved references count as a gap only where the resolver reports them
 // (the stderr note's gate) and only in a section the change touched.
 func TestAgentContextDependencyGaps(t *testing.T) {

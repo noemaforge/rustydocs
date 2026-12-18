@@ -11,6 +11,7 @@ import (
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/config"
 	"github.com/noemaforge/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/parser"
 	"github.com/noemaforge/rustydocs/internal/report"
 )
 
@@ -164,14 +165,38 @@ func agentReview(in agentContextInput) (*git.Review, error) {
 				return nil, err
 			}
 		}
+		if err := setLeadLines(in.review, &f, in.cfg.ResolvedProfile.ImportMap); err != nil {
+			return nil, err
+		}
 		review.Files = append(review.Files, f)
 	}
 	for _, f := range in.movedOut {
 		f.Status = report.AgentFileMovedOut
-		f.ChangedLines, f.HunkLines, f.RemovalAnchors, f.RemovalRuns = nil, nil, nil, nil
+		f.ChangedLines, f.HunkLines, f.RemovedLines, f.RemovalAnchors, f.RemovalRuns = nil, nil, nil, nil, nil
 		review.Files = append(review.Files, f)
 	}
 	return &review, nil
+}
+
+// setLeadLines records how many lines at the top of each side of f are
+// frontmatter or the blank lines after it, so the agent context can tell a
+// frontmatter edit from a body edit. A side is read only when the diff
+// changed or removed lines there.
+func setLeadLines(review *git.Review, f *git.ReviewFile, importMap bool) error {
+	if len(f.RemovedLines) == 0 && len(f.ChangedLines) == 0 {
+		return nil
+	}
+	base, head, err := review.Contents(f)
+	if err != nil {
+		return err
+	}
+	if len(f.RemovedLines) > 0 {
+		f.BaseLeadLines = parser.LeadLines(string(base), importMap)
+	}
+	if len(f.ChangedLines) > 0 {
+		f.HeadLeadLines = parser.LeadLines(string(head), importMap)
+	}
+	return nil
 }
 
 // supportingFileChanged reports whether any changed path, on either side of
