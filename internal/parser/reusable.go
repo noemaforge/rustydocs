@@ -577,6 +577,19 @@ func PathTargetExtension(caps config.ParserCapabilities, extensions []string, ex
 // generators, and Mintlify projects migrated from them keep the name).
 var snippetDirNames = []string{"snippets", "_snippets"}
 
+// SnippetDirNames returns the project-root directories, in lookup order, that
+// the path resolver searches for a bare capture under these capabilities:
+// snippets/ and _snippets/, or none when captures resolve against the page
+// only (config.PathBasePageOnly). directPathBases searches exactly these, so
+// review's judgement of which changed files could be snippets cannot disagree
+// with resolution.
+func SnippetDirNames(caps config.ParserCapabilities) []string {
+	if caps.PathBaseMode == config.PathBasePageOnly {
+		return nil
+	}
+	return slices.Clone(snippetDirNames)
+}
+
 // directPathBases returns the directories a captured reference is tried
 // against, in order, together with the reference to try under them — the
 // leading "/" of a root-absolute capture is consumed by the base choice. The
@@ -622,8 +635,9 @@ func (rp *ReusablePatterns) directPathBases(ref, sourceFile string) (bases []str
 		return nil, ref
 	}
 
-	shared := make([]string, 0, len(snippetDirNames)+2)
-	for _, name := range snippetDirNames {
+	dirs := SnippetDirNames(rp.capabilities)
+	shared := make([]string, 0, len(dirs)+1)
+	for _, name := range dirs {
 		shared = append(shared, filepath.Join(rp.root, name))
 	}
 	shared = append(shared, rp.root)

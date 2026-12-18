@@ -30,18 +30,38 @@ func TestReviewSupportCandidate(t *testing.T) {
 	}{
 		{"markdown", "", "snippets/setup.md", false},
 		{"mintlify", "", "snippets/setup.mdx", true},
+		// A file with a reusable extension may be included from anywhere in
+		// the root.
 		{"mintlify", "", "docs/guide.md", true},
-		// <Snippet file="…" /> may name any file inside the root, extension
-		// and all, and an extensionless capture names a file exactly.
+		{"mintlify", "", "docs/shared/intro.mdx", true},
+		// Under the conventional snippet directories any extension a capture
+		// may name counts: <Snippet file="table.html" /> resolves there.
 		{"mintlify", "", "snippets/table.html", true},
-		{"mintlify", "", "snippets/button.jsx", true},
-		{"mintlify", "", "main.go", true},
-		{"mintlify", "", "snippets/LICENSE", true},
-		// GitBook restricts explicit extensions to .md.
+		{"mintlify", "", "_snippets/button.jsx", true},
+		{"mintlify", "", "snippets/nested/LICENSE", true},
+		// Elsewhere only plausible include targets count, so a code-only
+		// change is not a possible snippet even with the root at the
+		// repository root.
+		{"mintlify", "", "main.go", false},
+		{"mintlify", "", "cmd/tool/main.go", false},
+		{"mintlify", "", "docs/table.html", false},
+		{"mintlify", "", "LICENSE", false},
+		{"mintlify", "", "docs/snippets/table.html", false},
+		{"mintlify", "", "snippets", false},
+		{"mintlify", "", "Snippets/table.html", false},
+		{"mintlify", "", "docs/guide.MDX", false},
+		// GitBook resolves captures against the page only, so it has no
+		// snippet directories, and its only reusable extension is .md.
 		{"gitbook", "", "includes/shared.md", true},
-		{"gitbook", "", "includes/shared", true},
+		{"gitbook", "", "snippets/shared.md", true},
+		{"gitbook", "", "includes/shared", false},
+		{"gitbook", "", "snippets/table.html", false},
 		{"gitbook", "", "includes/table.html", false},
 		{"gitbook", "", "includes/shared.MD", false},
+		{"docusaurus", "", "docs/_partial.mdx", true},
+		{"docusaurus", "", "snippets/table.html", false},
+		{"starlight", "", "snippets/table.html", true},
+		{"starlight", "", "src/components/Card.astro", false},
 		{"starlight", "", "src/partials/note.mdoc", true},
 		{"hugo", "", "layouts/shortcodes/note.html", true},
 		{"hugo", "", "themes/base/layouts/partials/x.html", true},
@@ -83,7 +103,10 @@ func TestReviewSupportCandidateOutsideProjectRoot(t *testing.T) {
 		want bool
 	}{
 		{"docs/snippets/note.mdx", true},
+		{"docs/snippets/table.html", true},
 		{"docs/guide.md", true},
+		{"docs/main.go", false},
+		{"snippets/table.html", false},
 		{"README.md", false},
 		{"archive/old.mdx", false},
 		{"docs/../README.mdx", false},

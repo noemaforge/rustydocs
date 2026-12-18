@@ -166,28 +166,34 @@ func TestAgentContextPagesCrossingTheContentDir(t *testing.T) {
 	}
 }
 
-// A broken include on an unrelated page limits snippet coverage, but cannot
-// hide a consumer of this change: a caveat, not an incomplete review. The
-// project root is docs/, so the code change is outside it and cannot be a
-// snippet; inside it, any file could be.
+// Snippet-impact limitations matter only when a changed path could be a
+// supporting file. With a Mintlify project root at the repository root, a
+// code-only change is not a plausible include target, so neither a disabled
+// scan nor a partial one (an unresolved include, a symlink under the content
+// dir) makes its review incomplete; a changed snippet still does.
 func TestAgentContextUnrelatedSnippetCoverage(t *testing.T) {
 	pinReviewClock(t)
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
 	repo.Commit(agentOld, "base", map[string]string{
-		"docs/docs.json": `{"name":"Fixture","navigation":{"pages":["guide"]}}`,
+		"docs.json":      `{"name":"Fixture","navigation":{"pages":["docs/guide"]}}`,
+		"main.go":        "package main\n",
 		"docs/guide.mdx": "# Guide\nIntro.\n\n## Setup\nText.\n",
 		"docs/other.mdx": "# Other\n<Snippet file=\"missing.mdx\" />\n",
 	})
 	repo.Commit(agentRecent, "edit", map[string]string{"docs/guide.mdx": "# Guide\nIntro changed.\n\n## Setup\nText.\n"})
-	repo.Commit(agentRecent, "code", map[string]string{"main.go": "package main\n"})
+	// A symlink in scope may hide consumers of a changed snippet; a page edit
+	// is itself a possible snippet, so it is reviewed before the link exists.
+	symlinked := os.Symlink("guide.mdx", repo.Path("docs/link.mdx")) == nil
+	repo.Commit(agentRecent, "link", nil)
+	repo.Commit(agentRecent, "code", map[string]string{"main.go": "package main\n\nfunc main() {}\n"})
 	config := writeTrusted(t, `{"content_dir":"docs","profile":"mintlify"}`)
 	for _, tc := range []struct {
 		name, base, head string
 		extra            []string
 		status, caveat   string
 	}{
-		{"page edit", "HEAD~2", "HEAD~1", nil, report.AgentStatusReviewed, "snippet_impact_partial"},
+		{"page edit", "HEAD~3", "HEAD~2", nil, report.AgentStatusReviewed, "snippet_impact_partial"},
 		{"code only", "HEAD~1", "HEAD", nil, report.AgentStatusNoChanges, "snippet_impact_partial"},
 		{"code only, impact disabled", "HEAD~1", "HEAD", []string{"--snippet-impact=false"}, report.AgentStatusNoChanges, "snippet_impact_disabled"},
 	} {
@@ -196,10 +202,13 @@ func TestAgentContextUnrelatedSnippetCoverage(t *testing.T) {
 			if run.err != nil || run.doc.Status != tc.status || !run.doc.Coverage.Complete || !slices.Equal(run.doc.Coverage.Caveats, []string{tc.caveat}) {
 				t.Fatalf("err=%v\n%s", run.err, run.stdout)
 			}
+			if symlinked && tc.name == "code only" && !slices.ContainsFunc(run.doc.SnippetImpact.Head.Limitations, func(l string) bool { return strings.Contains(l, "Symbolic links") }) {
+				t.Fatalf("symlink limitation missing:\n%s", run.stdout)
+			}
 		})
 	}
 	// Changing a snippet with impact disabled leaves its consumers unknown.
-	repo.Commit(agentRecent, "snippet", map[string]string{"docs/snippets/setup.mdx": "Install.\n"})
+	repo.Commit(agentRecent, "snippet", map[string]string{"snippets/setup.mdx": "Install.\n"})
 	run := runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--config", config, "--snippet-impact=false")
 	if run.doc.Status != report.AgentStatusIncomplete || !slices.Equal(run.doc.Coverage.IncompleteReasons, []string{"snippet_impact_disabled"}) {
 		t.Fatalf("disabled snippet impact for a changed snippet:\n%s", run.stdout)
@@ -408,6 +417,24 @@ func TestAgentContextSupportCandidatesOutsideProjectRoot(t *testing.T) {
 	run = runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--snippet-impact=false")
 	if run.doc.Status != report.AgentStatusIncomplete || !slices.Equal(run.doc.Coverage.IncompleteReasons, []string{"snippet_impact_disabled"}) {
 		t.Fatalf("change inside the project root:\n%s", run.stdout)
+	}
+	// So could one outside the snippet directories, but not a code file.
+	for _, tc := range []struct {
+		path   string
+		status string
+	}{
+		{"docs/shared/unused.mdx", report.AgentStatusIncomplete},
+		{"docs/tools/gen.go", report.AgentStatusNoChanges},
+	} {
+		repo.Commit(agentRecent, tc.path, map[string]string{tc.path: "x\n"})
+		run = runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--snippet-impact=false")
+		reasons := []string{}
+		if tc.status == report.AgentStatusIncomplete {
+			reasons = []string{"snippet_impact_disabled"}
+		}
+		if run.doc.Status != tc.status || !slices.Equal(run.doc.Coverage.IncompleteReasons, reasons) {
+			t.Fatalf("%s:\n%s", tc.path, run.stdout)
+		}
 	}
 }
 

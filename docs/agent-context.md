@@ -318,16 +318,30 @@ Codes:
 | `snippet_impact_disabled` | `--snippet-impact=false` and a changed path could be a supporting file. | Snippet impact was disabled and other paths changed. |
 
 A changed path could be a supporting file when a changed snippet has
-observed consumers, or when the resolved profile could resolve an include to
-it: a path in the configured reusables directory; for Mintlify, GitBook,
-Starlight and other path profiles, any file inside the project root that an
-include could name, since a capture such as `<Snippet file="table.html" />`
-may name a file of any extension (GitBook accepts only `.md` when the
-extension is written, so there only `.md` and extensionless files count; the
-path resolver resolves nothing outside the root, or without one); for Hugo,
-a path under the project root's `layouts/`, `themes/` or `data/`. A Hugo
-template can read other files with `readFile`; such a file counts only when
-the scan observes a consumer.
+observed consumers, or when it is a plausible include target under the
+resolved profile:
+
+- a path in the configured reusables directory;
+- for Mintlify, GitBook, Starlight, Docusaurus and other path profiles, a
+  file inside the project root that either has one of the profile's reusable
+  extensions (`.mdx` and `.md` for Mintlify, `.md` for GitBook), anywhere in
+  the root, or lies under a directory the path resolver searches for bare
+  captures by convention, `<root>/snippets/` or `<root>/_snippets/`, with
+  any extension a capture may name, so a changed `snippets/table.html` that
+  `<Snippet file="table.html" />` includes counts. GitBook and Docusaurus
+  resolve captures against the page and have no such directories. The path
+  resolver resolves nothing outside the root, or without one;
+- for Hugo, a path under the project root's `layouts/`, `themes/` or
+  `data/`.
+
+The rule is lexical and deliberately narrower than resolution, so that a
+code-only change does not count when the project root is the repository
+root. It misses an explicit include of a non-content file outside the snippet
+directories, such as `<Snippet file="main.go" />`, and a Hugo template that
+reads another file with `readFile`. With snippet impact on, the consumer scan
+still observes such a file when it has consumers, and the review then treats
+it as a supporting file. With `--snippet-impact=false` the gap shows only as a
+`snippet_impact_disabled` caveat.
 
 Unresolved references never make snippet coverage incomplete on their own.
 A reference that resolved to no file names no file of that revision, so it

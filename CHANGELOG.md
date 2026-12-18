@@ -39,9 +39,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an `exclude_path_unmatched` diagnostic and a stderr note. A page history
   that is partial only because an untouched section uses an unavailable
   supporting file is a caveat. Under a path profile, a changed file is a
-  possible snippet when an include could name it: any file inside the project
-  root (GitBook: `.md` or extensionless), or a file in the configured
-  reusables directory. Editing only a page's frontmatter or the blank lines
+  possible snippet when it is a plausible include target inside the project
+  root: a file with a reusable extension anywhere in the root, or any file an
+  include could name under `snippets/` or `_snippets/` at the root (not for
+  GitBook or Docusaurus, which resolve against the page), as well as a file in
+  the configured reusables directory. A code-only change is therefore not a
+  possible snippet even when the project root is the repository root. An
+  explicit include of a non-content file elsewhere, such as
+  `<Snippet file="main.go" />`, is not anticipated: the consumer scan still
+  observes it, and with `--snippet-impact=false` the gap is a
+  `snippet_impact_disabled` caveat. Editing only a page's frontmatter or the blank lines
   after it, including adding or removing the whole block, sets
   `frontmatter_changed` and touches no section (#104).
 - Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
