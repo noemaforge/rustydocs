@@ -44,11 +44,11 @@ func TestReviewSnapshotAndRanges(t *testing.T) {
 	}
 	want := []ReviewFile{
 		{Path: "blank.md", Status: "added"},
-		{Path: "empty.md", Status: "modified"},
-		{Path: "less.md", Status: "modified", HunkLines: []LineRange{{1, 2}}},
+		{Path: "empty.md", Status: "modified", RemovedLines: []LineRange{{1, 1}}, RemovalAnchors: []int{0}},
+		{Path: "less.md", Status: "modified", HunkLines: []LineRange{{1, 2}}, RemovedLines: []LineRange{{2, 2}}, RemovalAnchors: []int{1}},
 		{Path: "new.md", Status: "added", HunkLines: []LineRange{{1, 2}}, ChangedLines: []LineRange{{1, 2}}},
 		{Path: "remove.md", Status: "deleted"},
-		{Path: "renamed page.md", OldPath: name, Status: "renamed", HunkLines: []LineRange{{11, 15}}, ChangedLines: []LineRange{{14, 15}}},
+		{Path: "renamed page.md", OldPath: name, Status: "renamed", HunkLines: []LineRange{{11, 15}}, ChangedLines: []LineRange{{14, 15}}, RemovedLines: []LineRange{{14, 14}}},
 	}
 	for i := range r.Files {
 		r.Files[i].oldBlob, r.Files[i].newBlob = "", ""
@@ -126,10 +126,31 @@ func TestReviewPatchContext(t *testing.T) {
 		!reflect.DeepEqual(f.ChangedLines, []LineRange{{1, 1}, {11, 11}, {13, 13}}) {
 		t.Fatalf("ranges: %+v", f)
 	}
-	for _, bad := range []string{"@@ invalid", "@@ -1 +0,3 @@", "@@ -2 +2,no @@"} {
+	if !reflect.DeepEqual(f.RemovedLines, []LineRange{{1, 1}, {12, 12}}) || len(f.RemovalAnchors) != 0 {
+		t.Fatalf("replacements are not removal anchors: %+v", f)
+	}
+	for _, bad := range []string{"@@ invalid", "@@ -1 +0,3 @@", "@@ -2 +2,no @@", "@@ -x +1 @@", "@@ 1 +1 @@"} {
 		if err := f.readHunks([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
+	}
+}
+
+// A run of removed lines that nothing replaced is located by the head line
+// before it, so a reader can attribute it to the section that lost text.
+func TestReviewRemovalAnchors(t *testing.T) {
+	var f ReviewFile
+	patch := "--- a/file\n+++ b/file\n" +
+		"@@ -1,5 +1,3 @@\n-first\n-second\n keep\n one\n two\n" +
+		"@@ -7,6 +5,4 @@\n a\n b\n-gone\n-gone too\n c\n+added\n" +
+		"@@ -20,4 +18,3 @@\n x\n y\n z\n-tail\n"
+	if err := f.readHunks([]byte(patch)); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(f.RemovalAnchors, []int{0, 6, 20}) ||
+		!reflect.DeepEqual(f.RemovedLines, []LineRange{{1, 2}, {9, 10}, {23, 23}}) ||
+		!reflect.DeepEqual(f.ChangedLines, []LineRange{{8, 8}}) {
+		t.Fatalf("anchors %v removed %v changed %v", f.RemovalAnchors, f.RemovedLines, f.ChangedLines)
 	}
 }
 

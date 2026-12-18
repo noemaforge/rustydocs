@@ -40,6 +40,15 @@ type ReviewFile struct {
 	Status           string      `json:"status"`
 	ChangedLines     []LineRange `json:"changed_lines,omitempty"`
 	HunkLines        []LineRange `json:"hunk_lines,omitempty"`
+
+	// RemovedLines are the merge-base line ranges the diff removed, in
+	// merge-base coordinates. They are not part of review.json.
+	RemovedLines []LineRange `json:"-"`
+	// RemovalAnchors locate each run of removed lines that nothing replaced:
+	// the head line immediately before the run, or 0 when the run was at the
+	// start of the file. A removal followed by added lines is a replacement
+	// and is located by ChangedLines instead. Not part of review.json.
+	RemovalAnchors []int `json:"-"`
 }
 
 // LineRange is one-based and inclusive in the head version.

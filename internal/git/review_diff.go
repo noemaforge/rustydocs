@@ -59,17 +59,8 @@ func (r *Review) PopulateRanges() error {
 			continue
 		}
 		if f.Status == "added" {
-			data, err := r.git(nil, "cat-file", "blob", f.newBlob)
-			if err != nil {
+			if err := r.WholeFileRanges(f); err != nil {
 				return err
-			}
-			n := bytes.Count(data, []byte{'\n'})
-			if len(data) > 0 && data[len(data)-1] != '\n' {
-				n++
-			}
-			if n > 0 {
-				f.ChangedLines = []LineRange{{1, n}}
-				f.HunkLines = []LineRange{{1, n}}
 			}
 			continue
 		}
@@ -85,28 +76,88 @@ func (r *Review) PopulateRanges() error {
 	return nil
 }
 
+// WholeFileRanges marks every head line of f as changed, as for an added
+// file. A caller uses it for a page that enters the review selection, whose
+// whole text is new to the reviewed scope even when Git saw a rename.
+func (r *Review) WholeFileRanges(f *ReviewFile) error {
+	f.ChangedLines, f.HunkLines, f.RemovedLines, f.RemovalAnchors = nil, nil, nil, nil
+	if f.Status == "deleted" {
+		return nil
+	}
+	data, err := r.git(nil, "cat-file", "blob", f.newBlob)
+	if err != nil {
+		return err
+	}
+	n := bytes.Count(data, []byte{'\n'})
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		n++
+	}
+	if n > 0 {
+		f.ChangedLines = []LineRange{{1, n}}
+		f.HunkLines = []LineRange{{1, n}}
+	}
+	return nil
+}
+
+// appendLine extends the last range when line follows it, else starts one.
+func appendLine(ranges []LineRange, line int) []LineRange {
+	if n := len(ranges); n > 0 && ranges[n-1].End == line-1 {
+		ranges[n-1].End = line
+		return ranges
+	}
+	return append(ranges, LineRange{line, line})
+}
+
+// hunkRange parses one side of a hunk header, "+start,count" or "-start".
+func hunkRange(field []byte) (start, count int, err error) {
+	first, n, explicit := strings.Cut(string(field[1:]), ",")
+	if !explicit {
+		n = "1"
+	}
+	start, err = strconv.Atoi(first)
+	count, countErr := strconv.Atoi(n)
+	if err != nil || countErr != nil || count < 0 || start < 0 || (count > 0 && start < 1) {
+		return 0, 0, fmt.Errorf("invalid hunk range %q", field)
+	}
+	return start, count, nil
+}
+
 // Only '+' and context lines consume a head line. In particular, a deletion
 // surrounded by context has a hunk, but no changed head lines.
 func (f *ReviewFile) readHunks(patch []byte) error {
-	line := 0
+	line, baseLine := 0, 0
+	// anchor is the head position of the current run of removed lines, or
+	// -1 outside a run. A run ends at context, the next hunk or the patch end;
+	// a '+' line turns it into a replacement, which is not a removal anchor.
+	anchor := -1
+	endRun := func() {
+		if anchor >= 0 {
+			f.RemovalAnchors = append(f.RemovalAnchors, anchor)
+		}
+		anchor = -1
+	}
 	for row := range bytes.SplitSeq(patch, []byte{'\n'}) {
 		if bytes.HasPrefix(row, []byte("@@ ")) {
+			endRun()
 			fields := bytes.Fields(row)
-			if len(fields) < 4 || fields[2][0] != '+' {
+			if len(fields) < 4 || fields[1][0] != '-' || fields[2][0] != '+' {
 				return fmt.Errorf("invalid hunk header %q", row)
 			}
-			first, count, explicit := strings.Cut(string(fields[2][1:]), ",")
-			if !explicit {
-				count = "1"
+			start, n, err := hunkRange(fields[2])
+			if err != nil {
+				return err
 			}
-			start, err := strconv.Atoi(first)
-			n, countErr := strconv.Atoi(count)
-			if err != nil || countErr != nil || n < 0 || (n > 0 && start < 1) {
-				return fmt.Errorf("invalid hunk range %q", fields[2])
+			baseStart, _, err := hunkRange(fields[1])
+			if err != nil {
+				return err
 			}
-			line = start
+			line, baseLine = start, baseStart
 			if n > 0 {
 				f.HunkLines = append(f.HunkLines, LineRange{line, line + n - 1})
+			} else {
+				// An empty head range names the line before it, so the
+				// next head line is one past that.
+				line++
 			}
 			continue
 		}
@@ -115,15 +166,21 @@ func (f *ReviewFile) readHunks(patch []byte) error {
 		}
 		switch row[0] {
 		case '+':
-			if n := len(f.ChangedLines); n > 0 && f.ChangedLines[n-1].End == line-1 {
-				f.ChangedLines[n-1].End = line
-			} else {
-				f.ChangedLines = append(f.ChangedLines, LineRange{line, line})
+			anchor = -1
+			f.ChangedLines = appendLine(f.ChangedLines, line)
+			line++
+		case '-':
+			if anchor < 0 {
+				anchor = line - 1
 			}
-			line++
+			f.RemovedLines = appendLine(f.RemovedLines, baseLine)
+			baseLine++
 		case ' ':
+			endRun()
 			line++
+			baseLine++
 		}
 	}
+	endRun()
 	return nil
 }
