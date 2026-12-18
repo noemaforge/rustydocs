@@ -200,6 +200,19 @@ for deleted snippets and the old paths of renames. Exclusions still apply, and
 unresolved references can make coverage incomplete. Use `--snippet-impact=false`
 to skip this additional scan.
 
+### Hand a review to an agent
+
+Add `--agent-context` to print one compact JSON document on stdout for a
+reviewer agent such as Claude or Codex. Report locations and warnings move to
+stderr, and the reports are still written. The document separates the
+sections a change touched from older sections on the same page, summarizes
+the merge-base comparison and snippet impact, and says whether the evidence
+about the change is complete. Limitations elsewhere in the tree are listed
+separately as caveats. Its `selection` block repeats the effective
+exclusions, including `exclude_paths`, and counts the changed paths each rule
+left out. Age never sets its status. See the
+[agent context reference](docs/agent-context.md).
+
 ## Compare saved snapshots
 
 Save JSON 2.0 reports from two scans, then compare them:

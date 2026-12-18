@@ -1,0 +1,300 @@
+{
+  "schema": "rustydocs.agent-context",
+  "version": "1.0",
+  "status": "reviewed",
+  "error": null,
+  "tool": "<tool>",
+  "revisions": {
+    "base": "<commit>",
+    "head": "<commit>",
+    "merge_base": "<commit>"
+  },
+  "analysis": {
+    "generated_at": "2026-06-01T00:00:00Z",
+    "threshold_days": 90
+  },
+  "selection": {
+    "content_dir": "docs",
+    "profile": "markdown",
+    "content_extensions": [
+      ".md",
+      ".markdown"
+    ],
+    "exclude_paths": [
+      "draft.md",
+      "index.md",
+      "missing.md",
+      "retired.md"
+    ],
+    "exclude_dirs": [],
+    "exclude_patterns": [
+      "*.draft.md"
+    ],
+    "no_default_excludes": false,
+    "changed_files": 5,
+    "selected_files": 3,
+    "excluded": [
+      {
+        "kind": "exclude_paths",
+        "count": 1
+      },
+      {
+        "kind": "exclude_patterns",
+        "count": 1
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "docs/guides/index.md",
+      "status": "modified",
+      "file_id": "file:79a0332d1838e22f97bba5374b8f08397d9a29a20d3c2b5f32e0a1c9c9542be6",
+      "analysis_status": "analyzed",
+      "history_status": "available",
+      "changed_lines": [
+        {
+          "start": 2,
+          "end": 2
+        }
+      ],
+      "hunk_lines": [
+        {
+          "start": 1,
+          "end": 2
+        }
+      ],
+      "frontmatter_changed": false,
+      "imports_changed": false,
+      "touched_sections": [
+        {
+          "id": "section:3c770fe609996720cde6300626066c8b8edbf9dcae0466b252f8e113d6a4a498",
+          "title": "Guides",
+          "heading_path": [
+            "Guides"
+          ],
+          "start_line": 1,
+          "end_line": 2,
+          "touch": {
+            "by": [
+              "changed_lines",
+              "content_changed"
+            ],
+            "changed_lines": [
+              {
+                "start": 2,
+                "end": 2
+              }
+            ]
+          },
+          "age_evidence": {
+            "own_last_change": "2026-05-30T12:00:00Z",
+            "own_age_days": 1,
+            "own_is_stale": false,
+            "effective_last_change": "2026-05-30T12:00:00Z",
+            "effective_age_days": 1,
+            "effective_is_stale": false,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": false,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "comparison": {
+            "status": "matched",
+            "change": "direct",
+            "freshness_cause": "date_changed",
+            "resolved": true
+          }
+        }
+      ],
+      "untouched_sections": [],
+      "removed_sections": []
+    },
+    {
+      "path": "docs/published.md",
+      "old_path": "docs/draft.md",
+      "status": "moved_in",
+      "file_id": "file:490a0e31d90611ccc61e7929a82ca57bc8328fc13435c1013abe7acbe6ed3b4f",
+      "analysis_status": "analyzed",
+      "history_status": "available",
+      "changed_lines": [
+        {
+          "start": 1,
+          "end": 5
+        }
+      ],
+      "hunk_lines": [
+        {
+          "start": 1,
+          "end": 5
+        }
+      ],
+      "frontmatter_changed": false,
+      "imports_changed": false,
+      "touched_sections": [
+        {
+          "id": "section:1973ea0e7974ae041ab3f1252e21106855ce2a36075b41663d59da06485dc62f",
+          "title": "Draft",
+          "heading_path": [
+            "Draft"
+          ],
+          "start_line": 1,
+          "end_line": 3,
+          "touch": {
+            "by": [
+              "changed_lines"
+            ],
+            "changed_lines": [
+              {
+                "start": 1,
+                "end": 3
+              }
+            ]
+          },
+          "age_evidence": {
+            "own_last_change": "2024-01-15T09:00:00Z",
+            "own_age_days": 867,
+            "own_is_stale": true,
+            "effective_last_change": "2024-01-15T09:00:00Z",
+            "effective_age_days": 867,
+            "effective_is_stale": true,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": false,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "comparison": {
+            "status": "added",
+            "resolved": false
+          }
+        },
+        {
+          "id": "section:5590bec5296d2e715cadbf58bb20f61b4dea48036ee9129dc601befd608f1ff7",
+          "title": "Plan",
+          "heading_path": [
+            "Draft",
+            "Plan"
+          ],
+          "start_line": 4,
+          "end_line": 5,
+          "touch": {
+            "by": [
+              "changed_lines"
+            ],
+            "changed_lines": [
+              {
+                "start": 4,
+                "end": 5
+              }
+            ]
+          },
+          "age_evidence": {
+            "own_last_change": "2024-01-15T09:00:00Z",
+            "own_age_days": 867,
+            "own_is_stale": true,
+            "effective_last_change": "2024-01-15T09:00:00Z",
+            "effective_age_days": 867,
+            "effective_is_stale": true,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": false,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "comparison": {
+            "status": "added",
+            "resolved": false
+          }
+        }
+      ],
+      "untouched_sections": [],
+      "removed_sections": []
+    },
+    {
+      "path": "docs/retired.md",
+      "old_path": "docs/legacy.md",
+      "status": "moved_out",
+      "file_id": null,
+      "analysis_status": "not_applicable",
+      "history_status": "not_applicable",
+      "changed_lines": [],
+      "hunk_lines": [],
+      "frontmatter_changed": false,
+      "imports_changed": false,
+      "touched_sections": [],
+      "untouched_sections": [],
+      "removed_sections": [
+        {
+          "id": "section:93521fda8e06654ca9e54a8833f147169cac4bcbf7d22d977e212de2bc50f451",
+          "title": "Legacy",
+          "heading_path": [
+            "Legacy"
+          ],
+          "base_start_line": 1,
+          "base_end_line": 3,
+          "status": "removed"
+        },
+        {
+          "id": "section:d2dacb0ba6d14b1e6984fabb735230f69f31721e6c09f48aa6828c82115ebb7e",
+          "title": "Details",
+          "heading_path": [
+            "Legacy",
+            "Details"
+          ],
+          "base_start_line": 4,
+          "base_end_line": 5,
+          "status": "removed"
+        }
+      ]
+    }
+  ],
+  "comparison": {
+    "status": "partial",
+    "counts": {
+      "matched": 1,
+      "added": 0,
+      "removed": 0,
+      "unmatched": 4,
+      "resolved": 1,
+      "content_changed": 1,
+      "dependency_only": 0
+    },
+    "warnings": [
+      "some sections appear only on one side and lack evidence of addition or removal"
+    ]
+  },
+  "snippet_impact": {
+    "status": "not_configured",
+    "head": null,
+    "base": null,
+    "snippets": []
+  },
+  "coverage": {
+    "complete": true,
+    "incomplete_reasons": [],
+    "caveats": [],
+    "analyzed_files": 2,
+    "failed_files": 0,
+    "files_missing_history": 0,
+    "files_partial_history": 0,
+    "sections_with_incomplete_dependencies": 0
+  },
+  "diagnostics": [
+    {
+      "code": "exclude_path_unmatched",
+      "severity": "warning",
+      "message": "An exclude_paths entry matched no file under the content directory",
+      "path": null,
+      "section_id": null,
+      "reference": "missing.md",
+      "line": null
+    }
+  ]
+}

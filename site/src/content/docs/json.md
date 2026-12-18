@@ -1,6 +1,6 @@
 ---
 title: JSON reference
-description: Query schema 2.0, review scan coverage, and understand section identities, dates and reusable dependencies.
+description: Query schema 2.0, review scan coverage, understand section identities, dates and reusable dependencies, and hand a review to an agent.
 ---
 `stale-docs.json` contains every analyzed section, including fresh and unknown sections. The top-level `version` is the schema version, independent of the CLI release.
 
@@ -89,3 +89,33 @@ In a PR report, find changed supporting files and their consumers in
 `snippet_impact.snippets`. The `head` and `base` evidence attach locations
 to their respective revisions. Inspect the coverage for each side before
 interpreting an empty list as evidence that a file has no consumers.
+
+## Hand a review to an agent
+
+In a development build, `--agent-context` prints a compact review document
+for a reviewer agent or script. It is a separate, versioned format, so a
+consumer reads stdout without parsing the full report.
+
+```bash
+rustydocs review --base origin/main --head HEAD \
+  --config /trusted/rustydocs.json --agent-context > context.json
+jq '{status, reasons: .coverage.incomplete_reasons,
+     touched: [.files[] | {path, sections: [.touched_sections[].heading_path]}]}' context.json
+```
+
+Check `status` before reading anything else. `reviewed` means the evidence
+about the change is complete, `no_documentation_changes` means no page or
+used snippet changed, `incomplete` lists missing evidence in
+`coverage.incomplete_reasons`, and `failed` carries an `error.code`.
+Limitations that cannot affect this change, such as a broken include on a
+page the change did not reach, are listed in `coverage.caveats` and leave the
+status unchanged. Each page separates the sections the change
+touched from older sections elsewhere on the page. Ages are evidence for the
+reviewer and never set the status. `selection` shows the effective selection
+rules, including `exclude_paths`, and counts the changed paths each rule
+excluded. An `exclude_paths` entry that matched nothing is listed as an
+`exclude_path_unmatched` diagnostic.
+
+`review.json` is still written to the output directory. Read the
+[agent context reference](https://github.com/noemaforge/rustydocs/blob/main/docs/agent-context.md)
+for every field.

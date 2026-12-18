@@ -1,0 +1,198 @@
+{
+  "schema": "rustydocs.agent-context",
+  "version": "1.0",
+  "status": "reviewed",
+  "error": null,
+  "tool": "<tool>",
+  "revisions": {
+    "base": "<commit>",
+    "head": "<commit>",
+    "merge_base": "<commit>"
+  },
+  "analysis": {
+    "generated_at": "2026-06-01T00:00:00Z",
+    "threshold_days": 90
+  },
+  "selection": {
+    "content_dir": "docs",
+    "profile": "markdown",
+    "content_extensions": [
+      ".md",
+      ".markdown"
+    ],
+    "exclude_paths": [],
+    "exclude_dirs": [],
+    "exclude_patterns": [],
+    "no_default_excludes": false,
+    "changed_files": 2,
+    "selected_files": 1,
+    "excluded": [
+      {
+        "kind": "outside_content_dir",
+        "count": 1
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "docs/guide.md",
+      "status": "modified",
+      "file_id": "file:6473c00730ee41e0f34d5cc8d41e7a220e8e77e5dc04df887b80aa0c6b18cf61",
+      "analysis_status": "analyzed",
+      "history_status": "available",
+      "changed_lines": [
+        {
+          "start": 6,
+          "end": 6
+        }
+      ],
+      "hunk_lines": [
+        {
+          "start": 3,
+          "end": 9
+        }
+      ],
+      "frontmatter_changed": false,
+      "imports_changed": false,
+      "touched_sections": [
+        {
+          "id": "section:63532901e4e89d1e877e6da35c1c5ce2c53bacd9dbd58ccdb547ef63a37bd0cd",
+          "title": "Configure",
+          "heading_path": [
+            "Install",
+            "Configure"
+          ],
+          "start_line": 4,
+          "end_line": 7,
+          "touch": {
+            "by": [
+              "changed_lines",
+              "content_changed"
+            ],
+            "changed_lines": [
+              {
+                "start": 6,
+                "end": 6
+              }
+            ]
+          },
+          "age_evidence": {
+            "own_last_change": "2026-05-30T12:00:00Z",
+            "own_age_days": 1,
+            "own_is_stale": false,
+            "effective_last_change": "2026-05-30T12:00:00Z",
+            "effective_age_days": 1,
+            "effective_is_stale": false,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": false,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "comparison": {
+            "status": "matched",
+            "change": "direct",
+            "freshness_cause": "date_changed",
+            "resolved": true
+          }
+        }
+      ],
+      "untouched_sections": [
+        {
+          "id": "section:28bd5f0d0e9f27d1b7a3823d564f914de79fc867900e24739dd5c2c324df9b6e",
+          "title": "Install",
+          "heading_path": [
+            "Install"
+          ],
+          "start_line": 1,
+          "end_line": 3,
+          "age_evidence": {
+            "own_last_change": "2024-01-15T09:00:00Z",
+            "own_age_days": 867,
+            "own_is_stale": true,
+            "effective_last_change": "2024-01-15T09:00:00Z",
+            "effective_age_days": 867,
+            "effective_is_stale": true,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": false,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "comparison": {
+            "status": "matched",
+            "change": "unchanged",
+            "freshness_cause": "unchanged",
+            "resolved": false
+          }
+        },
+        {
+          "id": "section:00092dcfec6b619428b1fb72928859241dfe140b4b99b5609f7bdf98197efaf9",
+          "title": "Upgrade",
+          "heading_path": [
+            "Install",
+            "Upgrade"
+          ],
+          "start_line": 8,
+          "end_line": 9,
+          "age_evidence": {
+            "own_last_change": "2024-01-15T09:00:00Z",
+            "own_age_days": 867,
+            "own_is_stale": true,
+            "effective_last_change": "2024-01-15T09:00:00Z",
+            "effective_age_days": 867,
+            "effective_is_stale": true,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": false,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "comparison": {
+            "status": "matched",
+            "change": "unchanged",
+            "freshness_cause": "unchanged",
+            "resolved": false
+          }
+        }
+      ],
+      "removed_sections": []
+    }
+  ],
+  "comparison": {
+    "status": "complete",
+    "counts": {
+      "matched": 3,
+      "added": 0,
+      "removed": 0,
+      "unmatched": 0,
+      "resolved": 1,
+      "content_changed": 1,
+      "dependency_only": 0
+    },
+    "warnings": []
+  },
+  "snippet_impact": {
+    "status": "not_configured",
+    "head": null,
+    "base": null,
+    "snippets": []
+  },
+  "coverage": {
+    "complete": true,
+    "incomplete_reasons": [],
+    "caveats": [],
+    "analyzed_files": 1,
+    "failed_files": 0,
+    "files_missing_history": 0,
+    "files_partial_history": 0,
+    "sections_with_incomplete_dependencies": 0
+  },
+  "diagnostics": []
+}

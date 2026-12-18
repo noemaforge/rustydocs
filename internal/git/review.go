@@ -2,6 +2,7 @@ package git
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -39,6 +40,36 @@ type ReviewFile struct {
 	Status           string      `json:"status"`
 	ChangedLines     []LineRange `json:"changed_lines,omitempty"`
 	HunkLines        []LineRange `json:"hunk_lines,omitempty"`
+
+	// RemovedLines are the merge-base line ranges the diff removed, in
+	// merge-base coordinates. They are not part of review.json.
+	RemovedLines []LineRange `json:"-"`
+	// RemovalAnchors locate each run of removed lines that nothing replaced:
+	// the head line immediately before the run, or 0 when the run was at the
+	// start of the file. A removal followed by added lines is a replacement
+	// and is located by ChangedLines instead. Not part of review.json.
+	RemovalAnchors []int `json:"-"`
+	// RemovalRuns are the merge-base line ranges of those runs, index-aligned
+	// with RemovalAnchors. Not part of review.json.
+	RemovalRuns []LineRange `json:"-"`
+	// BaseLeadLines and HeadLeadLines count the lines at the top of the
+	// merge-base and head versions that precede the first body line: the
+	// frontmatter and the blank lines after it. Zero means none, or not
+	// known. The agent context sets them from parser.LeadLines; they are not
+	// part of review.json.
+	BaseLeadLines int `json:"-"`
+	HeadLeadLines int `json:"-"`
+	// BaseImportLines and HeadImportLines are the merge-base and head lines
+	// of the page's MDX import declarations and of its import block, the
+	// import declarations and blank lines between the lead and the first
+	// header (parser.PageLead). ImportBindingsChanged are the sorted local
+	// names bound by a declaration the diff changed at head or removed at
+	// the merge base. The agent context sets them under an import map, for a
+	// side only when the diff changed or removed lines there; they are not
+	// part of review.json.
+	BaseImportLines       []LineRange `json:"-"`
+	HeadImportLines       []LineRange `json:"-"`
+	ImportBindingsChanged []string    `json:"-"`
 }
 
 // LineRange is one-based and inclusive in the head version.
@@ -46,6 +77,24 @@ type LineRange struct {
 	Start int `json:"start"`
 	End   int `json:"end"`
 }
+
+// ReviewError classifies a failure to establish the reviewed revisions, so a
+// caller can report it without parsing the message. Codes are
+// ReviewShallowHistory, ReviewRevisionUnresolved and ReviewMergeBaseUnavailable.
+type ReviewError struct {
+	Code string
+	Err  error
+}
+
+// Review failure codes. They are part of the agent context contract.
+const (
+	ReviewShallowHistory       = "shallow_history"
+	ReviewRevisionUnresolved   = "revision_unresolved"
+	ReviewMergeBaseUnavailable = "merge_base_unavailable"
+)
+
+func (e *ReviewError) Error() string { return e.Err.Error() }
+func (e *ReviewError) Unwrap() error { return e.Err }
 
 func (r *Review) Close() {
 	_ = os.RemoveAll(r.Root)
@@ -66,7 +115,7 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 		return nil, err
 	}
 	if string(shallow) != "false\n" {
-		return nil, fmt.Errorf("review requires full Git history, fetch the shallow checkout with fetch-depth: 0")
+		return nil, &ReviewError{Code: ReviewShallowHistory, Err: errors.New("review requires full Git history, fetch the shallow checkout with fetch-depth: 0")}
 	}
 	r := &Review{}
 	if r.Base, err = resolveCommit(dir, "base", base); err != nil {
@@ -77,7 +126,7 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 	}
 	merge, err := reviewGit(dir, nil, "merge-base", r.Base, r.Head)
 	if err != nil {
-		return nil, fmt.Errorf("no merge base for %s and %s: %w", r.Base, r.Head, err)
+		return nil, &ReviewError{Code: ReviewMergeBaseUnavailable, Err: fmt.Errorf("no merge base for %s and %s: %w", r.Base, r.Head, err)}
 	}
 	r.MergeBase = strings.TrimSpace(string(merge))
 	if err := r.materialize(dir); err != nil {
@@ -122,11 +171,11 @@ func (r *Review) materialize(source string) error {
 func resolveCommit(dir, role, ref string) (string, error) {
 	out, err := reviewGit(dir, nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve %s revision %q: %w", role, ref, err)
+		return "", &ReviewError{Code: ReviewRevisionUnresolved, Err: fmt.Errorf("cannot resolve %s revision %q: %w", role, ref, err)}
 	}
 	oid := strings.TrimSpace(string(out))
 	if !isCommitHash(oid) {
-		return "", fmt.Errorf("invalid %s revision %q", role, ref)
+		return "", &ReviewError{Code: ReviewRevisionUnresolved, Err: fmt.Errorf("invalid %s revision %q", role, ref)}
 	}
 	return oid, nil
 }

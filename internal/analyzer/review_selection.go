@@ -9,6 +9,19 @@ import (
 	"github.com/noemaforge/rustydocs/internal/git"
 )
 
+// Exclusion kinds name the first selection rule that rejected a review
+// candidate. They are reported as counts, so a new selection rule only needs
+// a new kind here and a branch in ReviewSelector.classify, which is their one
+// authority.
+const (
+	ExclusionOutsideContentDir = "outside_content_dir"
+	ExclusionExtension         = "extension"
+	ExclusionDirs              = "exclude_dirs"
+	ExclusionDefault           = "default_excludes"
+	ExclusionPaths             = "exclude_paths"
+	ExclusionPatterns          = "exclude_patterns"
+)
+
 // reviewDecision is what one configuration's selection did with one review
 // candidate. The values follow the content walk's order of decisions.
 type reviewDecision int
@@ -33,8 +46,12 @@ const (
 // ReviewSelector applies one configuration's file selection to the candidates
 // of a pull-request review, deciding in the content walk's order — ancestor
 // directories top-down (exclude_dirs, then the default exclusions, at each
-// level), then exclude_paths, then exclude_patterns — so a candidate is
-// attributed to the same rule a full scan would attribute it to (#103).
+// level), then the extension allowlist, then exclude_paths, then
+// exclude_patterns — so a candidate is attributed to the same rule a full
+// scan would attribute it to (#103). It is the one authority for review
+// selection: whether a candidate is analyzed, which coverage counter it lands
+// in, and the exclusion kind the agent context reports (#104) all come from
+// the same decision.
 //
 // The review walk only counts files that are already selected, so the
 // changed files the selection dropped would otherwise vanish from coverage.
@@ -93,22 +110,28 @@ func exactPathSet(paths []string) map[string]bool {
 // Select decides whether a review candidate is analyzed, and records the
 // decision in the selector's coverage counts and matched entries.
 func (s *ReviewSelector) Select(filePath string) bool {
-	switch s.decide(filePath, true) {
-	case reviewIncluded:
-		return true
+	return s.Classify(filePath) == ""
+}
+
+// Classify is Select returning the exclusion kind instead: "" when the
+// candidate is analyzed, otherwise the Exclusion* constant naming the first
+// rule that rejected it. It records exactly what Select records.
+func (s *ReviewSelector) Classify(filePath string) string {
+	decision, kind := s.classify(filePath, true)
+	switch decision {
 	case reviewPathExcluded:
 		s.pathExcluded++
 	case reviewPatternExcluded:
 		s.patternExcluded++
 	}
-	return false
+	return kind
 }
 
 // Note marks the exclude_paths entry naming filePath, if any, as matched
 // without counting a file: it is for the other side of a rename, a path the
 // review lists but does not select on.
 func (s *ReviewSelector) Note(filePath string) {
-	s.decide(filePath, true)
+	s.classify(filePath, true)
 }
 
 // NoteOmitted marks the exclude_paths entries naming a symlink the pinned
@@ -142,19 +165,26 @@ func (s *ReviewSelector) ApplyTo(r *Results) {
 	}
 }
 
-// decide classifies one candidate. With mark set, an exclude_paths entry that
-// reaches the exact-path stage is marked matched whatever the file's
-// extension, as the walk marks any visited file.
+// decide is classify without the exclusion kind.
 func (s *ReviewSelector) decide(filePath string, mark bool) reviewDecision {
+	decision, _ := s.classify(filePath, mark)
+	return decision
+}
+
+// classify decides one candidate and names the rule behind the decision: the
+// kind is "" exactly when the decision is reviewIncluded. With mark set, an
+// exclude_paths entry that reaches the exact-path stage is marked matched
+// whatever the file's extension, as the walk marks any visited file.
+func (s *ReviewSelector) classify(filePath string, mark bool) (reviewDecision, string) {
 	abs, err := filepath.Abs(filePath)
 	if err != nil {
-		return reviewOutside
+		return reviewOutside, ExclusionOutsideContentDir
 	}
 	// Lexical containment only: filepath.IsLocal would also reject a
 	// Windows reserved name such as "con.md", which a tree can still hold.
 	rel, err := filepath.Rel(s.base, abs)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return reviewOutside
+		return reviewOutside, ExclusionOutsideContentDir
 	}
 	slashRel := filepath.ToSlash(rel)
 	parts := strings.Split(slashRel, "/")
@@ -162,10 +192,10 @@ func (s *ReviewSelector) decide(filePath string, mark bool) reviewDecision {
 	for i, part := range parts[:len(parts)-1] {
 		dir = filepath.Join(dir, part)
 		if matchesExcludeDirs(strings.Join(parts[:i+1], "/"), s.cfg.ExcludeDirs) {
-			return reviewDirExcluded
+			return reviewDirExcluded, ExclusionDirs
 		}
 		if !s.cfg.NoDefaultExcludes && isDefaultExcludedDir(dir, part) {
-			return reviewDirExcluded
+			return reviewDirExcluded, ExclusionDefault
 		}
 	}
 	_, named := s.exact[slashRel]
@@ -174,13 +204,20 @@ func (s *ReviewSelector) decide(filePath string, mark bool) reviewDecision {
 	}
 	switch {
 	case !isContentFile(abs, s.extSet):
-		return reviewOutside
+		return reviewOutside, ExclusionExtension
 	case named:
-		return reviewPathExcluded
+		return reviewPathExcluded, ExclusionPaths
 	case shouldExclude(abs, s.cfg, s.base):
-		return reviewPatternExcluded
+		// shouldExclude tries the patterns first, then an exclude_dirs entry
+		// matching the file's own path; name the rule in the same order.
+		patternsOnly := *s.cfg
+		patternsOnly.ExcludeDirs = nil
+		if shouldExclude(abs, &patternsOnly, s.base) {
+			return reviewPatternExcluded, ExclusionPatterns
+		}
+		return reviewPatternExcluded, ExclusionDirs
 	}
-	return reviewIncluded
+	return reviewIncluded, ""
 }
 
 // ReviewFileIncluded applies cfg's selection rules to one candidate, including

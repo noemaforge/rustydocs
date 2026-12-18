@@ -40,7 +40,23 @@ type ComparisonSection struct {
 	Resolved       bool                `json:"resolved"`
 	Before         *ComparisonEvidence `json:"before,omitempty"`
 	After          *ComparisonEvidence `json:"after,omitempty"`
+
+	// sectionEvidenceComplete marks a reasonEvidenceIncomplete row whose
+	// sections' own evidence is complete: the only gaps are references that
+	// resolved to no file under a resolver that does not report them
+	// (config.Resolver.ReportsUnresolvedIncludes), and a page history made
+	// partial only by another section's supporting files. Fresh scans only.
+	sectionEvidenceComplete bool
 }
+
+// Comparison row reasons and warnings that the agent context interprets.
+const (
+	reasonOutsideReviewScope = "absence is outside the known review scope"
+	reasonEvidenceIncomplete = "incomplete Git history or dependency evidence"
+	reasonAmbiguousIdentity  = "ambiguous section identity"
+	warningAmbiguous         = "ambiguous section identities were left unmatched"
+	warningUncertainAbsence  = "some sections appear only on one side and lack evidence of addition or removal"
+)
 
 type sectionEntry struct {
 	file      *JSONFile
@@ -135,10 +151,23 @@ func completeHistory(r *analyzer.Repository) bool {
 }
 
 func (s snapshotIndex) evidenceComplete(e sectionEntry) bool {
-	if e.section.JSONFreshnessAttribution != nil && e.section.DependencyEvidenceIncomplete {
+	return s.evidenceCompleteExcept(e, false)
+}
+
+// evidenceCompleteExcept is evidenceComplete, optionally judging only the
+// section's own evidence: it then disregards references that resolved to no
+// file when the snapshot's resolver does not report them as broken includes,
+// and a page history that is partial only because supporting files of other
+// sections are unavailable.
+func (s snapshotIndex) evidenceCompleteExcept(e sectionEntry, sectionOnly bool) bool {
+	ignoreUnresolved := sectionOnly && !s.report.Config.Reusables.Resolver.ReportsUnresolvedIncludes()
+	if e.section.JSONFreshnessAttribution != nil && e.section.DependencyEvidenceIncomplete &&
+		!(ignoreUnresolved && e.section.unresolvedReferencesOnly) {
 		return false
 	}
-	if e.file.AnalysisStatus != "analyzed" || e.file.HistoryStatus != "available" ||
+	historyAvailable := e.file.HistoryStatus == "available" ||
+		(sectionOnly && e.file.historyPartialBySupportOnly && !e.section.supportHistoryPartial)
+	if e.file.AnalysisStatus != "analyzed" || !historyAvailable ||
 		!completeHistory(s.repositories[optionalID(e.file.RepositoryID)]) {
 		return false
 	}
@@ -146,6 +175,9 @@ func (s snapshotIndex) evidenceComplete(e sectionEntry) bool {
 		// Deliberately skipped captures (such as code components) supply no
 		// freshness evidence and the resolver does not expect them to.
 		if d.Status == "skipped" && len(d.ReusableIDs) == 0 {
+			continue
+		}
+		if ignoreUnresolved && d.Status == "unresolved" && len(d.ReusableIDs) == 0 {
 			continue
 		}
 		if d.Status != "resolved" || len(d.ReusableIDs) == 0 {
@@ -216,7 +248,7 @@ func absenceReason(other snapshotIndex, present sectionEntry, compatible, knownR
 		return ""
 	}
 	if other.report.Review != nil {
-		return "absence is outside the known review scope"
+		return reasonOutsideReviewScope
 	}
 	if other.report.Coverage.FailedFiles > 0 {
 		return "failed analysis may hide the section"
@@ -321,7 +353,8 @@ func compareMatched(id string, before, after snapshotIndex, x, y sectionEntry, c
 	case item.Change == "unknown":
 		item.Reason = "missing fingerprint evidence"
 	case !before.evidenceComplete(x) || !after.evidenceComplete(y):
-		item.Reason = "incomplete Git history or dependency evidence"
+		item.Reason = reasonEvidenceIncomplete
+		item.sectionEvidenceComplete = before.evidenceCompleteExcept(x, true) && after.evidenceCompleteExcept(y, true)
 	case compatible && bs.IsStale && !as.IsStale &&
 		item.Change != "unchanged" && item.FreshnessCause == "date_changed" &&
 		as.EffectiveLastChange.Date.After(*bs.EffectiveLastChange.Date):
@@ -396,7 +429,7 @@ func Compare(before, after *JSONReport) (*Comparison, error) {
 		x, y := b.sections[id], a.sections[id]
 		switch {
 		case len(x) > 1 || len(y) > 1 || (len(x) == 1 && x[0].ambiguous) || (len(y) == 1 && y[0].ambiguous):
-			c.Sections = appendUnmatched(c.Sections, id, "ambiguous section identity", x, y)
+			c.Sections = appendUnmatched(c.Sections, id, reasonAmbiguousIdentity, x, y)
 			ambiguous = true
 		case len(x) == 1 && len(y) == 1:
 			if keyForFile(x[0].file) == keyForFile(y[0].file) {
@@ -424,10 +457,10 @@ func Compare(before, after *JSONReport) (*Comparison, error) {
 		}
 	}
 	if ambiguous {
-		c.Warnings = append(c.Warnings, "ambiguous section identities were left unmatched")
+		c.Warnings = append(c.Warnings, warningAmbiguous)
 	}
 	if uncertainAbsence {
-		c.Warnings = append(c.Warnings, "some sections appear only on one side and lack evidence of addition or removal")
+		c.Warnings = append(c.Warnings, warningUncertainAbsence)
 	}
 	return c, nil
 }

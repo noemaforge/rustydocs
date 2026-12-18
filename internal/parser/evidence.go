@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,32 +48,59 @@ func Fingerprint(content string) string {
 
 var sideEffectImport = regexp.MustCompile(`(?m)^[ \t]*import[ \t]+["'][^"'\n]+["']`)
 
-// Mask complete import declarations only; preserve line positions and rendered
-// content following them. Fenced examples are documentation, not imports.
-func maskImports(content string) (string, map[int]bool) {
-	ignored := map[int]bool{}
-	masked := []byte(content)
+// importDeclaration is one complete import declaration outside fenced code:
+// its byte span, without the line terminator, its one-based line span, and
+// the local names it binds (none for a side-effect import).
+type importDeclaration struct {
+	start, end         int
+	startLine, endLine int
+	bindings           []string
+}
+
+// importDeclarations returns the import declarations maskImports masks, in
+// page order. Fenced examples are documentation, not imports, and a match
+// followed by anything but trailing blanks, semicolons or the line end is
+// ambiguous syntax that stays visible rather than swallowing JSX or prose.
+func importDeclarations(content string) []importDeclaration {
 	fences := fencedSpans(content)
-	spans := importStatementPattern.FindAllStringIndex(content, -1)
-	spans = append(spans, sideEffectImport.FindAllStringIndex(content, -1)...)
-	for _, span := range spans {
-		if inSpans(fences, span[0]) {
-			continue
+	var out []importDeclaration
+	add := func(start, end int, bindings []string) {
+		if inSpans(fences, start) {
+			return
 		}
-		end := span[1]
 		for end < len(content) && (content[end] == ' ' || content[end] == '\t' || content[end] == ';' || content[end] == '\r') {
 			end++
 		}
-		// Ambiguous syntax stays visible rather than swallowing JSX/prose.
 		if end < len(content) && content[end] != '\n' {
-			continue
+			return
 		}
-		line := 1 + strings.Count(content[:span[0]], "\n")
-		for i := span[0]; i < end; i++ {
+		line := 1 + strings.Count(content[:start], "\n")
+		out = append(out, importDeclaration{
+			start: start, end: end, startLine: line,
+			endLine: line + strings.Count(content[start:end], "\n"), bindings: bindings,
+		})
+	}
+	for _, m := range importStatementPattern.FindAllStringSubmatchIndex(content, -1) {
+		add(m[0], m[1], importedSymbols(content[m[2]:m[3]]))
+	}
+	for _, span := range sideEffectImport.FindAllStringIndex(content, -1) {
+		add(span[0], span[1], nil)
+	}
+	slices.SortFunc(out, func(a, b importDeclaration) int { return a.start - b.start })
+	return out
+}
+
+// Mask complete import declarations only; preserve line positions and rendered
+// content following them. The returned set holds the masked line numbers.
+func maskImports(content string) (string, map[int]bool) {
+	ignored := map[int]bool{}
+	masked := []byte(content)
+	for _, d := range importDeclarations(content) {
+		for line := d.startLine; line <= d.endLine; line++ {
 			ignored[line] = true
-			if content[i] == '\n' {
-				line++
-			} else {
+		}
+		for i := d.start; i < d.end; i++ {
+			if content[i] != '\n' {
 				masked[i] = ' '
 			}
 		}

@@ -1,8 +1,10 @@
 package parser
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -225,6 +227,71 @@ func TestCapabilities_AliasSkipPreservesIncludeProvenance(t *testing.T) {
 			}
 			if _, state := ResolveReusable(tc.ref, filepath.Join(repo.Dir, "page.md"), rp); state != tc.want {
 				t.Errorf("skip=%v ref=%q: state=%v, want %v", skip, tc.ref, state, tc.want)
+			}
+		}
+	}
+}
+
+// PathTargetExtension answers, from the extension alone, whether some capture
+// resolves to a file: exactly what the path resolver does for files named by
+// their full name or by their name without the extension.
+func TestPathTargetExtensionAgreesWithResolution(t *testing.T) {
+	root := t.TempDir()
+	files := []string{"table.html", "shared.md", "intro.mdx", "LICENSE", "upper.MD"}
+	for _, name := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := filepath.Join(root, "page.md")
+	extensions := []string{".md", ".mdx"}
+	for _, caps := range []config.ParserCapabilities{
+		{},
+		{AllowedExplicitPathExtensions: []string{".md"}, PathBaseMode: config.PathBasePageOnly},
+	} {
+		rp, err := NewReusablePatternsFor(ReusableConfig{Extensions: extensions, Root: root, Resolver: config.ResolverPath, Capabilities: caps})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range files {
+			ext := filepath.Ext(name)
+			resolved := false
+			for _, capture := range []string{name, name[:len(name)-len(ext)]} {
+				if got, ok := rp.resolveDirectPath(capture, page); ok && got == filepath.Join(root, name) {
+					resolved = true
+				}
+			}
+			if want := PathTargetExtension(caps, extensions, ext); resolved != want {
+				t.Errorf("%v %s: resolved %v, PathTargetExtension %v", caps.AllowedExplicitPathExtensions, name, resolved, want)
+			}
+		}
+	}
+}
+
+// SnippetDirNames names exactly the root directories a bare capture is
+// resolved against, besides the root and the page's own directory.
+func TestSnippetDirNamesAgreeWithResolution(t *testing.T) {
+	root := t.TempDir()
+	dirs := []string{"snippets", "_snippets", "partials", "docs"}
+	for _, dir := range dirs {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, dir, dir+".md"), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := filepath.Join(root, "docs", "page.md")
+	for _, caps := range []config.ParserCapabilities{{}, {PathBaseMode: config.PathBasePageOnly}} {
+		rp, err := NewReusablePatternsFor(ReusableConfig{Extensions: []string{".md"}, Root: root, Resolver: config.ResolverPath, Capabilities: caps})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dir := range dirs[:3] {
+			got, ok := rp.resolveDirectPath(dir+".md", page)
+			resolved := ok && got == filepath.Join(root, dir, dir+".md")
+			if want := slices.Contains(SnippetDirNames(caps), dir); resolved != want {
+				t.Errorf("%q %s: resolved %v, SnippetDirNames %v", caps.PathBaseMode, dir, resolved, want)
 			}
 		}
 	}

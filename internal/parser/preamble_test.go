@@ -465,3 +465,118 @@ func TestFrontmatterLines(t *testing.T) {
 		})
 	}
 }
+
+// LeadLines counts the frontmatter and the blank lines before the first body
+// line, and stops at the first nonblank line, an import declaration included.
+// A page with no body after its frontmatter has no lead: its one section
+// covers the frontmatter.
+func TestLeadLines(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		importMap     bool
+		want          int
+	}{
+		{"no frontmatter", "Lead.\n\n# H\n", false, 0},
+		{"leading blanks", "\n\nLead.\n", false, 2},
+		{"frontmatter and separator", "---\ntitle: X\n---\n\nLead.\n\n# H\n", false, 4},
+		{"frontmatter only before body", "---\ntitle: X\n---\nLead.\n", false, 3},
+		{"frontmatter before heading", "---\ntitle: X\n---\n\n\n# H\n", false, 5},
+		{"toml frontmatter", "+++\ntitle = 'X'\n+++\n\nLead.\n", false, 4},
+		{"crlf", "---\r\ntitle: X\r\n---\r\n\r\nLead.\r\n", false, 4},
+		{"frontmatter-only stub", "---\ntitle: X\n---\n", false, 0},
+		{"stub with trailing blanks", "---\ntitle: X\n---\n\n\n", false, 0},
+		{"unterminated opener", "---\nLead.\n", false, 0},
+		{"blank page", "\n\n", false, 0},
+		{"empty page", "", false, 0},
+		{"import is body", "---\ntitle: X\n---\n\nimport A from './a.mdx'\n\n<A />\n", true, 4},
+		{"import-only body is a stub", "---\ntitle: X\n---\n\nimport A from './a.mdx'\n", true, 0},
+		{"import-only body without the import map", "---\ntitle: X\n---\n\nimport A from './a.mdx'\n", false, 4},
+	} {
+		if got := LeadLines(tc.content, tc.importMap); got != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+// LeadLines never reaches into a section's body: no section lies inside the
+// lead, and the lead lines a section starts with are blank.
+func TestLeadLinesAgreesWithSections(t *testing.T) {
+	rp, err := NewReusablePatternsFor(ReusableConfig{ImportMap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{
+		"---\ntitle: X\n---\n\nLead.\n\n# H\n\nbody\n",
+		"---\ntitle: X\n---\n\n\nFirst line.\nSecond line.\n",
+		"---\ntitle: X\n---\nLead.\n",
+		"---\ntitle: X\n---\n",
+		"\n\nLead.\n\n# H\n",
+		"---\ntitle: X\n---\n\n```\n# not a heading\n```\n",
+		"---\ntitle: X\n---\n\nimport A from './a.mdx'\n",
+		"---\ntitle: X\n---\n\nimport A from './a.mdx'\n\n<A />\n",
+	} {
+		for _, importMap := range []bool{false, true} {
+			patterns := (*ReusablePatterns)(nil)
+			if importMap {
+				patterns = rp
+			}
+			lead := LeadLines(content, importMap)
+			for _, c := range ParseReviewSections(content, blameEveryLine(content, time.Now(), nil), patterns) {
+				if c.EndLine <= lead {
+					t.Errorf("%q (import map %v): lead %d covers section %s [%d, %d]", content, importMap, lead, c.Title, c.StartLine, c.EndLine)
+				}
+				if lines := strings.Split(content, "\n"); c.StartLine <= lead && hasContent(lines[c.StartLine-1:lead]) {
+					t.Errorf("%q (import map %v): lead %d holds body of %s", content, importMap, lead, c.Title)
+				}
+			}
+		}
+	}
+}
+
+// PageLead lists a page's import declarations with their bindings, and the
+// import block between the lead and the first header, which no section
+// covers. Imports in a preamble or a fence are no block.
+func TestPageLead(t *testing.T) {
+	rp, err := NewReusablePatternsFor(ReusableConfig{ImportMap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type decl = ImportDeclaration
+	for _, tc := range []struct {
+		name, content string
+		importMap     bool
+		want          PageLeadInfo
+	}{
+		{"imports above a heading", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n\n## H\n<A />\n", true, PageLeadInfo{
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 5, End: 6},
+		}},
+		{"imports-only page", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n", true, PageLeadInfo{
+			Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 4, End: 5},
+		}},
+		{"imports in a preamble", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n\nLead <A />\n\n## H\n", true, PageLeadInfo{
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}},
+		}},
+		{"no frontmatter, multi-line import", "import {\n  A,\n  B as C,\n} from './x.mdx';\nimport './style.css'\n\n# H\n<C />\n", true, PageLeadInfo{
+			Imports: []decl{{1, 4, []string{"A", "C"}}, {5, 5, nil}}, ImportBlock: git.LineRange{Start: 1, End: 6},
+		}},
+		{"crlf", "---\r\ntitle: X\r\n---\r\n\r\nimport A from './a.mdx'\r\n\r\n# H\r\n", true, PageLeadInfo{
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 5, End: 6},
+		}},
+		{"fenced import", "---\ntitle: X\n---\n\n```\nimport A from './a.mdx'\n```\n\n# H\n", true, PageLeadInfo{Lines: 4}},
+		{"blank lines only", "---\ntitle: X\n---\n\n\n# H\n", true, PageLeadInfo{Lines: 5}},
+		{"no import map", "---\ntitle: X\n---\n\nimport A from './a.mdx'\n\n# H\n", false, PageLeadInfo{Lines: 4}},
+	} {
+		got := PageLead(tc.content, tc.importMap)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+		if got.ImportBlock.Start == 0 {
+			continue
+		}
+		for _, c := range ParseReviewSections(tc.content, blameEveryLine(tc.content, time.Now(), nil), rp) {
+			if c.StartLine <= got.ImportBlock.End && c.EndLine >= got.ImportBlock.Start {
+				t.Errorf("%s: section %s [%d, %d] overlaps the import block", tc.name, c.Title, c.StartLine, c.EndLine)
+			}
+		}
+	}
+}

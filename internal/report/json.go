@@ -113,6 +113,11 @@ type JSONFile struct {
 	Sections       []JSONSection `json:"sections"`
 
 	ownHistoryPartial bool
+	// historyPartialBySupportOnly records, for a fresh scan, that the page's
+	// history is partial only because supporting files of some of its
+	// sections are unavailable (JSONSection.supportHistoryPartial). A decoded
+	// snapshot leaves it false, which is the conservative reading.
+	historyPartialBySupportOnly bool
 }
 
 // JSONChange retains all authors and commits tied at a source change instant.
@@ -155,6 +160,16 @@ type JSONSection struct {
 	Dependencies          []JSONDependency `json:"dependencies"`
 
 	*JSONFreshnessAttribution
+
+	// unresolvedReferencesOnly records, for a fresh scan, that the section's
+	// dependency evidence is incomplete only because some references resolved
+	// to no file. A decoded snapshot leaves it false, which is the
+	// conservative reading. See config.Resolver.ReportsUnresolvedIncludes.
+	unresolvedReferencesOnly bool
+	// supportHistoryPartial records, for a fresh scan, that a supporting
+	// file of this section is unavailable or rejected, which makes the
+	// page's history_status partial.
+	supportHistoryPartial bool
 }
 
 // JSONFreshnessAttribution holds the fields added to JSON 2.0 together.
@@ -500,11 +515,16 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			}
 			depFingerprints := map[string]string{}
 			sourceSeen := map[string]bool{}
+			dependencyGapBeyondUnresolved := false
 			for _, d := range s.Dependencies {
 				jd := JSONDependency{Reference: d.Reference, Line: d.Line, Column: d.Column, Status: d.Status, ReusableIDs: []string{}}
 				// Deliberately skipped components and aliases have no expected evidence.
 				if d.Status != "skipped" || len(d.Files) > 0 || len(d.Issues) > 0 {
-					js.DependencyEvidenceIncomplete = js.DependencyEvidenceIncomplete || d.Status != "resolved" || len(d.Files) == 0 || len(d.Issues) > 0
+					gap := d.Status != "resolved" || len(d.Files) == 0 || len(d.Issues) > 0
+					js.DependencyEvidenceIncomplete = js.DependencyEvidenceIncomplete || gap
+					if gap && (d.Status != "unresolved" || len(d.Files) > 0 || len(d.Issues) > 0) {
+						dependencyGapBeyondUnresolved = true
+					}
 				}
 				for _, dep := range d.Files {
 					depLoc := location(results, dep.Path, filepath.ToSlash(filepath.Base(dep.Path)))
@@ -525,6 +545,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 					atRevision, revisionVerified := results.SupportingFileAtRevision(dep.Path)
 					if dep.Info == nil || !repositoriesWithHistory[depRepo] || uncommitted || partialHistory || !atRevision {
 						js.DependencyEvidenceIncomplete = true
+						dependencyGapBeyondUnresolved = true
 					}
 					if dep.Info == nil {
 						addDiagnostic("reusable_history_missing", "Resolved supporting file has no Git history", depLoc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
@@ -552,6 +573,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 						message = "Supporting reference " + strconv.Quote(issue.Reference) + " is outside its authorized root"
 					}
 					addDiagnostic(issue.Code, message, loc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
+					js.supportHistoryPartial = true
 					if jf.HistoryStatus == "available" {
 						jf.HistoryStatus = "partial"
 					}
@@ -562,6 +584,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 				}
 				js.Dependencies = append(js.Dependencies, jd)
 			}
+			js.unresolvedReferencesOnly = js.DependencyEvidenceIncomplete && !dependencyGapBeyondUnresolved
 			pairs := [][2]string{}
 			for id, hash := range depFingerprints {
 				pairs = append(pairs, [2]string{id, hash})
@@ -591,6 +614,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			}
 			jf.Sections = append(jf.Sections, js)
 		}
+		jf.historyPartialBySupportOnly = jf.HistoryStatus == "partial" && !jf.ownHistoryPartial
 		jf.TotalSections = len(jf.Sections)
 		out.Summary.TotalSections += jf.TotalSections
 		if jf.StaleSections > 0 {

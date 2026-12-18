@@ -175,8 +175,29 @@ func (c *DependencyCoverage) qualify(scan JSONReport) {
 		c.limit("Some files could not be analyzed.")
 	}
 	if c.UnresolvedReferences > 0 || c.PartialReferences > 0 {
-		c.limit("Some references could not be fully resolved.")
+		c.limit(limitationReferences)
 	}
+}
+
+// limitationReferences is the one limitation that cannot hide a consumer of
+// a file present in the scanned tree. A reference that resolved to no file
+// names no file of that revision, and a partial reference still records the
+// files it resolved to.
+const limitationReferences = "Some references could not be fully resolved."
+
+// mayHideConsumers reports whether a consumer of a file in the scanned tree
+// could be missing from the index: the scan was unavailable, or limited by
+// anything other than references that did not fully resolve.
+func (c DependencyCoverage) mayHideConsumers() bool {
+	if c.Status == "unavailable" {
+		return true
+	}
+	for _, limitation := range c.Limitations {
+		if limitation != limitationReferences {
+			return true
+		}
+	}
+	return false
 }
 
 // coverageDescription keeps the scope, resolution gaps, and exclusions

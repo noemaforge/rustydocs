@@ -508,10 +508,8 @@ func (rp *ReusablePatterns) resolveDirectPath(ref, sourceFile string) (string, b
 	if ref == "" || rp.root == "" {
 		return "", false
 	}
-	if allowed := rp.capabilities.AllowedExplicitPathExtensions; allowed != nil {
-		if ext := filepath.Ext(ref); ext != "" && !slices.Contains(allowed, ext) {
-			return "", false
-		}
+	if !explicitExtensionAllowed(rp.capabilities, filepath.Ext(ref)) {
+		return "", false
 	}
 
 	bases, ref := rp.directPathBases(ref, sourceFile)
@@ -553,12 +551,44 @@ func (rp *ReusablePatterns) resolveDirectPath(ref, sourceFile string) (string, b
 	return "", false
 }
 
+// explicitExtensionAllowed reports whether the path resolver may look up a
+// capture written with extension ext: an extensionless capture always, an
+// explicit extension unless the capabilities restrict explicit extensions to
+// a list that does not hold it.
+func explicitExtensionAllowed(caps config.ParserCapabilities, ext string) bool {
+	return ext == "" || caps.AllowedExplicitPathExtensions == nil || slices.Contains(caps.AllowedExplicitPathExtensions, ext)
+}
+
+// PathTargetExtension reports whether the path resolver, given these
+// capabilities and reusable extensions, can resolve some capture to a file
+// whose extension is ext. A capture may name the file exactly, extension and
+// all, when explicitExtensionAllowed permits ext; an extensionless capture
+// reaches a file named after it (ext "") or after it plus one of extensions,
+// directly or as a directory index (pathCandidates). Review uses it to judge
+// whether a changed file could be a snippet, so the two cannot disagree.
+func PathTargetExtension(caps config.ParserCapabilities, extensions []string, ext string) bool {
+	return explicitExtensionAllowed(caps, ext) || slices.Contains(extensions, ext)
+}
+
 // snippetDirNames are the conventional snippet directories at a Mintlify
 // project root, in lookup order. Mintlify's own docs use "snippets/"; the
 // underscore-prefixed variant is common in the wild (a leading underscore
 // keeps the directory out of the published navigation in several static site
 // generators, and Mintlify projects migrated from them keep the name).
 var snippetDirNames = []string{"snippets", "_snippets"}
+
+// SnippetDirNames returns the project-root directories, in lookup order, that
+// the path resolver searches for a bare capture under these capabilities:
+// snippets/ and _snippets/, or none when captures resolve against the page
+// only (config.PathBasePageOnly). directPathBases searches exactly these, so
+// review's judgement of which changed files could be snippets cannot disagree
+// with resolution.
+func SnippetDirNames(caps config.ParserCapabilities) []string {
+	if caps.PathBaseMode == config.PathBasePageOnly {
+		return nil
+	}
+	return slices.Clone(snippetDirNames)
+}
 
 // directPathBases returns the directories a captured reference is tried
 // against, in order, together with the reference to try under them — the
@@ -605,8 +635,9 @@ func (rp *ReusablePatterns) directPathBases(ref, sourceFile string) (bases []str
 		return nil, ref
 	}
 
-	shared := make([]string, 0, len(snippetDirNames)+2)
-	for _, name := range snippetDirNames {
+	dirs := SnippetDirNames(rp.capabilities)
+	shared := make([]string, 0, len(dirs)+1)
+	for _, name := range dirs {
 		shared = append(shared, filepath.Join(rp.root, name))
 	}
 	shared = append(shared, rp.root)

@@ -428,7 +428,8 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 // it (analyzer.Results.UnresolvedReusableRefs); "" is returned when nothing
 // failed, or when the resolved profile is not one the note can speak for.
 //
-// It is scoped to config.ResolverPath — Mintlify, GitBook and Starlight
+// It is scoped to config.ResolverPath (Resolver.ReportsUnresolvedIncludes,
+// shared with the review agent context) — Mintlify, GitBook and Starlight
 // today. Under that resolver the capture *is* a file path, so every
 // unresolved reference is a genuine defect the reader can act on. Under
 // the hugo resolver it is not: the
@@ -458,7 +459,7 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 // The exit code is unchanged either way: unresolved includes are a
 // data-quality note, not a failure.
 func describeUnresolvedReusables(cfg *config.Config, unresolved int, refs []string) string {
-	if unresolved <= 0 || cfg.ResolvedProfile.Resolver != config.ResolverPath {
+	if unresolved <= 0 || !cfg.ResolvedProfile.Resolver.ReportsUnresolvedIncludes() {
 		return ""
 	}
 	var b strings.Builder
