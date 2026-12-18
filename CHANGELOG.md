@@ -38,9 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   excluded, `exclude_paths` among them; an unmatched `exclude_paths` entry is
   an `exclude_path_unmatched` diagnostic and a stderr note. A page history
   that is partial only because an untouched section uses an unavailable
-  supporting file is a caveat, a changed file outside a path profile's project
-  root is never a possible snippet, and removing a page's whole frontmatter
-  touches no section (#104).
+  supporting file is a caveat. Under a path profile, a changed file is a
+  possible snippet when an include could name it: any file inside the project
+  root (GitBook: `.md` or extensionless), or a file in the configured
+  reusables directory. Editing only a page's frontmatter or the blank lines
+  after it, including adding or removing the whole block, sets
+  `frontmatter_changed` and touches no section (#104).
 - Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
 - Report a section’s own committed age and staleness alongside its effective
   age. Show when supporting snippets supply freshness and flag incomplete
