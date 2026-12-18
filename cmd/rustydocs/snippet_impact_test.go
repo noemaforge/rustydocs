@@ -1,0 +1,250 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/noemaforge/rustydocs/internal/report"
+	"github.com/noemaforge/rustydocs/internal/testutil"
+)
+
+func TestReviewSnippetImpactFindsUnchangedConsumers(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/a-guide.mdx": `# Setup
+<Snippet file="shared.mdx" />
+<Snippet file="/snippets/shared.mdx" />
+
+## Details
+<Snippet file="shared.mdx" />
+`,
+		"docs/z-reference.mdx": `import Shared from "/snippets/shared.mdx";
+
+# Reference
+<Shared />
+`,
+		"snippets/shared.mdx": "Old configuration\n",
+	})
+	repo.Commit(time.Now(), "update shared snippet", map[string]string{
+		"snippets/shared.mdx": "New configuration\n",
+	})
+
+	result, output := runSnippetReview(t, config)
+	assertSnippetOnlyReview(t, result)
+	impact := result.SnippetImpact
+	if impact == nil || impact.Head.Revision != result.Review.Head ||
+		impact.Head.Coverage.Scope != "configured_tree" || impact.Head.Coverage.Status != "complete" ||
+		impact.Head.Coverage.AnalyzedFiles != 2 || impact.Base != nil || len(impact.Snippets) != 1 {
+		t.Fatalf("unexpected snippet impact: %+v", impact)
+	}
+	change := impact.Snippets[0]
+	if change.Path != "snippets/shared.mdx" || change.Status != "modified" || change.Base != nil || change.Head == nil {
+		t.Fatalf("unexpected snippet change: %+v", change)
+	}
+	usage := change.Head
+	if usage.ReusableID == "" || usage.Path != change.Path || usage.PageCount != 2 ||
+		usage.SectionCount != 3 || len(usage.Consumers) != 3 {
+		t.Fatalf("unexpected snippet usage: %+v", usage)
+	}
+	wantConsumers := []struct {
+		path, title string
+		headings    []string
+		references  []report.ReferenceLocation
+	}{
+		{"docs/a-guide.mdx", "Setup", []string{"Setup"}, []report.ReferenceLocation{{Line: 2, Column: 16}, {Line: 3, Column: 16}}},
+		{"docs/a-guide.mdx", "Details", []string{"Setup", "Details"}, []report.ReferenceLocation{{Line: 6, Column: 16}}},
+		{"docs/z-reference.mdx", "Reference", []string{"Reference"}, []report.ReferenceLocation{{Line: 4, Column: 2}}},
+	}
+	fileIDs := map[string]string{}
+	sectionIDs := map[string]bool{}
+	for i, consumer := range usage.Consumers {
+		want := wantConsumers[i]
+		if consumer.Path != want.path || consumer.Title != want.title || !slices.Equal(consumer.HeadingPath, want.headings) ||
+			!slices.Equal(consumer.References, want.references) {
+			t.Errorf("consumer %d = %+v, want %+v", i, consumer, want)
+		}
+		if known := fileIDs[consumer.Path]; consumer.FileID == "" || (known != "" && known != consumer.FileID) {
+			t.Errorf("consumer %d has a missing or inconsistent file ID: %q", i, consumer.FileID)
+		}
+		fileIDs[consumer.Path] = consumer.FileID
+		if consumer.SectionID == "" || sectionIDs[consumer.SectionID] {
+			t.Errorf("consumer %d has a missing or duplicate section ID: %q", i, consumer.SectionID)
+		}
+		sectionIDs[consumer.SectionID] = true
+	}
+	markdown, err := os.ReadFile(filepath.Join(output, "snippet-impact.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"# Snippet impact", "snippets/shared.mdx", "Consuming pages **2**, consuming sections **3**",
+		"docs/a-guide.mdx", "docs/z-reference.mdx", "L2:C16, L3:C16",
+	} {
+		if !strings.Contains(string(markdown), want) {
+			t.Errorf("readable snippet impact is missing %q:\n%s", want, markdown)
+		}
+	}
+
+	weeklyOutput := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if err := runArgs([]string{"--config", config, "--git-last-modified=false", "--output-dir", weeklyOutput}, &stdout, &stderr); err != nil {
+		t.Fatalf("weekly scan: %v\n%s", err, stderr.String())
+	}
+	weekly := readSnippetReport(t, filepath.Join(weeklyOutput, "stale-docs.json"))
+	if weekly.ReusableUsage == nil || len(weekly.ReusableUsage.Reusables) != 1 ||
+		!reflect.DeepEqual(weekly.ReusableUsage.Reusables[0], *usage) {
+		t.Fatalf("weekly and review consumer evidence differ: weekly=%+v review=%+v", weekly.ReusableUsage, usage)
+	}
+
+	disabled, disabledOutput := runSnippetReview(t, config, "--snippet-impact=false")
+	assertSnippetOnlyReview(t, disabled)
+	if disabled.SnippetImpact != nil {
+		t.Fatalf("disabled review exported snippet impact: %+v", disabled.SnippetImpact)
+	}
+	if _, err := os.Stat(filepath.Join(disabledOutput, "snippet-impact.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("disabled review produced a snippet impact report, stat returned %v", err)
+	}
+}
+
+func TestReviewSnippetImpactFindsMergeBaseConsumers(t *testing.T) {
+	const deleted = "snippets/deleted.mdx"
+	const renamedFrom = "snippets/renamed-from.mdx"
+	const renamedTo = "snippets/renamed-to.mdx"
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/delete-guide.mdx": "# Deletion\n<Snippet file=\"deleted.mdx\" />\n",
+		"docs/rename-guide.mdx": "import Renamed from \"/snippets/renamed-from.mdx\";\n\n# Rename\n<Renamed />\n",
+		deleted:                 "Instructions for removed functionality\n",
+		renamedFrom:             "Instructions moved without changes\n",
+	})
+	if err := os.Remove(repo.Path(deleted)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(repo.Path(renamedFrom), repo.Path(renamedTo)); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit(time.Now(), "delete and rename snippets", nil)
+
+	result, _ := runSnippetReview(t, config)
+	assertSnippetOnlyReview(t, result)
+	impact := result.SnippetImpact
+	if impact == nil || impact.Base == nil || impact.Base.Revision != result.Review.MergeBase ||
+		impact.Base.Coverage.Status != "complete" || len(impact.Snippets) != 2 {
+		t.Fatalf("unexpected snippet impact: %+v", impact)
+	}
+	wantChanges := []struct {
+		path, oldPath, basePath, status, consumer string
+		line                                      int
+	}{
+		{deleted, "", deleted, "deleted", "docs/delete-guide.mdx", 2},
+		{renamedTo, renamedFrom, renamedFrom, "renamed", "docs/rename-guide.mdx", 4},
+	}
+	for i, change := range impact.Snippets {
+		want := wantChanges[i]
+		if change.Path != want.path || change.OldPath != want.oldPath || change.Status != want.status ||
+			change.Base == nil || change.Base.Path != want.basePath || change.Head != nil {
+			t.Fatalf("change %d = %+v, want %+v with base evidence", i, change, want)
+		}
+		base := change.Base
+		if base.PageCount != 1 || base.SectionCount != 1 || len(base.Consumers) != 1 {
+			t.Fatalf("unexpected base snippet usage: %+v", base)
+		}
+		consumer := base.Consumers[0]
+		if consumer.Path != want.consumer || len(consumer.References) != 1 || consumer.References[0].Line != want.line {
+			t.Errorf("base consumer = %+v, want %s at line %d", consumer, want.consumer, want.line)
+		}
+	}
+}
+
+func TestReviewSnippetImpactUnusedSnippet(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/guide.mdx":      "# Guide\n<Snippet file=\"used.mdx\" />\n",
+		"snippets/used.mdx":   "Instructions in use\n",
+		"snippets/unused.mdx": "Old unused instructions\n",
+	})
+	repo.Commit(time.Now(), "edit unused snippet", map[string]string{"snippets/unused.mdx": "New unused instructions\n"})
+
+	result, _ := runSnippetReview(t, config)
+	assertSnippetOnlyReview(t, result)
+	impact := result.SnippetImpact
+	if impact == nil || impact.Head.Coverage.Status != "complete" || len(impact.Snippets) != 0 {
+		t.Fatalf("unused snippet has unexpected impact: %+v", impact)
+	}
+}
+
+func TestReviewSnippetImpactUnresolvedReferences(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/guide.mdx":      "# Guide\n<Snippet file=\"shared.mdx\" />\n",
+		"docs/broken.mdx":     "# Broken\n<Snippet file=\"missing.mdx\" />\n",
+		"snippets/shared.mdx": "Old instructions\n",
+	})
+	repo.Commit(time.Now(), "edit shared snippet", map[string]string{"snippets/shared.mdx": "New instructions\n"})
+
+	result, output := runSnippetReview(t, config)
+	assertSnippetOnlyReview(t, result)
+	impact := result.SnippetImpact
+	if impact == nil || impact.Head.Coverage.Scope != "configured_tree" || impact.Head.Coverage.Status != "partial" ||
+		impact.Head.Coverage.UnresolvedReferences != 1 || len(impact.Snippets) != 1 || impact.Snippets[0].Head == nil {
+		t.Fatalf("unresolved reference did not mark coverage partial: %+v", impact)
+	}
+	if consumers := impact.Snippets[0].Head.Consumers; len(consumers) != 1 || consumers[0].Path != "docs/guide.mdx" {
+		t.Fatalf("unexpected consumers in partial scan: %+v", consumers)
+	}
+	markdown, err := os.ReadFile(filepath.Join(output, "snippet-impact.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(markdown), "Coverage partial within the configured tree") {
+		t.Fatalf("readable snippet impact lacks the partial coverage warning:\n%s", markdown)
+	}
+}
+
+func newSnippetReviewRepo(t *testing.T, files map[string]string) (*testutil.Repo, string) {
+	t.Helper()
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	files["docs.json"] = `{"name":"Snippet fixture","navigation":{"pages":["docs/guide"]}}`
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", files)
+	config := filepath.Join(t.TempDir(), "trusted.json")
+	if err := os.WriteFile(config, []byte(`{"profile":"mintlify","content_dir":"docs","exclude_dirs":["snippets"]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return repo, config
+}
+
+func runSnippetReview(t *testing.T, config string, options ...string) (report.JSONReport, string) {
+	t.Helper()
+	output := t.TempDir()
+	args := []string{"review", "--base", "HEAD^", "--head", "HEAD", "--config", config, "--output-dir", output}
+	var stdout, stderr bytes.Buffer
+	if err := runArgs(append(args, options...), &stdout, &stderr); err != nil {
+		t.Fatalf("review: %v\n%s", err, stderr.String())
+	}
+	return readSnippetReport(t, filepath.Join(output, "review.json")), output
+}
+
+func readSnippetReport(t *testing.T, path string) report.JSONReport {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result report.JSONReport
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatalf("decode %s: %v", path, err)
+	}
+	return result
+}
+
+func assertSnippetOnlyReview(t *testing.T, result report.JSONReport) {
+	t.Helper()
+	if result.Review == nil || len(result.Review.Files) != 0 || len(result.Files) != 0 {
+		t.Fatalf("snippet-only review has regular findings: review=%+v files=%+v", result.Review, result.Files)
+	}
+}
