@@ -643,6 +643,98 @@
       "history_status": "available"
     }
   ],
+  "reusable_usage": {
+    "coverage": {
+      "scope": "configured_tree",
+      "status": "partial",
+      "unresolved_references": 1,
+      "partial_references": 0,
+      "skipped_references": 3,
+      "limitations": [
+        "Some references could not be fully resolved."
+      ],
+      "analyzed_files": 7,
+      "failed_files": 0,
+      "excluded_files": 0,
+      "git_ignored_files": 0,
+      "extension_skipped_files": 0,
+      "default_pruned_directories": 0,
+      "excluded_directories": 0,
+      "skipped_extensions": [],
+      "pruned_directory_names": []
+    },
+    "reusables": [
+      {
+        "reusable_id": "reusable:8c31aee9f6eebad8ae420a10d05642105630cced627cd6f05a654f28007e9326",
+        "repository_id": "repo:cdb4ee2aea69cc6a83331bbe96dc2caa9a299d21329efb0336fc02a82e1839a8",
+        "path": "snippets/shared.mdx",
+        "page_count": 2,
+        "section_count": 2,
+        "consumers": [
+          {
+            "file_id": "file:9ac7b8a6e4ea8d13abc97e7621ad0c484a48d2c34f074bfc33a201e0bf548a02",
+            "repository_id": "repo:cdb4ee2aea69cc6a83331bbe96dc2caa9a299d21329efb0336fc02a82e1839a8",
+            "path": "docs/imported.mdx",
+            "section_id": "section:21948840f798edf1280088aef77181f7e113c133c12fca8de362ee0530765dea",
+            "title": "Import use",
+            "heading_path": [
+              "Import use"
+            ],
+            "start_line": 3,
+            "references": [
+              {
+                "line": 4,
+                "column": 2
+              }
+            ]
+          },
+          {
+            "file_id": "file:93b5ad92a65d1fc4550e7158b0d93eb546a258e7d361c1ef0195143faa37343c",
+            "repository_id": "repo:cdb4ee2aea69cc6a83331bbe96dc2caa9a299d21329efb0336fc02a82e1839a8",
+            "path": "docs/mixed.mdx",
+            "section_id": "section:8bbbe5ba042a806d8e5b6adcd83cd29f695619aebf9ae40a512af2ac3e8b0edc",
+            "title": "Included",
+            "heading_path": [
+              "Included"
+            ],
+            "start_line": 4,
+            "references": [
+              {
+                "line": 5,
+                "column": 16
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "reusable_id": "reusable:a0eaec997aaf7348e6f83e5227dbdc26424588f831a2698e448f6c576e137a2d",
+        "repository_id": "repo:cdb4ee2aea69cc6a83331bbe96dc2caa9a299d21329efb0336fc02a82e1839a8",
+        "path": "snippets/tied.mdx",
+        "page_count": 1,
+        "section_count": 1,
+        "consumers": [
+          {
+            "file_id": "file:1d2a70e3906869093de8f5ac9076422cbb95c1d4b6a8ae894f5da49cce14cc42",
+            "repository_id": "repo:cdb4ee2aea69cc6a83331bbe96dc2caa9a299d21329efb0336fc02a82e1839a8",
+            "path": "docs/tie.mdx",
+            "section_id": "section:6cbdb73274f6337ecf9e003b8a90326f11da32bda3c0ed3589e27e490f94bceb",
+            "title": "Tie",
+            "heading_path": [
+              "Tie"
+            ],
+            "start_line": 1,
+            "references": [
+              {
+                "line": 2,
+                "column": 16
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
   "diagnostics": [
     {
       "code": "blame_failed",

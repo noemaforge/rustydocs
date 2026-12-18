@@ -72,3 +72,18 @@ one-based and inclusive.
 Match each path to `files[].path` to read the full page's sections. A rename
 records `old_path`. A deletion lists only the original path and status in
 `review.files` because the page no longer exists at the head revision.
+
+## Find consumers of a snippet
+
+Full scans have a `reusable_usage` index. Use the shared file's ID or path to
+find its per-section consumers and their reference lines.
+
+```bash
+jq '.reusable_usage.reusables[]
+    | {path, page_count, section_count}' reports/stale-docs.json
+```
+
+In a PR report, find changed supporting files and their consumers in
+`snippet_impact.snippets`. The `head` and `base` evidence attach locations
+to their respective revisions. Inspect the coverage for each side before
+interpreting an empty list as evidence that a file has no consumers.

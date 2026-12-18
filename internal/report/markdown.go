@@ -61,10 +61,19 @@ func GenerateMarkdown(results *analyzer.Results, cfg *config.Config, outputPath 
 	for _, d := range data.Diagnostics {
 		fmt.Fprintf(&sb, "- %s\n", escapeMDCell(d))
 	}
+	heading := "Reusable usage"
 	if len(data.Reusables) > 0 {
-		sb.WriteString("\n## Reusable Components\n\n| Component | Last Updated | Age (days) | Status | Author |\n|-----------|--------------|------------|--------|--------|\n")
+		heading = "Reusable Components"
+	}
+	fmt.Fprintf(&sb, "\n## %s\n\n", heading)
+	fmt.Fprintln(&sb, data.ReusableCoverage)
+	sb.WriteString("\n")
+	if len(data.Reusables) == 0 {
+		sb.WriteString("No resolved reusable components found.\n")
+	} else {
+		sb.WriteString("| Component | Last Updated | Age (days) | Status | Author | Consuming Pages | Consuming Sections |\n|---|---|---|---|---|---:|---:|\n")
 		for _, r := range data.Reusables {
-			fmt.Fprintf(&sb, "| %s | %s | %s | %s | %s |\n", escapeMDCell(r.Name), r.DateStr, r.Age, r.Status, escapeMDCell(r.Author))
+			fmt.Fprintf(&sb, "| %s | %s | %s | %s | %s | %d | %d |\n", escapeMDCell(r.Name), r.DateStr, r.Age, r.Status, escapeMDCell(r.Author), r.PageCount, r.SectionCount)
 		}
 	}
 	if err := os.MkdirAll(filepath.Clean(filepath.Dir(outputPath)), 0750); err != nil {

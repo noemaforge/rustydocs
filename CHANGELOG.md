@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
 - Report a section’s own committed age and staleness alongside its effective
   age. Show when supporting snippets supply freshness and flag incomplete
   evidence in JSON, HTML, and Markdown (#101).

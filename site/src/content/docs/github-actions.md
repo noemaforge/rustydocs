@@ -74,3 +74,18 @@ time to both revisions. Read the comparison to see whether edits to the
 section, changes to a shared snippet, or both refreshed a previously stale
 section. A renamed or ambiguous heading can appear as unmatched. Pages outside
 the review scope are still covered by the weekly full scan.
+
+### Find pages affected by a snippet change
+
+When the active profile or configuration recognizes reusables, a review with
+changed files also scans the configured content tree for references. A page
+can appear in the impact report even when the pull request left it untouched.
+Use `snippet-impact.md` for a readable summary and `review.json` for exact
+section IDs and reference lines. A deletion or rename can have consumers at
+the merge base, with locations relative to that revision.
+
+Check the coverage in each revision before using the list as an inventory of
+all consumers. Unresolved references and failed analyses can hide consumers,
+and the configured exclusions still define which pages are searched. Coverage
+also shows when the pinned snapshot omits symlinks or submodules in scope.
+Use `--snippet-impact=false` to skip the dependency scan.

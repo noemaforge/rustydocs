@@ -626,20 +626,24 @@ func analyzeFile(filePath string, cfg *config.Config, baseDir string, cache *git
 
 // analyzeFileAt analyzes one file against the shared scan instant and Git cache.
 func analyzeFileAt(filePath string, cfg *config.Config, baseDir string, cache *git.FileInfoCache, now time.Time) (FileAnalysis, error) {
-	return analyzeFileMode(filePath, cfg, baseDir, cache, now, false)
+	return analyzeFileMode(filePath, cfg, baseDir, cache, now, false, false)
 }
 
-func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache *git.FileInfoCache, now time.Time, review bool) (FileAnalysis, error) {
+func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache *git.FileInfoCache, now time.Time, review, dependenciesOnly bool) (FileAnalysis, error) {
 	thresholdDate := now.Add(-time.Duration(cfg.ThresholdDays) * 24 * time.Hour)
 
 	// Get file-level info
-	fileInfo, fileInfoErr := cache.FileLastModified(filePath)
+	var fileInfo *git.FileInfo
+	var fileInfoErr error
+	if !dependenciesOnly {
+		fileInfo, fileInfoErr = cache.FileLastModified(filePath)
+	}
 
 	// Read file content
 	content, err := os.ReadFile(filepath.Clean(filePath))
 	if err != nil {
 		rel, _ := filepath.Rel(baseDir, filePath)
-		if review {
+		if review && !dependenciesOnly {
 			return FileAnalysis{}, fmt.Errorf("cannot read review file %q: %w", rel, err)
 		}
 		return FileAnalysis{Path: filePath, RelativePath: filepath.ToSlash(rel), FileInfo: fileInfo, HistoryMissing: fileInfo == nil, AnalysisStatus: "failed", Diagnostics: []Diagnostic{{Code: "file_read_failed", Severity: "warning", Message: "Unable to read content file"}}}, nil
@@ -701,6 +705,18 @@ func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache 
 	})
 	if err != nil {
 		return FileAnalysis{Path: filePath, RelativePath: relativePath}, fmt.Errorf("%s: %w", relativePath, err)
+	}
+
+	// Dependency inventories use the same section boundaries and resolvers as
+	// review. They need locations and supporting paths, without page blame.
+	if dependenciesOnly {
+		sections := parser.ParseReviewSections(string(content), nil, rp)
+		for i := range sections {
+			for j, dependency := range sections[i].Dependencies {
+				sections[i].Dependencies[j] = parser.ResolveDependency(dependency, filePath, rp)
+			}
+		}
+		return FileAnalysis{Path: filePath, RelativePath: relativePath, Sections: sections, AnalysisStatus: "analyzed"}, nil
 	}
 
 	var diagnostics []Diagnostic
@@ -933,20 +949,26 @@ func Analyze(cfg *config.Config) (*Results, error) {
 
 // AnalyzeWithProgress runs analysis with progress reporting.
 func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results, error) {
-	return analyzeSelected(cfg, progress, nil, "", nowFunc())
+	return analyzeSelected(cfg, progress, nil, "", nowFunc(), false)
 }
 
 // AnalyzeSelected analyzes only the absolute paths in files. An empty slice
 // is an intentionally empty selection; nil is reserved for ordinary scans.
 func AnalyzeSelected(cfg *config.Config, files []string) (*Results, error) {
-	return analyzeSelected(cfg, nil, selectedPaths(files), "", nowFunc())
+	return analyzeSelected(cfg, nil, selectedPaths(files), "", nowFunc(), false)
 }
 
 // AnalyzeReviewAt captures repository context relative to a pinned review root.
 // Both sides of a comparison use one analysis time. An empty selection does
 // not require a content directory in the snapshot.
 func AnalyzeReviewAt(cfg *config.Config, files []string, root string, analysisTime time.Time) (*Results, error) {
-	return analyzeSelected(cfg, nil, selectedPaths(files), root, analysisTime)
+	return analyzeSelected(cfg, nil, selectedPaths(files), root, analysisTime, false)
+}
+
+// AnalyzeReviewDependencies finds consumers across the configured pinned tree
+// using the review parser and resolver, without blaming the consuming pages.
+func AnalyzeReviewDependencies(cfg *config.Config, root string, at time.Time) (*Results, error) {
+	return analyzeSelected(cfg, nil, nil, root, at, true)
 }
 
 func selectedPaths(files []string) map[string]bool {
@@ -987,7 +1009,40 @@ func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
 	return true
 }
 
-func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, reviewRoot string, analysisTime time.Time) (*Results, error) {
+// ReviewOmittedPaths counts omitted snapshot entries that could hide consumers
+// in the requested content tree. Symlink targets are deliberately unavailable.
+func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
+	count := 0
+	for _, path := range paths {
+		absolute := filepath.Join(root, filepath.FromSlash(path))
+		if rel, err := filepath.Rel(absolute, cfg.ContentDir); err == nil && filepath.IsLocal(rel) {
+			// The content directory is at or below an omitted entry.
+			count++
+			continue
+		}
+		rel, err := filepath.Rel(cfg.ContentDir, absolute)
+		if err != nil || !filepath.IsLocal(rel) || matchesExcludeDirs(filepath.ToSlash(rel), cfg.ExcludeDirs) {
+			continue
+		}
+		excluded := false
+		if !cfg.NoDefaultExcludes {
+			// A symlink's name alone says nothing about its target. Apply
+			// the default directory rules only to its actual ancestors.
+			for dir := filepath.Dir(rel); dir != "."; dir = filepath.Dir(dir) {
+				if isDefaultExcludedDir(filepath.Join(cfg.ContentDir, dir), filepath.Base(dir)) {
+					excluded = true
+					break
+				}
+			}
+		}
+		if !excluded {
+			count++
+		}
+	}
+	return count
+}
+
+func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, reviewRoot string, analysisTime time.Time, dependenciesOnly bool) (*Results, error) {
 	if cfg.ContentDir == "" {
 		return nil, os.ErrInvalid
 	}
@@ -1043,6 +1098,11 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 			return err
 		}
 		if d.IsDir() {
+			// A pinned dependency inventory covers content files only. Its
+			// private Git metadata is never part of the source tree.
+			if dependenciesOnly && filePath == filepath.Join(reviewRoot, ".git") {
+				return filepath.SkipDir
+			}
 			// Exclusions prune whole subtrees, which is what makes them worth
 			// having: the cost of a junk directory is one lstat, not a
 			// git-blame per file inside it. The content root is never pruned —
@@ -1103,11 +1163,11 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 	// is not a git repository (a supported case, reported as unknown) answers
 	// with an error and is simply not filtered (#69). A review selection
 	// contains only tracked head paths, so ignore rules cannot exclude them.
-	review := selected != nil
+	review := selected != nil || dependenciesOnly
 	if !review && !cfg.NoDefaultExcludes {
 		mdFiles, gitIgnored = filterGitIgnored(baseDir, mdFiles)
 	}
-	if review && len(mdFiles) != len(selected) {
+	if selected != nil && len(mdFiles) != len(selected) {
 		return nil, fmt.Errorf("review selected %d Git paths, but found %d files in the head snapshot", len(selected), len(mdFiles))
 	}
 
@@ -1168,7 +1228,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 	for i := 0; i < workers; i++ {
 		wg.Go(func() {
 			for idx := range fileChan {
-				fa, ferr := analyzeFileMode(mdFiles[idx], cfg, baseDir, fileInfoCache, analysisTime, review)
+				fa, ferr := analyzeFileMode(mdFiles[idx], cfg, baseDir, fileInfoCache, analysisTime, review, dependenciesOnly)
 				if ferr != nil {
 					firstErrM.Lock()
 					if firstErr == nil {

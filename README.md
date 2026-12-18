@@ -187,6 +187,18 @@ Add `--compare` to also write `comparison.json` with section evidence from the
 merge base and head. See the [JSON contract](docs/json-v2.md#pull-request-reviews)
 for range semantics.
 
+### See where changed snippets are used
+
+When the selected profile recognizes reusable content, review also writes
+`snippet-impact.md` and adds `snippet_impact` to `review.json`. A changed snippet
+can affect an untouched page. Its consumers appear in the separate impact list,
+with locations tied to the revision that supplied the evidence.
+
+Review checks the configured content tree for references. It uses the merge base
+for deleted snippets and the old paths of renames. Exclusions still apply, and
+unresolved references can make coverage incomplete. Use `--snippet-impact=false`
+to skip this additional scan.
+
 ## Compare saved snapshots
 
 Save JSON 2.0 reports from two scans, then compare them:

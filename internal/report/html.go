@@ -25,6 +25,7 @@ type TemplateData struct {
 	Summary                           JSONSummary
 	Files, UnknownFiles, SnippetFiles []FileData
 	Reusables                         []ReusableTemplateData
+	ReusableCoverage                  string
 	Diagnostics                       []string
 	FileLevelOnly                     bool
 }
@@ -32,6 +33,7 @@ type TemplateData struct {
 // ReusableTemplateData presents supporting-file history without review state.
 type ReusableTemplateData struct {
 	Name, DateStr, Status, StatusClass, Author, Age string
+	PageCount, SectionCount                         int
 }
 
 // FileData groups section findings with a stable navigation anchor.
@@ -82,7 +84,11 @@ func displayAuthors(authors []string) string {
 // readableData builds findings and provenance from the same snapshot used by JSON.
 func readableData(results *analyzer.Results, cfg *config.Config) TemplateData {
 	scan := buildJSON(results, cfg)
-	data := TemplateData{GeneratedDate: scan.GeneratedAt, ThresholdDays: cfg.ThresholdDays, Summary: scan.Summary, FileLevelOnly: cfg.FileLevelOnly}
+	data := TemplateData{GeneratedDate: scan.GeneratedAt, ThresholdDays: cfg.ThresholdDays, Summary: scan.Summary, FileLevelOnly: cfg.FileLevelOnly, ReusableCoverage: coverageDescription(scan.ReusableUsage.Coverage)}
+	usage := map[string]ReusableUsage{}
+	for _, item := range scan.ReusableUsage.Reusables {
+		usage[item.ReusableID] = item
+	}
 	reusables := map[string]JSONReusable{}
 	for _, r := range scan.Reusables {
 		reusables[r.ID] = r
@@ -95,7 +101,7 @@ func readableData(results *analyzer.Results, cfg *config.Config) TemplateData {
 				status, cls = "Stale", "stale"
 			}
 		}
-		data.Reusables = append(data.Reusables, ReusableTemplateData{Name: r.Name, DateStr: displayDate(r.LastChange.Date), Status: status, StatusClass: cls, Author: displayAuthors(r.LastChange.Authors), Age: age})
+		data.Reusables = append(data.Reusables, ReusableTemplateData{Name: r.Name, DateStr: displayDate(r.LastChange.Date), Status: status, StatusClass: cls, Author: displayAuthors(r.LastChange.Authors), Age: age, PageCount: usage[r.ID].PageCount, SectionCount: usage[r.ID].SectionCount})
 	}
 	fileNames, sectionNames := map[string]string{}, map[string]string{}
 	for _, f := range scan.Files {
@@ -199,7 +205,16 @@ func readableData(results *analyzer.Results, cfg *config.Config) TemplateData {
 	for _, files := range [][]FileData{data.Files, data.UnknownFiles, data.SnippetFiles} {
 		sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	}
-	sort.Slice(data.Reusables, func(i, j int) bool { return data.Reusables[i].Name < data.Reusables[j].Name })
+	sort.SliceStable(data.Reusables, func(i, j int) bool {
+		a, b := data.Reusables[i], data.Reusables[j]
+		if a.PageCount != b.PageCount {
+			return a.PageCount > b.PageCount
+		}
+		if a.SectionCount != b.SectionCount {
+			return a.SectionCount > b.SectionCount
+		}
+		return a.Name < b.Name
+	})
 	return data
 }
 

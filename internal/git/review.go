@@ -17,6 +17,9 @@ type Review struct {
 	MergeBase string       `json:"merge_base"`
 	Files     []ReviewFile `json:"files"`
 	Root      string       `json:"-"`
+
+	// OmittedPaths are repo-relative symlinks and submodules left out of the pinned tree.
+	OmittedPaths []string `json:"-"`
 }
 
 // ReviewFile uses repo-relative Git paths. Deleted entries have no head lines.
@@ -199,6 +202,7 @@ func (r *Review) snapshot(dir string) error {
 			continue
 		}
 		_, path, _ := bytes.Cut(entry, []byte{'\t'})
+		r.OmittedPaths = append(r.OmittedPaths, string(path))
 		skip.Write(path)
 		skip.WriteByte(0)
 	}
