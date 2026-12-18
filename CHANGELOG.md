@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Report a section’s own committed age and staleness alongside its effective
+  age. Show when supporting snippets supply freshness and flag incomplete
+  evidence in JSON, HTML, and Markdown (#101).
 - Compare section evidence across PR revisions or saved JSON 2.0 snapshots (#100).
 - Opt-in `review` mode scans full changed documentation files at a pinned Git
   head and exports merge-base diff ranges alongside JSON 2.0 sections (#99).

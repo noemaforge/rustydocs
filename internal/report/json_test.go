@@ -54,6 +54,248 @@ func snapshotFixture(t *testing.T) (*testutil.Repo, *analyzer.Results, JSONRepor
 	return repo, r, out
 }
 
+func TestSectionOwnStalenessAndSnippetAttribution(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	const freshIncludes = "<Snippet file=\"../snippets/a.mdx\" />\n<Snippet file=\"../snippets/b.mdx\" />\n"
+	const missingInclude = "<Snippet file=\"../snippets/missing.mdx\" />\n"
+	const undatedInclude = "<Snippet file=\"../snippets/undated.mdx\" />\n"
+	repo.Commit(daysAgo(300), "old prose", map[string]string{
+		"docs.json":            `{"name":"Fixture","theme":"mint"}`,
+		"docs/guide.mdx":       "# Old prose\nOriginal instructions\n" + freshIncludes + "<Layout />\n\n# Incomplete support\n" + freshIncludes + missingInclude,
+		"docs/plain.mdx":       "# Plain\nPlain old prose\n",
+		"docs/undated.mdx":     "# Undated support\n" + freshIncludes + undatedInclude,
+		"docs/uncommitted.mdx": "# Partial own history\nOld instructions\n" + freshIncludes,
+		"docs/tie.mdx":         "# Tied at old date\n<Snippet file=\"../snippets/old.mdx\" />\n",
+		"snippets/old.mdx":     "old sample\n",
+	})
+	repo.Commit(daysAgo(90), "exact cutoff", map[string]string{
+		"docs/boundary.mdx": "# Exact cutoff\n" + freshIncludes,
+		"docs/edge.mdx":     "# Edge\nRight at the cutoff\n",
+	})
+	repo.Commit(daysAgo(1), "fresh support", map[string]string{
+		"snippets/a.mdx": "first example\n",
+		"snippets/b.mdx": "second example\n",
+	})
+	repo.Commit(fixedNow, "newer prose", map[string]string{"docs/new.mdx": "# Newer prose\n" + freshIncludes})
+	repo.Write("docs/unknown.mdx", "# Unknown own history\n"+freshIncludes)
+	repo.Write("docs/uncommitted.mdx", "# Partial own history\nEdited instructions\n"+freshIncludes)
+	repo.Write("snippets/undated.mdx", "uncommitted supporting content\n")
+
+	r, out := scanJSON(t, repo.Path("docs"), "mintlify")
+	for _, want := range []struct {
+		path                                   string
+		index, ownAge, age                     int
+		ownStale, stale, madeFresh, incomplete bool
+	}{
+		{path: "guide.mdx", ownAge: 300, age: 1, ownStale: true, madeFresh: true},
+		{path: "guide.mdx", index: 1, ownAge: 300, age: 1, ownStale: true, incomplete: true},
+		{path: "plain.mdx", ownAge: 300, age: 300, ownStale: true, stale: true},
+		{path: "undated.mdx", ownAge: 300, age: 1, ownStale: true, incomplete: true},
+		{path: "uncommitted.mdx", ownAge: 300, age: 1, ownStale: true},
+		{path: "tie.mdx", ownAge: 300, age: 300, ownStale: true, stale: true},
+		{path: "boundary.mdx", ownAge: 90, age: 1},
+		{path: "edge.mdx", ownAge: 90, age: 90},
+		{path: "new.mdx", ownAge: 0, age: 0},
+		{path: "unknown.mdx", ownAge: -1, age: 1},
+	} {
+		s := fileByPath(t, out, want.path).Sections[want.index]
+		if want.ownAge == -1 {
+			if s.OwnAgeDays != nil || s.OwnIsStale != nil {
+				t.Errorf("%s unknown own history was dated or classified: %+v", s.Title, s)
+			}
+		} else if s.OwnAgeDays == nil || *s.OwnAgeDays != want.ownAge || s.OwnIsStale == nil || *s.OwnIsStale != want.ownStale {
+			t.Errorf("%s own age or staleness differs: %+v", s.Title, s)
+		}
+		if s.AgeDays == nil || *s.AgeDays != want.age || s.IsStale != want.stale ||
+			s.MadeFreshByReusables != want.madeFresh || s.DependencyEvidenceIncomplete != want.incomplete {
+			t.Errorf("%s effective evidence differs: %+v", s.Title, s)
+		}
+	}
+
+	guide := fileByPath(t, out, "guide.mdx").Sections[0]
+	tiedPaths := map[string]bool{}
+	for _, source := range guide.FreshnessSources {
+		if source.Kind != "reusable" || source.ReusableID == nil {
+			t.Fatalf("expected reusable source: %+v", source)
+		}
+		for _, support := range out.Reusables {
+			if support.ID == *source.ReusableID && support.LastChange.Date != nil && support.LastChange.Date.Equal(daysAgo(1)) {
+				tiedPaths[support.Name] = true
+			}
+		}
+	}
+	if len(tiedPaths) != 2 || !tiedPaths["snippets/a.mdx"] || !tiedPaths["snippets/b.mdx"] {
+		t.Fatalf("expected both tied source paths with one-day-old dates: %v", tiedPaths)
+	}
+
+	data := readableData(r, r.Config)
+	if len(data.SnippetFiles) != 1 || len(data.SnippetFiles[0].Sections) != 1 || data.SnippetFiles[0].Sections[0].Title != "Old prose" {
+		t.Fatalf("unexpected snippet attribution rows: %+v", data.SnippetFiles)
+	}
+	unknown := map[string]SectionData{}
+	for _, f := range data.UnknownFiles {
+		for _, s := range f.Sections {
+			unknown[s.Title] = s
+		}
+	}
+	if s := unknown["Unknown own history"]; s.Own.Status != "Unknown" || s.Own.Days != "—" || s.Effective.Status != "Fresh" || s.Effective.Days != "1" {
+		t.Fatalf("snippet freshness obscured unknown prose: %+v", s)
+	}
+	for _, title := range []string{"Incomplete support", "Undated support", "Partial own history"} {
+		if s := unknown[title]; s.Effective.Days != "1" || s.Effective.Status != "Fresh" || s.Evidence == "" {
+			t.Errorf("%s did not retain known effective evidence: %+v", title, s)
+		}
+	}
+
+	// The displayed day count still truncates, while both stale flags use the instant.
+	r.GeneratedAt = fixedNow.Add(time.Second)
+	edge := fileByPath(t, buildJSON(r, r.Config), "edge.mdx").Sections[0]
+	if *edge.OwnAgeDays != 90 || *edge.AgeDays != 90 || !*edge.OwnIsStale || !edge.IsStale {
+		t.Fatalf("section just older than cutoff stayed fresh: %+v", edge)
+	}
+
+	shallow := true
+	r.Repositories[0].Shallow = &shallow
+	shallowGuide := fileByPath(t, buildJSON(r, r.Config), "guide.mdx").Sections[0]
+	if shallowGuide.MadeFreshByReusables || !shallowGuide.DependencyEvidenceIncomplete || shallowGuide.IsStale || *shallowGuide.AgeDays != 1 {
+		t.Fatalf("shallow Git history was accepted for attribution or changed effective age: %+v", shallowGuide)
+	}
+}
+
+func TestSnippetAttributionWithAnEditedSupportingFile(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	const snippet = "docs/snippets/edited sample.mdx"
+	const committed = "# Sample\nCommitted sample\n"
+	repo.Commit(daysAgo(200), "old directions", map[string]string{
+		"docs.json":          `{"name":"Fixture","theme":"mint"}`,
+		"docs/guide.mdx":     "# Guide\nOld directions\n<Snippet file=\"./snippets/edited sample.mdx\" />\n",
+		"docs/unrelated.mdx": "# Unrelated\nOriginal prose\n",
+	})
+	repo.Commit(daysAgo(5), "committed sample", map[string]string{snippet: committed})
+	repo.Write("docs/unrelated.mdx", "# Unrelated\nUncommitted prose\n")
+	_, baseline := scanJSON(t, repo.Path("docs"), "mintlify")
+	if s := fileByPath(t, baseline, "guide.mdx").Sections[0]; !s.MadeFreshByReusables || s.DependencyEvidenceIncomplete {
+		t.Fatalf("unrelated edit obscured verified attribution: %+v", s)
+	}
+
+	repo.Write(snippet, "# Sample\nUncommitted sample\n")
+	for _, excluded := range []bool{false, true} {
+		cfg := config.DefaultConfig()
+		cfg.ContentDir, cfg.Profile = repo.Path("docs"), "mintlify"
+		if excluded {
+			cfg.ExcludePatterns = []string{"edited sample.mdx"}
+		}
+		r, err := analyzer.Analyze(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.GeneratedAt = fixedNow
+		out := buildJSON(r, cfg)
+		if excluded {
+			if out.Coverage.ExcludedFiles != 1 {
+				t.Fatalf("expected supporting file to be excluded: %+v", out.Coverage)
+			}
+		} else {
+			if f := fileByPath(t, out, "snippets/edited sample.mdx"); f.HistoryStatus != "partial" {
+				t.Fatalf("expected partial history from scanned supporting file: %+v", f)
+			}
+		}
+		guide := fileByPath(t, out, "guide.mdx")
+		section := guide.Sections[0]
+		if section.MadeFreshByReusables || !section.DependencyEvidenceIncomplete ||
+			section.OwnAgeDays == nil || *section.OwnAgeDays != 200 ||
+			section.AgeDays == nil || *section.AgeDays != 5 || section.IsStale ||
+			len(section.FreshnessSources) != 1 || guide.HistoryStatus != "available" {
+			t.Fatalf("edited supporting file changed dates or claimed verified attribution: %+v", section)
+		}
+		found := false
+		for _, d := range out.Diagnostics {
+			found = found || (d.Code == "reusable_uncommitted_content" && d.SectionID != nil && *d.SectionID == section.ID)
+		}
+		if !found {
+			t.Fatal("missing diagnostic for the consuming section")
+		}
+	}
+}
+
+func TestSnippetAttributionRequiresSupportingFileAtRevision(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	const untracked = "snippets/untracked.mdx"
+	const ignored = "snippets/ignored.mdx"
+	repo.Commit(daysAgo(200), "old directions", map[string]string{
+		"docs.json":          `{"name":"Fixture","theme":"mint"}`,
+		"docs/untracked.mdx": "# Guide\nOld directions\n<Snippet file=\"../snippets/untracked.mdx\" />\n",
+		"docs/ignored.mdx":   "# Guide\nOld directions\n<Snippet file=\"../snippets/ignored.mdx\" />\n",
+	})
+	repo.Commit(daysAgo(10), "committed samples", map[string]string{
+		untracked: "committed sample\n",
+		ignored:   "committed sample\n",
+	})
+	_, baseline := scanJSON(t, repo.Path("docs"), "mintlify")
+	for _, name := range []string{"untracked.mdx", "ignored.mdx"} {
+		s := fileByPath(t, baseline, name).Sections[0]
+		if !s.MadeFreshByReusables || s.DependencyEvidenceIncomplete {
+			t.Fatalf("committed supporting file failed verification: %+v", s)
+		}
+	}
+
+	for _, path := range []string{untracked, ignored} {
+		if err := os.Remove(repo.Path(path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(daysAgo(5), "delete samples", map[string]string{".gitignore": ignored + "\n"})
+	repo.Write(untracked, "locally recreated sample\n")
+	repo.Write(ignored, "locally recreated ignored sample\n")
+	if status := gitCommand(t, repo.Dir, "status", "--porcelain=v1", "--untracked-files=normal"); status != "?? snippets/" {
+		t.Fatalf("expected the working-tree paths to be hidden behind a directory record, got %q", status)
+	}
+
+	_, out := scanJSON(t, repo.Path("docs"), "mintlify")
+	for _, name := range []string{"untracked.mdx", "ignored.mdx"} {
+		s := fileByPath(t, out, name).Sections[0]
+		if s.MadeFreshByReusables || !s.DependencyEvidenceIncomplete || s.IsStale ||
+			s.AgeDays == nil || *s.AgeDays != 5 || len(s.FreshnessSources) != 1 {
+			t.Fatalf("deleted supporting file changed effective dates or verified attribution: %+v", s)
+		}
+		found := false
+		for _, d := range out.Diagnostics {
+			found = found || (d.Code == "reusable_revision_unverified" && d.SectionID != nil && *d.SectionID == s.ID)
+		}
+		if !found {
+			t.Fatalf("missing revision diagnostic for %s", name)
+		}
+	}
+}
+
+func TestSnippetAttributionRequiresKnownRepositoryHistory(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	support := testutil.NewRepo(t)
+	repo.Commit(daysAgo(200), "old directions", map[string]string{
+		"docs.json":      `{"name":"Fixture","theme":"mint"}`,
+		"docs/guide.mdx": "# Guide\nOld directions\n<Snippet file=\"../support/snippet.mdx\" />\n",
+	})
+	support.Commit(daysAgo(5), "fresh sample", map[string]string{"snippet.mdx": "sample\n"})
+	gitCommand(t, repo.Dir, "clone", "-q", support.Dir, "support")
+
+	r, baseline := scanJSON(t, repo.Path("docs"), "mintlify")
+	if s := fileByPath(t, baseline, "guide.mdx").Sections[0]; !s.MadeFreshByReusables || len(r.Repositories) != 2 {
+		t.Fatalf("expected attribution with complete repos, got %+v: %+v", r.Repositories, s)
+	}
+	for i, original := range r.Repositories {
+		r.Repositories[i].Status = "partial"
+		r.Repositories[i].Shallow = nil
+		out := buildJSON(r, r.Config)
+		r.Repositories[i] = original
+		guide := fileByPath(t, out, "guide.mdx")
+		s := guide.Sections[0]
+		if s.MadeFreshByReusables || s.DependencyEvidenceIncomplete != (original.Path == "support") ||
+			s.AgeDays == nil || *s.AgeDays != 5 || s.IsStale || guide.HistoryStatus != "available" {
+			t.Fatalf("unknown Git metadata for %s changed existing history or allowed attribution: %+v", original.Path, s)
+		}
+	}
+}
+
 // fileByPath locates a content-relative file in a portable export.
 func fileByPath(t *testing.T, r JSONReport, path string) JSONFile {
 	t.Helper()

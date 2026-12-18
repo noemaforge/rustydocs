@@ -38,7 +38,7 @@ func TestReadableSnapshotProvenanceAndWarnings(t *testing.T) {
 				t.Fatal(err)
 			}
 			text := string(raw)
-			for _, want := range []string{"Sections made fresh by snippets", "Included", "Import use", "snippets/shared.mdx", "supplies freshness", "Own content: 2025-12-06", "2026-06-14", "untracked.mdx", "Unknown or partial history", "history_missing", "reusable_unresolved", "missing.mdx", "Reusable Components"} {
+			for _, want := range []string{"Sections made fresh by snippets", "Included", "Import use", "snippets/shared.mdx", "supplies effective date", "Own Updated", "Own Age (days)", "Own Status", "Effective Status", "2025-12-06", "2026-06-14", "untracked.mdx", "Unknown or partial history", "history_missing", "reusable_unresolved", "missing.mdx", "Reusable Components"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("missing %q", want)
 				}
@@ -56,7 +56,7 @@ func TestReadableSnapshotProvenanceAndWarnings(t *testing.T) {
 				// global inventory; unknown file details remain visible independently.
 				from := strings.Index(text, `<section id="snippet-updates">`)
 				to := strings.Index(text, `<section id="unknown">`)
-				if from < 0 || to < from || !strings.Contains(text[from:to], "Included") || !strings.Contains(text[from:to], "supplies freshness") {
+				if from < 0 || to < from || !strings.Contains(text[from:to], "Included") || !strings.Contains(text[from:to], "supplies effective date") {
 					t.Fatal("fresh snippet section missing")
 				}
 				if !strings.Contains(text, `<details class="file-group"`) || !strings.Contains(text, `<nav aria-label="Report navigation">`) {

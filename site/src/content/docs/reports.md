@@ -20,15 +20,17 @@ Rustydocs groups lines under Markdown headings beginning with `#`. A new heading
 
 In section mode, a page with no headings has one body section. Closed YAML or TOML frontmatter stays out of the body unless the page only contains frontmatter. Use `--paragraph-level` to split content at blank lines for a closer look.
 
-Rustydocs uses Git blame to find the newest committed change to the section's lines. When the section uses [shared content](../includes/), a newer supporting file can advance its effective date. The scan compares that date with the same cutoff across all three reports.
+Rustydocs uses Git blame to find the newest committed change to the section's lines. When the section uses [shared content](../includes/), a newer supporting file can advance its effective date. The scan compares both dates with the same cutoff and shows their ages separately.
 
 | Example section | Own change | Shared content | Effective age |
 | --- | --- | --- | --- |
 | Install | 1 day ago | None | 1 day |
-| Configure access | 210 days ago | 12 days ago | 12 days |
+| Configure access | 300 days ago | 1 day ago | 1 day |
 | Rotate keys | 142 days ago | None | 142 days |
 
-With a 90-day threshold, only **Rotate keys** is stale. Review the surrounding prose in **Configure access** if the change to shared content was unrelated to those instructions.
+At a 90-day threshold, **Configure access** has stale own content and a fresh effective date. In HTML and Markdown, find it under **Sections made fresh by snippets** with the supporting file and date. **Rotate keys** is stale by both dates.
+
+Check **Unknown or partial history** for sections with missing own history or incomplete supporting evidence. They may still show an effective date from the Git evidence the scan found.
 
 ## Prioritize the review
 

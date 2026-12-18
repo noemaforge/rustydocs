@@ -58,7 +58,57 @@ func gitOutput(root string, review bool, args ...string) (string, bool) {
 		cmd.Dir = root
 	}
 	data, err := cmd.Output()
-	return strings.TrimSpace(string(data)), err == nil
+	return string(data), err == nil
+}
+
+// changedPaths reads porcelain v1 with NUL termination. Rename and copy records
+// list the destination first, followed by a separate source path.
+func changedPaths(status string) map[string]bool {
+	paths := map[string]bool{}
+	for status != "" {
+		var entry string
+		entry, status, _ = strings.Cut(status, "\x00")
+		if len(entry) < 4 {
+			continue
+		}
+		paths[entry[3:]] = true
+		if strings.ContainsAny(entry[:2], "RC") {
+			var source string
+			source, status, _ = strings.Cut(status, "\x00")
+			if strings.ContainsRune(entry[:2], 'R') && source != "" {
+				paths[source] = true
+			}
+		}
+	}
+	return paths
+}
+
+// HasUncommittedChanges checks the captured working-tree and index status for an analysis path.
+func (r *Results) HasUncommittedChanges(path string) bool {
+	return r.uncommittedPaths[path]
+}
+
+// regularTreePaths keeps exact regular-file names from a NUL-terminated
+// ls-tree listing. Directories, symlinks and gitlinks cannot supply file evidence.
+func regularTreePaths(tree string) map[string]bool {
+	if tree != "" && !strings.HasSuffix(tree, "\x00") {
+		return nil
+	}
+	paths := map[string]bool{}
+	for entry := range strings.SplitSeq(tree, "\x00") {
+		header, path, ok := strings.Cut(entry, "\t")
+		if ok && path != "" && (strings.HasPrefix(header, "100644 blob ") || strings.HasPrefix(header, "100755 blob ")) {
+			paths[path] = true
+		}
+	}
+	return paths
+}
+
+// SupportingFileAtRevision reports whether a captured supporting path was a
+// regular file in the repository's recorded revision and whether that is known.
+func (r *Results) SupportingFileAtRevision(path string) (present, known bool) {
+	present, known = r.supportAtRevision[path]
+	return present, known
 }
 
 // captureContext snapshots repository metadata at analysis time. Export never
@@ -66,6 +116,8 @@ func gitOutput(root string, review bool, args ...string) (string, bool) {
 func (r *Results) captureContext(baseDir string, review bool, reviewRoot string) {
 	r.Locations = map[string]Location{}
 	r.Repositories = []Repository{}
+	r.uncommittedPaths = map[string]bool{}
+	r.supportAtRevision = map[string]bool{}
 	baseDir = physicalPath(baseDir)
 	anchor := baseDir
 	if reviewRoot != "" {
@@ -75,7 +127,10 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string)
 	} else if r.Config.ProjectRoot != "" {
 		anchor = physicalPath(r.Config.ProjectRoot)
 	}
-	roots := map[string]string{}
+	repositoriesByRoot := map[string]Repository{}
+	revisionFilesByRoot := map[string]map[string]bool{}
+	supportPaths := map[string]bool{}
+	changed := map[string]map[string]bool{}
 	paths := []string{baseDir, r.Config.ContentDir}
 	for _, dir := range []string{r.Config.ProjectRoot, r.Config.Reusables.Dir, r.Config.ReusablesDir} {
 		if dir != "" {
@@ -88,6 +143,9 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string)
 			for _, d := range s.Dependencies {
 				for _, dep := range d.Files {
 					paths = append(paths, dep.Path)
+					if dep.Info != nil {
+						supportPaths[dep.Path] = true
+					}
 				}
 			}
 		}
@@ -114,32 +172,57 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string)
 				continue
 			}
 		}
-		id, ok := roots[root]
+		repo, ok := repositoriesByRoot[root]
 		if !ok {
 			rel := relativePath(anchor, root)
-			id = "repo:" + strings.TrimPrefix(parser.Fingerprint(rel), "sha256:")
-			roots[root] = id
-			repo := Repository{ID: id, Path: rel, Status: "available"}
+			id := "repo:" + strings.TrimPrefix(parser.Fingerprint(rel), "sha256:")
+			repo = Repository{ID: id, Path: rel, Status: "available"}
 			if out, ok := gitOutput(root, review, "rev-parse", "--verify", "HEAD"); ok {
-				repo.Revision = &out
+				revision := strings.TrimSpace(out)
+				repo.Revision = &revision
 			} else {
 				repo.Status = "partial"
 			}
-			if out, ok := gitOutput(root, review, "status", "--porcelain=v1", "--untracked-files=normal"); ok {
+			if out, ok := gitOutput(root, review, "status", "--porcelain=v1", "-z", "--untracked-files=normal"); ok {
 				dirty := out != ""
 				repo.Dirty = &dirty
+				if dirty {
+					changed[root] = changedPaths(out)
+				}
 			} else {
 				repo.Status = "partial"
 			}
-			if out, ok := gitOutput(root, review, "rev-parse", "--is-shallow-repository"); ok && (out == "true" || out == "false") {
+			out, ok := gitOutput(root, review, "rev-parse", "--is-shallow-repository")
+			out = strings.TrimSpace(out)
+			if ok && (out == "true" || out == "false") {
 				shallow := out == "true"
 				repo.Shallow = &shallow
 			} else {
 				repo.Status = "partial"
 			}
+			repositoriesByRoot[root] = repo
 			r.Repositories = append(r.Repositories, repo)
 		}
-		r.Locations[path] = Location{RepositoryID: &id, Path: relativePath(root, phys)}
+		rel := relativePath(root, phys)
+		r.Locations[path] = Location{RepositoryID: &repo.ID, Path: rel}
+		if changed[root][rel] {
+			r.uncommittedPaths[path] = true
+		}
+		if !supportPaths[path] || repo.Revision == nil || *repo.Revision == "" {
+			continue
+		}
+		revisionFiles, checked := revisionFilesByRoot[root]
+		if !checked {
+			if out, ok := gitOutput(root, review, "ls-tree", "--full-tree", "-r", "-z", *repo.Revision); ok {
+				revisionFiles = regularTreePaths(out)
+			}
+			revisionFilesByRoot[root] = revisionFiles
+		}
+		if revisionFiles != nil {
+			if gitPath, err := filepath.Rel(root, phys); err == nil {
+				r.supportAtRevision[path] = revisionFiles[filepath.ToSlash(gitPath)]
+			}
+		}
 	}
 	sort.Slice(r.Repositories, func(i, j int) bool { return r.Repositories[i].ID < r.Repositories[j].ID })
 }

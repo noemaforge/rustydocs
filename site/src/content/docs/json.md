@@ -30,12 +30,15 @@ jq -r '.files[] as $file | $file.sections[]
 
 ```bash
 jq '.files[].sections[]
-  | select(.dependencies | length > 0)
-  | {title, own_last_change, effective_last_change,
+  | select(.made_fresh_by_reusables or .dependency_evidence_incomplete)
+  | {title, own_age_days, own_is_stale, age_days, is_stale,
+     made_fresh_by_reusables, dependency_evidence_incomplete,
      freshness_sources, dependencies}' reports/stale-docs.json
 ```
 
-`own_last_change` describes the section's lines. `effective_last_change` includes supporting Git dates. Use `freshness_sources` to identify the contributors to the newest timestamp and `dependencies` to check resolution status. Match reusable IDs against the top-level `reusables` inventory.
+`own_age_days` and `own_is_stale` describe the newest committed change to the section's own lines. Both are `null` when that date is unknown. `age_days` and `is_stale` use the effective date, which includes supporting Git dates.
+
+`made_fresh_by_reusables` identifies stale own content whose effective date falls within the cutoff thanks to reusable content. Match reusable IDs in `freshness_sources` against the top-level `reusables` inventory for each tied path and date. If `dependency_evidence_incomplete` is true, check `dependencies` and `diagnostics` for unresolved references, missing Git history, or uncommitted changes to supporting files. Comparisons preserve omitted fields from earlier 2.0 snapshots.
 
 ## Compare scans
 

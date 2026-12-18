@@ -135,6 +135,9 @@ func completeHistory(r *analyzer.Repository) bool {
 }
 
 func (s snapshotIndex) evidenceComplete(e sectionEntry) bool {
+	if e.section.JSONFreshnessAttribution != nil && e.section.DependencyEvidenceIncomplete {
+		return false
+	}
 	if e.file.AnalysisStatus != "analyzed" || e.file.HistoryStatus != "available" ||
 		!completeHistory(s.repositories[optionalID(e.file.RepositoryID)]) {
 		return false

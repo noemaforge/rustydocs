@@ -40,12 +40,27 @@ type FileData struct {
 	Sections                    []SectionData
 }
 
-// SectionData presents effective age and authors alongside concise dependency evidence.
+// SectionData presents own and effective ages alongside dependency evidence.
 type SectionData struct {
-	StartLine                                        int
-	Title, DateStr, Author, StalenessClass, Evidence string
-	DaysStale                                        int
-	DateKnown                                        bool
+	StartLine                               int
+	Title, Author, StalenessClass, Evidence string
+	Own, Effective                          sectionAge
+}
+
+type sectionAge struct {
+	Date, Days, Status string
+}
+
+func readableAge(date *time.Time, days *int, stale bool) sectionAge {
+	age := sectionAge{Date: displayDate(date), Days: "—", Status: "Unknown"}
+	if days != nil {
+		age.Days = fmt.Sprint(*days)
+		age.Status = "Fresh"
+		if stale {
+			age.Status = "Stale"
+		}
+	}
+	return age
 }
 
 // displayDate renders absent change evidence explicitly rather than inventing freshness.
@@ -98,48 +113,49 @@ func readableData(results *analyzer.Results, cfg *config.Config) TemplateData {
 				}
 			}
 			evidence := []string{}
-			partialSupport := false
-			if len(s.Dependencies) > 0 {
-				evidence = append(evidence, "Own content: "+displayDate(s.OwnLastChange.Date)+"; "+displayAuthors(s.OwnLastChange.Authors))
+			if s.DependencyEvidenceIncomplete {
+				evidence = append(evidence, "Incomplete supporting evidence")
 			}
 			for _, d := range s.Dependencies {
-				// An unimported JSX component is intentionally skipped, and supplies no
-				// supporting file. Keep it in JSON without distracting readable tables.
-				if d.Status == "skipped" {
+				// Deliberately skipped captures without support remain in JSON.
+				if d.Status == "skipped" && len(d.ReusableIDs) == 0 {
 					continue
 				}
 				if d.Status == "partial" {
-					partialSupport = true
-					evidence = append(evidence, d.Reference+" (partial supporting evidence; see diagnostics)")
-				}
-				if len(d.ReusableIDs) == 0 {
-					evidence = append(evidence, fmt.Sprintf("%s (L%d: %s)", d.Reference, d.Line, d.Status))
+					evidence = append(evidence, d.Reference+" (partial supporting evidence, see diagnostics)")
+				} else if d.Status == "unresolved" || len(d.ReusableIDs) == 0 {
+					evidence = append(evidence, fmt.Sprintf("%s (L%d, %s)", d.Reference, d.Line, d.Status))
 				}
 				for _, id := range d.ReusableIDs {
 					r := reusables[id]
-					label := fmt.Sprintf("%s (L%d; %s; %s)", r.Name, d.Line, displayDate(r.LastChange.Date), displayAuthors(r.LastChange.Authors))
+					label := fmt.Sprintf("%s (L%d, %s, %s)", r.Name, d.Line, displayDate(r.LastChange.Date), displayAuthors(r.LastChange.Authors))
 					if sourceIDs[id] {
-						label += " supplies freshness"
+						label += " supplies effective date"
 					}
 					if r.HistoryStatus == "missing" {
-						label += "; history unknown"
+						label += " (supporting file history unknown)"
 					}
 					evidence = append(evidence, label)
 				}
 			}
-			row := SectionData{StartLine: s.StartLine, Title: s.Title, DateStr: displayDate(s.EffectiveLastChange.Date), Author: displayAuthors(s.EffectiveLastChange.Authors), StalenessClass: s.Level, Evidence: strings.Join(unique(evidence), "; ")}
-			if s.AgeDays != nil {
-				row.DaysStale = *s.AgeDays
-				row.DateKnown = true
+			ownStale := s.OwnIsStale != nil && *s.OwnIsStale
+			partialOwn := f.ownHistoryPartial && s.OwnAgeDays != nil
+			if partialOwn {
+				evidence = append(evidence, "Own Git history is partial (see diagnostics)")
+			}
+			row := SectionData{
+				StartLine: s.StartLine, Title: s.Title, Author: displayAuthors(s.EffectiveLastChange.Authors),
+				Own:            readableAge(s.OwnLastChange.Date, s.OwnAgeDays, ownStale),
+				Effective:      readableAge(s.EffectiveLastChange.Date, s.AgeDays, s.IsStale),
+				StalenessClass: s.Level, Evidence: strings.Join(unique(evidence), " · "),
 			}
 			if s.IsStale {
 				stale.Sections = append(stale.Sections, row)
 			}
-			if s.AgeDays == nil || partialSupport {
+			if s.OwnAgeDays == nil || s.AgeDays == nil || s.DependencyEvidenceIncomplete || (partialOwn && ownStale && !s.IsStale && len(sourceIDs) > 0) {
 				unknown.Sections = append(unknown.Sections, row)
 			}
-			ownStale := s.OwnLastChange.Date == nil || s.OwnLastChange.Date.Before(analysisTime(results).Add(-time.Duration(cfg.ThresholdDays)*24*time.Hour))
-			if !s.IsStale && s.AgeDays != nil && len(sourceIDs) > 0 && ownStale {
+			if s.MadeFreshByReusables {
 				snippets.Sections = append(snippets.Sections, row)
 			}
 		}

@@ -43,7 +43,9 @@ rustydocs compare --before last-week.json --after this-week.json --output compar
 
 The separate comparison format has version `1.0`. Each row contains the
 section evidence available on each side, including its path, line range and
-dates. `status` identifies matched, added, removed and unmatched sections.
+dates. Comparisons preserve omitted freshness attribution fields when an older
+snapshot lacks them. `status` identifies matched, added, removed and unmatched
+sections.
 Matching uses the section ID. A renamed heading or path can change that ID,
 and duplicate headings can make a match ambiguous.
 
@@ -84,9 +86,34 @@ coverage diagnostics and repository inventory.
   (`analyzed` or `failed`), `history_status` (`available`, `partial` or `missing`),
   section counts and `sections`.
 - Each section has `id`, `title`, `heading_path`, `start_line`, `end_line`,
-  `own_last_change`, `effective_last_change`, nullable integer `age_days`,
+  `own_last_change`, nullable integer `own_age_days`, nullable boolean
+  `own_is_stale`, `effective_last_change`, nullable integer `age_days`,
   `is_stale`, `severity`, `content_fingerprint`, `dependency_fingerprint`,
-  `freshness_sources` and `dependencies`.
+  `freshness_sources`, `made_fresh_by_reusables`, `dependencies` and
+  `dependency_evidence_incomplete`.
+- Both ages use `generated_at` and count whole elapsed days. A known date is
+  stale when it falls strictly before `generated_at` minus the configured
+  threshold. A date exactly at the cutoff is fresh. The two own fields are
+  null when no committed section line supplies a date. The existing
+  `age_days`, `is_stale` and `severity` describe the effective date, including
+  its maximum over resolved supporting dates.
+- `made_fresh_by_reusables` is true when a section with stale own content has
+  a fresh effective date supplied by one or more reusables and the available
+  evidence supports that attribution. The owning file and all supporting files
+  must have known, non-shallow repository history and no captured evidence of
+  uncommitted changes. Each supporting path must be a regular file at the
+  captured revision. Join each reusable in `freshness_sources` to `reusables`
+  by `reusable_id` to find its path and `last_change.date`. The array retains
+  all sources tied at the effective date, including ties with own content.
+- `dependency_evidence_incomplete` is true when a captured dependency reference is
+  partial or unresolved, a supporting file has missing or partial Git history or
+  captured uncommitted changes, a supporting repository is shallow or lacks
+  metadata, or the captured revision cannot verify a supporting path.
+  Git status and revision membership are captured for supporting files even
+  when the content walk excludes them. Intentionally skipped components and
+  aliases without supporting evidence are outside this check. See
+  `dependencies`, `reusables` and `diagnostics` for the available evidence.
+  The new fields are additive within 2.0. Earlier snapshots may omit them.
 - Change evidence contains nullable `date`, sorted unique `authors` and `commits`.
   Own evidence is the latest committed blame line(s); effective evidence includes
   all tied sources, with each source identified as `own` or `reusable` and a
@@ -108,8 +135,9 @@ coverage diagnostics and repository inventory.
 - `diagnostics`: sorted objects with `code`, `severity`, `message`, nullable
   `repository_id`, `file_id`, `section_id`, `reference` and `line`. Codes include
   `history_missing`, `blame_failed`, `uncommitted_content`, `file_read_failed`,
-  `reusable_unresolved`, `reusable_history_missing`, `reusable_support_rejected`,
-  `reusable_support_missing`, `shallow_history`,
+  `reusable_unresolved`, `reusable_history_missing`, `reusable_history_incomplete`,
+  `reusable_uncommitted_content`, `reusable_revision_unverified`,
+  `reusable_support_rejected`, `reusable_support_missing`, `shallow_history`,
   `repository_unavailable`, `repository_metadata_unavailable`, `zero_matched_files`,
   `extension_skipped`, `scan_exclusions` and `config_warning`.
 
