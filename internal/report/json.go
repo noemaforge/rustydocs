@@ -107,6 +107,8 @@ type JSONFile struct {
 	TotalSections  int           `json:"total_sections"`
 	StaleSections  int           `json:"stale_sections"`
 	Sections       []JSONSection `json:"sections"`
+
+	ownHistoryPartial bool
 }
 
 // JSONChange retains all authors and commits tied at a source change instant.
@@ -133,20 +135,24 @@ type JSONDependency struct {
 
 // JSONSection separates owned content, effective evidence and dependency fingerprints.
 type JSONSection struct {
-	ID                    string           `json:"id"`
-	Title                 string           `json:"title"`
-	HeadingPath           []string         `json:"heading_path"`
-	StartLine             int              `json:"start_line"`
-	EndLine               int              `json:"end_line"`
-	OwnLastChange         JSONChange       `json:"own_last_change"`
-	EffectiveLastChange   JSONChange       `json:"effective_last_change"`
-	AgeDays               *int             `json:"age_days"`
-	IsStale               bool             `json:"is_stale"`
-	Level                 string           `json:"severity"`
-	ContentFingerprint    string           `json:"content_fingerprint"`
-	DependencyFingerprint string           `json:"dependency_fingerprint"`
-	FreshnessSources      []JSONSource     `json:"freshness_sources"`
-	Dependencies          []JSONDependency `json:"dependencies"`
+	ID                           string           `json:"id"`
+	Title                        string           `json:"title"`
+	HeadingPath                  []string         `json:"heading_path"`
+	StartLine                    int              `json:"start_line"`
+	EndLine                      int              `json:"end_line"`
+	OwnLastChange                JSONChange       `json:"own_last_change"`
+	OwnAgeDays                   *int             `json:"own_age_days"`
+	OwnIsStale                   *bool            `json:"own_is_stale"`
+	EffectiveLastChange          JSONChange       `json:"effective_last_change"`
+	AgeDays                      *int             `json:"age_days"`
+	IsStale                      bool             `json:"is_stale"`
+	Level                        string           `json:"severity"`
+	ContentFingerprint           string           `json:"content_fingerprint"`
+	DependencyFingerprint        string           `json:"dependency_fingerprint"`
+	FreshnessSources             []JSONSource     `json:"freshness_sources"`
+	MadeFreshByReusables         bool             `json:"made_fresh_by_reusables"`
+	DependencyEvidenceIncomplete bool             `json:"dependency_evidence_incomplete"`
+	Dependencies                 []JSONDependency `json:"dependencies"`
 }
 
 // JSONReusable is a deduplicated supporting file with nullable history evidence.
@@ -376,9 +382,11 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 	addDiagnostic := func(code, message string, repo, file, section, ref *string, line *int) {
 		out.Diagnostics = append(out.Diagnostics, analyzer.Diagnostic{Code: code, Severity: "warning", Message: message, RepositoryID: repo, FileID: file, SectionID: section, Reference: ref, Line: line})
 	}
+	shallow := map[string]bool{}
 	for i := range out.Repositories {
 		repo := &out.Repositories[i]
 		if repo.Shallow != nil && *repo.Shallow {
+			shallow[repo.ID] = true
 			addDiagnostic("shallow_history", "Shallow repository: blame may not represent original changes", &repo.ID, nil, nil, nil, nil)
 		}
 		if repo.Status != "available" {
@@ -389,6 +397,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 	for _, f := range results.Files {
 		loc := location(results, f.Path, f.RelativePath)
 		jf := JSONFile{ID: identity("file", loc.RepositoryID, loc.Path), RepositoryID: loc.RepositoryID, Path: loc.Path, ContentPath: f.RelativePath, AnalysisStatus: f.AnalysisStatus, HistoryStatus: "available", Sections: []JSONSection{}}
+		jf.ownHistoryPartial = shallow[optionalID(loc.RepositoryID)]
 		if jf.AnalysisStatus == "" {
 			jf.AnalysisStatus = "analyzed"
 		}
@@ -410,6 +419,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			d.RepositoryID = loc.RepositoryID
 			out.Diagnostics = append(out.Diagnostics, d)
 			if d.Code == "blame_failed" || d.Code == "uncommitted_content" {
+				jf.ownHistoryPartial = true
 				if !f.HistoryMissing {
 					jf.HistoryStatus = "partial"
 				}
@@ -434,6 +444,11 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 				}
 			}
 			js.OwnLastChange = change(ownDate, authors, commits)
+			ownAge, ownStale, _ := classification(ownDate, now, cfg)
+			js.OwnAgeDays = ownAge
+			if ownAge != nil {
+				js.OwnIsStale = &ownStale
+			}
 			effective := s.DisplayDate()
 			js.EffectiveLastChange = change(effective, nil, nil)
 			if ownDate != nil && effective != nil && ownDate.Equal(*effective) {
@@ -445,6 +460,10 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			sourceSeen := map[string]bool{}
 			for _, d := range s.Dependencies {
 				jd := JSONDependency{Reference: d.Reference, Line: d.Line, Column: d.Column, Status: d.Status, ReusableIDs: []string{}}
+				// Deliberately skipped components and aliases have no expected evidence.
+				if d.Status != "skipped" || len(d.Files) > 0 || len(d.Issues) > 0 {
+					js.DependencyEvidenceIncomplete = js.DependencyEvidenceIncomplete || d.Status != "resolved" || len(d.Files) == 0 || len(d.Issues) > 0
+				}
 				for _, dep := range d.Files {
 					depLoc := location(results, dep.Path, filepath.ToSlash(filepath.Base(dep.Path)))
 					id := identity("reusable", depLoc.RepositoryID, depLoc.Path)
@@ -457,6 +476,9 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 					inventory[id] = jr
 					jd.ReusableIDs = append(jd.ReusableIDs, id)
 					depFingerprints[id] = dep.Fingerprint
+					if dep.Info == nil || shallow[optionalID(depLoc.RepositoryID)] {
+						js.DependencyEvidenceIncomplete = true
+					}
 					if dep.Info == nil {
 						addDiagnostic("reusable_history_missing", "Resolved supporting file has no Git history", depLoc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
 					}
@@ -500,6 +522,8 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 				return *a.ReusableID < *b.ReusableID
 			})
 			js.AgeDays, js.IsStale, js.Level = classification(effective, now, cfg)
+			js.MadeFreshByReusables = ownStale && !js.IsStale && js.AgeDays != nil && len(sourceSeen) > 0 &&
+				!jf.ownHistoryPartial && !f.HistoryMissing && !js.DependencyEvidenceIncomplete
 			if js.IsStale {
 				jf.StaleSections++
 				out.Summary.StaleSections++

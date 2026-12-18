@@ -180,7 +180,7 @@ func TestHugoAuthorizedSupportCoverage(t *testing.T) {
 		t.Fatal(snapshot.Summary, snapshot.Coverage)
 	}
 	for _, s := range snapshot.Files[0].Sections {
-		if *s.AgeDays != 5 || s.Dependencies[0].Status != "partial" {
+		if *s.AgeDays != 5 || s.Dependencies[0].Status != "partial" || !s.DependencyEvidenceIncomplete || s.MadeFreshByReusables {
 			t.Fatalf("valid freshness with incomplete support: %+v", s)
 		}
 	}

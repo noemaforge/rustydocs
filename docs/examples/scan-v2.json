@@ -108,6 +108,8 @@
               "example-commit"
             ]
           },
+          "own_age_days": 200,
+          "own_is_stale": true,
           "effective_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -132,6 +134,8 @@
               "reusable_id": "reusable:a0eaec997aaf7348e6f83e5227dbdc26424588f831a2698e448f6c576e137a2d"
             }
           ],
+          "made_fresh_by_reusables": false,
+          "dependency_evidence_incomplete": false,
           "dependencies": [
             {
               "reference": "Snippet",
@@ -180,6 +184,8 @@
               "example-commit"
             ]
           },
+          "own_age_days": 90,
+          "own_is_stale": false,
           "effective_last_change": {
             "date": "2026-03-26T12:00:00Z",
             "authors": [
@@ -200,6 +206,8 @@
               "reusable_id": null
             }
           ],
+          "made_fresh_by_reusables": false,
+          "dependency_evidence_incomplete": false,
           "dependencies": []
         }
       ]
@@ -231,6 +239,8 @@
               "example-commit"
             ]
           },
+          "own_age_days": 200,
+          "own_is_stale": true,
           "effective_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -251,6 +261,8 @@
               "reusable_id": null
             }
           ],
+          "made_fresh_by_reusables": false,
+          "dependency_evidence_incomplete": true,
           "dependencies": [
             {
               "reference": "Snippet",
@@ -297,6 +309,8 @@
               "example-commit"
             ]
           },
+          "own_age_days": 200,
+          "own_is_stale": true,
           "effective_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -317,6 +331,8 @@
               "reusable_id": null
             }
           ],
+          "made_fresh_by_reusables": false,
+          "dependency_evidence_incomplete": false,
           "dependencies": []
         },
         {
@@ -336,6 +352,8 @@
               "example-commit"
             ]
           },
+          "own_age_days": 200,
+          "own_is_stale": true,
           "effective_last_change": {
             "date": "2026-06-14T12:00:00Z",
             "authors": [
@@ -356,6 +374,8 @@
               "reusable_id": "reusable:8c31aee9f6eebad8ae420a10d05642105630cced627cd6f05a654f28007e9326"
             }
           ],
+          "made_fresh_by_reusables": true,
+          "dependency_evidence_incomplete": false,
           "dependencies": [
             {
               "reference": "Snippet",
@@ -392,6 +412,8 @@
               "example-commit"
             ]
           },
+          "own_age_days": 5,
+          "own_is_stale": false,
           "effective_last_change": {
             "date": "2026-06-19T12:00:00Z",
             "authors": [
@@ -412,6 +434,8 @@
               "reusable_id": null
             }
           ],
+          "made_fresh_by_reusables": false,
+          "dependency_evidence_incomplete": false,
           "dependencies": []
         }
       ]
@@ -443,6 +467,8 @@
               "example-commit"
             ]
           },
+          "own_age_days": 200,
+          "own_is_stale": true,
           "effective_last_change": {
             "date": "2026-06-14T12:00:00Z",
             "authors": [
@@ -463,6 +489,8 @@
               "reusable_id": "reusable:8c31aee9f6eebad8ae420a10d05642105630cced627cd6f05a654f28007e9326"
             }
           ],
+          "made_fresh_by_reusables": true,
+          "dependency_evidence_incomplete": false,
           "dependencies": [
             {
               "reference": "Shared",
@@ -500,6 +528,8 @@
             "authors": [],
             "commits": []
           },
+          "own_age_days": null,
+          "own_is_stale": null,
           "effective_last_change": {
             "date": null,
             "authors": [],
@@ -511,6 +541,8 @@
           "content_fingerprint": "sha256:408d1c7242bd39df49a766645cf7f8a97bf178a3e7e2f4d0d2f6071de43aec60",
           "dependency_fingerprint": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
           "freshness_sources": [],
+          "made_fresh_by_reusables": false,
+          "dependency_evidence_incomplete": false,
           "dependencies": []
         }
       ]
@@ -542,6 +574,8 @@
               "example-commit"
             ]
           },
+          "own_age_days": 200,
+          "own_is_stale": true,
           "effective_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -562,6 +596,8 @@
               "reusable_id": null
             }
           ],
+          "made_fresh_by_reusables": false,
+          "dependency_evidence_incomplete": false,
           "dependencies": []
         }
       ]

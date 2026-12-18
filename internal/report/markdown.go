@@ -3,11 +3,12 @@ package report
 
 import (
 	"fmt"
-	"github.com/noemaforge/rustydocs/internal/analyzer"
-	"github.com/noemaforge/rustydocs/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/noemaforge/rustydocs/internal/analyzer"
+	"github.com/noemaforge/rustydocs/internal/config"
 )
 
 // GenerateMarkdown writes section findings, snippet provenance and diagnostics.
@@ -23,8 +24,11 @@ func GenerateMarkdown(results *analyzer.Results, cfg *config.Config, outputPath 
 	if data.FileLevelOnly {
 		sb.WriteString("File-only mode: sections were not analyzed; this is not a complete section inventory.\n\n")
 	}
-	writeFiles := func(title string, files []FileData, empty string) {
+	writeFiles := func(title, intro string, files []FileData, empty string) {
 		fmt.Fprintf(&sb, "## %s\n\n", title)
+		if intro != "" && len(files) > 0 {
+			fmt.Fprintf(&sb, "%s\n\n", intro)
+		}
 		if len(files) == 0 {
 			fmt.Fprintf(&sb, "%s\n\n", empty)
 		}
@@ -34,25 +38,22 @@ func GenerateMarkdown(results *analyzer.Results, cfg *config.Config, outputPath 
 				sb.WriteString("No unknown section rows are available. See diagnostics for the file’s history or analysis status.\n\n")
 				continue
 			}
-			sb.WriteString("| Line | Section | Effective Updated | Age (days) | Effective Author | Severity | Snippet evidence |\n|------|---------|-------------------|------------|------------------|----------|------------------|\n")
+			sb.WriteString("| Line | Section | Effective Updated | Effective Age (days) | Effective Author | Effective Status | Own Updated | Own Age (days) | Own Status | Severity | Dependency evidence |\n|------|---------|-------------------|----------------------|------------------|------------------|-------------|----------------|------------|----------|---------------------|\n")
 			for _, s := range f.Sections {
-				age := "—"
-				if s.DateKnown {
-					age = fmt.Sprint(s.DaysStale)
-				}
 				evidence := s.Evidence
 				if evidence == "" {
-					evidence = "Own content"
+					evidence = "—"
 				}
-				fmt.Fprintf(&sb, "| L%d | %s | %s | %s | %s | %s | %s |\n", s.StartLine, escapeMDCell(s.Title), s.DateStr, age, escapeMDCell(s.Author), s.StalenessClass, escapeMDCell(evidence))
+				fmt.Fprintf(&sb, "| L%d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", s.StartLine, escapeMDCell(s.Title),
+					s.Effective.Date, s.Effective.Days, escapeMDCell(s.Author), s.Effective.Status,
+					s.Own.Date, s.Own.Days, s.Own.Status, s.StalenessClass, escapeMDCell(evidence))
 			}
 			sb.WriteString("\n")
 		}
 	}
-	writeFiles("Stale sections", data.Files, "No stale documentation found.")
-	sb.WriteString("Snippet freshness describes the effective Git date, not whether surrounding prose is correct.\n\n")
-	writeFiles("Sections made fresh by snippets", data.SnippetFiles, "No sections made fresh by snippets.")
-	writeFiles("Unknown or partial history", data.UnknownFiles, "No files with unknown or partial history.")
+	writeFiles("Stale sections", "", data.Files, "No stale documentation found.")
+	writeFiles("Sections made fresh by snippets", "These sections have stale own content and a supporting Git date within the cutoff. Their prose may still need review.", data.SnippetFiles, "No sections made fresh by snippets.")
+	writeFiles("Unknown or partial history", "Effective dates can be available when own history is unknown or supporting evidence is incomplete.", data.UnknownFiles, "No files with unknown or partial history.")
 	sb.WriteString("## Diagnostics\n\n")
 	if len(data.Diagnostics) == 0 {
 		sb.WriteString("No scan diagnostics.\n\n")
