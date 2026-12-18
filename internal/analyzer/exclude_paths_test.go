@@ -1,13 +1,16 @@
 package analyzer
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
 	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
@@ -260,10 +263,93 @@ func TestReviewSelection_ExcludePaths(t *testing.T) {
 		t.Errorf("UnmatchedExcludePaths = %q, want none", r.UnmatchedExcludePaths())
 	}
 
-	// An omitted tree entry exclude_paths names could not hide a consumer.
-	omitted := []string{"index.mdx", "guides/index.mdx"}
+	// An omitted symlink exclude_paths names could not hide a consumer.
+	omitted := []git.OmittedEntry{{Path: "index.mdx", Symlink: true}, {Path: "guides/index.mdx", Symlink: true}}
 	if got := ReviewOmittedPaths(cfg, root, omitted); got != 1 {
 		t.Errorf("ReviewOmittedPaths = %d, want 1", got)
+	}
+}
+
+// TestReviewOmittedPaths_ExcludePathsNeverNameASubmodule: exclude_paths
+// names files, and a full scan walks into a submodule whatever the list
+// says, so an entry spelling a submodule's path must not hide the snapshot's
+// omission of it (#103). The same spelling of a symlink does.
+func TestReviewOmittedPaths_ExcludePathsNeverNameASubmodule(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.DefaultConfig()
+	cfg.ContentDir = filepath.Join(root, "docs")
+	cfg.Profile = "mintlify"
+	if err := cfg.ApplyProfile(); err != nil {
+		t.Fatal(err)
+	}
+	submodule := []git.OmittedEntry{{Path: "docs/sub"}}
+	symlink := []git.OmittedEntry{{Path: "docs/sub", Symlink: true}}
+	if got := ReviewOmittedPaths(cfg, root, submodule); got != 1 {
+		t.Fatalf("ReviewOmittedPaths without exclude_paths = %d, want 1", got)
+	}
+	cfg.ExcludePaths = []string{"sub"}
+	if got := ReviewOmittedPaths(cfg, root, submodule); got != 1 {
+		t.Errorf("ReviewOmittedPaths(submodule named by exclude_paths) = %d, want 1", got)
+	}
+	if got := ReviewOmittedPaths(cfg, root, symlink); got != 0 {
+		t.Errorf("ReviewOmittedPaths(symlink named by exclude_paths) = %d, want 0", got)
+	}
+}
+
+// TestReviewSelector_NoteOmitted: an exclude_paths entry naming a symlink the
+// pinned snapshot left out counts as matched, as it does in a full scan
+// (which visits the symlink as a file), while one naming a submodule, an
+// entry under a pruned directory, or nothing stays unmatched (#103).
+func TestReviewSelector_NoteOmitted(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.DefaultConfig()
+	cfg.ContentDir = filepath.Join(root, "docs")
+	cfg.Profile = "mintlify"
+	cfg.ExcludePaths = []string{"link.mdx", "sub", "node_modules/link.mdx", "missing.mdx"}
+	if err := cfg.ApplyProfile(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewReviewSelector(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.NoteOmitted(root, []git.OmittedEntry{
+		{Path: "docs/link.mdx", Symlink: true},
+		{Path: "docs/sub"},
+		{Path: "docs/node_modules/link.mdx", Symlink: true},
+		{Path: "outside/link.mdx", Symlink: true},
+	})
+	r := &Results{unmatchedExcludePaths: []string{"link.mdx", "missing.mdx", "node_modules/link.mdx", "sub"}}
+	s.ApplyTo(r)
+	if want := []string{"missing.mdx", "node_modules/link.mdx", "sub"}; !reflect.DeepEqual(r.UnmatchedExcludePaths(), want) {
+		t.Errorf("UnmatchedExcludePaths = %q, want %q", r.UnmatchedExcludePaths(), want)
+	}
+	if r.FilesPathExcluded() != 0 {
+		t.Errorf("FilesPathExcluded = %d, want 0: noting an omitted entry counts no file", r.FilesPathExcluded())
+	}
+}
+
+// TestAnalyze_ExcludePathsMatchesSymlink pins the full-scan behaviour the
+// review mirrors: the walk visits a symlinked page as a file, so an
+// exclude_paths entry naming it matches and excludes it.
+func TestAnalyze_ExcludePathsMatchesSymlink(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	pinNow(t, now)
+	repo := indexRepo(t, "", now.AddDate(0, 0, -10))
+	if err := os.Symlink("index.mdx", repo.Path("link.mdx")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	res := analyzeExcluding(t, repo.Dir, func(c *config.Config) {
+		c.ExcludePaths = []string{"link.mdx"}
+	})
+	if got := res.UnmatchedExcludePaths(); len(got) != 0 {
+		t.Errorf("UnmatchedExcludePaths = %q, want none", got)
+	}
+	if res.FilesPathExcluded() != 1 {
+		t.Errorf("FilesPathExcluded = %d, want 1", res.FilesPathExcluded())
+	}
+	if slices.Contains(paths(res), "link.mdx") {
+		t.Errorf("analyzed %v, want link.mdx excluded", paths(res))
 	}
 }
 
@@ -278,7 +364,7 @@ func TestReviewSelection_InvalidExcludePaths(t *testing.T) {
 		t.Error("an invalid exclude_paths list should select nothing")
 	}
 	// ReviewOmittedPaths trusts no entry of an invalid list.
-	if got := ReviewOmittedPaths(cfg, cfg.ContentDir, []string{"abs.md"}); got != 1 {
+	if got := ReviewOmittedPaths(cfg, cfg.ContentDir, []git.OmittedEntry{{Path: "abs.md", Symlink: true}}); got != 1 {
 		t.Errorf("ReviewOmittedPaths = %d, want 1", got)
 	}
 }

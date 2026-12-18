@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
 )
 
 // reviewDecision is what one configuration's selection did with one review
@@ -108,6 +109,19 @@ func (s *ReviewSelector) Select(filePath string) bool {
 // review lists but does not select on.
 func (s *ReviewSelector) Note(filePath string) {
 	s.decide(filePath, true)
+}
+
+// NoteOmitted marks the exclude_paths entries naming a symlink the pinned
+// snapshot under root left out (#103). A full scan visits a symlink as a
+// file, so its entry matches there; the snapshot walk never sees it, and
+// without this the entry would be reported unmatched in review only. A
+// submodule is a directory, which no entry can match, so it is not marked.
+func (s *ReviewSelector) NoteOmitted(root string, entries []git.OmittedEntry) {
+	for _, e := range entries {
+		if e.Symlink {
+			s.Note(filepath.Join(root, filepath.FromSlash(e.Path)))
+		}
+	}
 }
 
 // Included reports whether a candidate is analyzed, recording nothing.

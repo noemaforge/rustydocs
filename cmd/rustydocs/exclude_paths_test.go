@@ -390,3 +390,46 @@ func TestReview_ExcludePathsCoverage(t *testing.T) {
 		}
 	}
 }
+
+// TestReview_ExcludePathsNamingAnOmittedSymlink: the pinned review snapshot
+// leaves symlinks out, but a full scan visits a symlinked page as a file and
+// so matches an exclude_paths entry naming it. Review must agree with the
+// scan and not report that entry unmatched, on either side of a comparison
+// (#103).
+func TestReview_ExcludePathsNamingAnOmittedSymlink(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	git := gitIn(t)
+	page := "# Page\nold\n"
+	if err := os.MkdirAll(repo.Path("docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("index.mdx", repo.Path("docs/link.mdx")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", map[string]string{
+		"docs/index.mdx": page, "docs/guide.mdx": page,
+	})
+	if mode := git("ls-files", "--stage", "docs/link.mdx"); !strings.HasPrefix(mode, "120000 ") {
+		t.Skipf("git did not record a symlink: %q", mode)
+	}
+	base := git("rev-parse", "HEAD")
+	repo.Commit(time.Now(), "edit", map[string]string{"docs/guide.mdx": "# Page\nnew\n"})
+	head := git("rev-parse", "HEAD")
+
+	cfg := writeJSONConfig(t, map[string]any{
+		"content_dir": "docs", "profile": "mintlify", "exclude_paths": []string{"link.mdx", "missing.mdx"},
+	})
+	for _, extra := range [][]string{{"--config", cfg}, {"--config", cfg, "--compare"}} {
+		run := runReviewIn(t, base, head, extra...)
+		if refs := diagnosticRefs(run.report, "exclude_path_unmatched"); !reflect.DeepEqual(refs, []string{"missing.mdx"}) {
+			t.Errorf("%v exclude_path_unmatched = %q, want [missing.mdx]", extra, refs)
+		}
+		if strings.Contains(run.stderr, `"link.mdx"`) {
+			t.Errorf("%v stderr reports the symlink's entry unmatched:\n%s", extra, run.stderr)
+		}
+		if run.report.Coverage.PathExcludedFiles != 0 {
+			t.Errorf("%v path_excluded_files = %d, want 0: the symlink is not a changed file", extra, run.report.Coverage.PathExcludedFiles)
+		}
+	}
+}

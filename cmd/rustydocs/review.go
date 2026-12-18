@@ -251,6 +251,7 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 			selected = append(selected, p)
 		}
 	}
+	selection.NoteOmitted(rv.Root, rv.Omitted)
 	rv.Files = filtered
 	if err := rv.PopulateRanges(); err != nil {
 		return err
@@ -374,7 +375,7 @@ func scanReviewDependencies(cfg *config.Config, tree *git.Review, at time.Time, 
 		return nil
 	}
 	index := report.NewSnapshot(results, cfg).ReusableUsage
-	index.MarkOmittedTreeEntries(analyzer.ReviewOmittedPaths(cfg, tree.Root, tree.OmittedPaths))
+	index.MarkOmittedTreeEntries(analyzer.ReviewOmittedPaths(cfg, tree.Root, tree.Omitted))
 	return index
 }
 
@@ -422,6 +423,7 @@ func compareReview(before *git.Review, baseConfig *config.Config, head *git.Revi
 			selected = append(selected, p)
 		}
 	}
+	selection.NoteOmitted(before.Root, before.Omitted)
 	baseResult, err := analyzer.AnalyzeReviewAt(baseConfig, selected, before.Root, headResult.GeneratedAt)
 	if err != nil {
 		return nil, err

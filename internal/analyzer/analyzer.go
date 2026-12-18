@@ -1020,7 +1020,7 @@ func selectedPaths(files []string) map[string]bool {
 
 // ReviewOmittedPaths counts omitted snapshot entries that could hide consumers
 // in the requested content tree. Symlink targets are deliberately unavailable.
-func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
+func ReviewOmittedPaths(cfg *config.Config, root string, entries []git.OmittedEntry) int {
 	count := 0
 	// An invalid list cannot reach this point (Config.Validate runs first);
 	// if one did, no entry is trusted to hide anything, which can only
@@ -1029,8 +1029,8 @@ func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
 	if sel, err := cfg.Selection(); err == nil {
 		exactExcludes = exactPathSet(sel.ExcludePaths)
 	}
-	for _, path := range paths {
-		absolute := filepath.Join(root, filepath.FromSlash(path))
+	for _, entry := range entries {
+		absolute := filepath.Join(root, filepath.FromSlash(entry.Path))
 		if rel, err := filepath.Rel(absolute, cfg.ContentDir); err == nil && filepath.IsLocal(rel) {
 			// The content directory is at or below an omitted entry.
 			count++
@@ -1040,7 +1040,10 @@ func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
 		if err != nil || !filepath.IsLocal(rel) || matchesExcludeDirs(filepath.ToSlash(rel), cfg.ExcludeDirs) {
 			continue
 		}
-		if _, named := exactExcludes[filepath.ToSlash(rel)]; named {
+		// exclude_paths names files, never directories: a full scan visits
+		// a symlink as one file, so an entry naming it excludes it, but it
+		// walks into a submodule whatever the list says (#103).
+		if _, named := exactExcludes[filepath.ToSlash(rel)]; named && entry.Symlink {
 			continue
 		}
 		excluded := false
