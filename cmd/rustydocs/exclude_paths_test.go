@@ -394,8 +394,8 @@ func TestReview_ExcludePathsCoverage(t *testing.T) {
 // TestReview_ExcludePathsNamingAnOmittedSymlink: the pinned review snapshot
 // leaves symlinks out, but a full scan visits a symlinked page as a file and
 // so matches an exclude_paths entry naming it. Review must agree with the
-// scan and not report that entry unmatched, on either side of a comparison
-// (#103).
+// scan and not report that entry unmatched, with or without --compare. Only
+// the head side is observable: comparison.json carries no diagnostics (#103).
 func TestReview_ExcludePathsNamingAnOmittedSymlink(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
