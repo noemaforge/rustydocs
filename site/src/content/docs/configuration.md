@@ -11,6 +11,7 @@ Save a file named `rustydocs.json` at the repository root. Paths in this example
   "threshold_days": 90,
   "exclude_dirs": ["archive"],
   "exclude_patterns": ["*.generated.md", "translations/**"],
+  "exclude_paths": ["index.mdx"],
   "staleness_levels": {
     "warning": 90,
     "caution": 180,
@@ -33,7 +34,7 @@ rustydocs --config rustydocs.json
 | `content_extensions` | Array such as `[".md", ".mdx"]` to replace the profile defaults. |
 | `project_root` | Existing directory used for resolving includes. This replaces the deprecated `hugo_root` key. |
 
-Explicit CLI values such as `--threshold-days 180` override the corresponding file settings. Directory exclusions from the command line are appended. Profile defaults supply missing settings.
+Explicit CLI values such as `--threshold-days 180` override the corresponding file settings. Directory and path exclusions from the command line are appended. Profile defaults supply missing settings.
 
 ## Set age thresholds
 
@@ -45,9 +46,23 @@ Rustydocs lowers the warning age if it exceeds the reporting threshold. It raise
 
 - `exclude_dirs` matches a directory name at any depth. For example, `["archive"]` skips both `archive/` and `guides/archive/`.
 - `exclude_patterns` checks a file's name and its path relative to the content directory. Use `["archive/**"]` to skip only the top-level archive tree. This setting is available in JSON only.
-- `no_default_excludes` defaults to `false`. Set it to `true` to turn off the built-in exclusions while keeping your explicit lists.
+- `exclude_paths` lists individual files by their exact path relative to the content directory. `["index.mdx"]` skips the root `index.mdx` and keeps `guides/index.mdx` and `api/index.mdx`. Use `--exclude-paths` to append entries from the command line.
+- `no_default_excludes` defaults to `false`. Set it to `true` to turn off the built-in exclusions while keeping your explicit lists, including `exclude_paths`.
 
 By default, Rustydocs skips dot-directories, `build`, `dist`, `node_modules`, `vendor`, nested standalone repositories, and Git-ignored untracked files. It follows submodules. The selected content root itself is always eligible.
+
+### Exact file paths
+
+Rustydocs compares each `exclude_paths` entry with a file's path relative to the content directory, not the repository root. If `content_dir` is `site/docs`, write `guides/setup.md` rather than `site/docs/guides/setup.md`.
+
+- Matching is exact and case-sensitive. Rustydocs does not fall back to the file name or expand wildcards, so `*.mdx` names a file called `*.mdx`.
+- A backslash is a path separator on every operating system, so `archive\intro.mdx` and `archive/intro.mdx` are the same entry. As a result, a file whose name contains a backslash cannot be listed. In JSON, write a backslash as `\\`.
+- Rustydocs removes `./` and resolves `..` segments within the path, then ignores duplicate entries. Reports show the cleaned, sorted list.
+- An empty entry, an absolute path such as `/docs/index.mdx` or `C:\docs\index.mdx`, a path that leaves the content directory such as `../index.mdx`, and a path ending in a separator are configuration errors. Use `exclude_dirs` for a directory.
+- An entry that matches no file prints a note and adds an `exclude_path_unmatched` diagnostic to the JSON report. The scan still succeeds. A file below a directory that another exclusion skips is never visited, so it also appears as unmatched.
+
+On the command line, separate entries with commas. Put a path that contains a comma in the configuration file.
+
 
 ## Adjust analysis
 

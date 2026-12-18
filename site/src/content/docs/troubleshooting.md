@@ -11,7 +11,7 @@ git ls-files -- docs
 rustydocs --content-dir docs --extensions .md,.mdx
 ```
 
-If pages are still missing, compare with `--no-default-excludes`. Explicit exclusions still apply. Check `coverage.pruned_directory_names` and `coverage.skipped_extensions` in the [JSON report](../json/).
+If pages are still missing, compare with `--no-default-excludes`. Explicit exclusions still apply. Check `coverage.pruned_directory_names`, `coverage.skipped_extensions` and `coverage.path_excluded_files` in the [JSON report](../json/). A review uses only the configuration you pass it, so a page excluded by the weekly configuration is still reviewed unless the review configuration also lists it.
 
 ## A section has an unknown age
 

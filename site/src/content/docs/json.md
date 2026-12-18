@@ -14,6 +14,8 @@ jq '{version, generated_at, coverage, summary, diagnostics}' reports/stale-docs.
 
 Check `coverage.analyzed_files`, `coverage.failed_files` and `summary.files_missing_history`. Review the `repositories` array for shallow history, and `config` for the effective profile, extensions and thresholds.
 
+`config.exclude_paths` lists the files the run skipped by exact path, and `coverage.path_excluded_files` counts them. An `exclude_path_unmatched` diagnostic names an entry that matched no file.
+
 ## List stale sections
 
 This query prints the path, first line, severity and heading for each stale section.

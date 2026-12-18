@@ -106,9 +106,18 @@ coverage diagnostics and repository inventory.
   Locations have nullable `repository_id` and `path`; an unset directory is null.
   `git_last_modified` records the accelerator setting (default true),
   not whether it succeeded; unsupported or unusable results fall back to Git log.
+  `exclude_paths` is the effective exact-path exclusion list: each entry is a
+  forward-slash path relative to the content directory, with `./` and `..`
+  segments resolved, sorted and de-duplicated. A backslash in the configured
+  entry is read as a separator on every platform. In `review.json` it is the
+  list from the review run's own configuration and `--exclude-paths`, never a
+  list from another run. The field is additive within 2.0; earlier snapshots
+  omit it.
 - `coverage`: `analyzed_files`, `failed_files`, `excluded_files`,
-  `git_ignored_files`, `extension_skipped_files`, `default_pruned_directories`,
-  `excluded_directories`, plus `skipped_extensions` and `pruned_directory_names`.
+  `path_excluded_files`, `git_ignored_files`, `extension_skipped_files`,
+  `default_pruned_directories`, `excluded_directories`, plus `skipped_extensions`
+  and `pruned_directory_names`. `path_excluded_files` is additive within 2.0;
+  earlier snapshots omit it.
 - `summary`: total/stale files and sections, percentages, fresh/unknown sections,
   files missing history and reusable count. Files are grouping containers; they
   have no dates or age scores.
@@ -170,7 +179,9 @@ coverage diagnostics and repository inventory.
   `reusable_uncommitted_content`, `reusable_revision_unverified`,
   `reusable_support_rejected`, `reusable_support_missing`, `shallow_history`,
   `repository_unavailable`, `repository_metadata_unavailable`, `zero_matched_files`,
-  `extension_skipped`, `scan_exclusions` and `config_warning`.
+  `extension_skipped`, `scan_exclusions`, `exclude_path_unmatched` and
+  `config_warning`. `exclude_path_unmatched` carries the normalised entry in
+  `reference`.
 
 All collections are arrays, including empty collections. Null dates and ages
 mean unavailable, never zero-day freshness. Missing dependency evidence can
@@ -244,8 +255,15 @@ export of an unchanged in-memory analysis is byte-for-byte deterministic.
 ## Coverage definitions
 
 `analyzed_files + failed_files` equals `summary.total_files`. Excluded files count
-visited allowed-extension files rejected by configured file patterns. Git-ignored
-files count allowed-extension files surviving directory and file exclusions.
+visited allowed-extension files rejected by configured file patterns. Path-excluded
+files count visited allowed-extension files whose exact content-relative path
+`exclude_paths` names; such a file is not also counted as excluded, and the rule
+applies even with `no_default_excludes`. In `review.json`, `path_excluded_files`
+counts the changed allowed-extension files the rule removed from the review,
+including deletions. An `exclude_paths` entry that names no visited file of any
+extension adds one `exclude_path_unmatched` warning; it never fails the run.
+Git-ignored files count allowed-extension files surviving directory and file
+exclusions.
 Extension-skipped files count visited known documentation extensions outside the
 active allowlist, surviving user file exclusions. Files below pruned directories
 are never visited and do not enter any file counter. Directory counters count
