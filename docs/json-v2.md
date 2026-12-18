@@ -43,7 +43,9 @@ rustydocs compare --before last-week.json --after this-week.json --output compar
 
 The separate comparison format has version `1.0`. Each row contains the
 section evidence available on each side, including its path, line range and
-dates. `status` identifies matched, added, removed and unmatched sections.
+dates. Comparisons preserve omitted freshness attribution fields when an older
+snapshot lacks them. `status` identifies matched, added, removed and unmatched
+sections.
 Matching uses the section ID. A renamed heading or path can change that ID,
 and duplicate headings can make a match ambiguous.
 
@@ -97,14 +99,17 @@ coverage diagnostics and repository inventory.
   its maximum over resolved supporting dates.
 - `made_fresh_by_reusables` is true when a section with stale own content has
   a fresh effective date supplied by one or more reusables and the available
-  evidence supports that attribution. Known incomplete own or supporting history
-  prevents the flag. Join each reusable in `freshness_sources` to `reusables`
+  evidence supports that attribution. The owning file and all supporting files
+  must have known, non-shallow repository history and no captured evidence of
+  uncommitted changes. Join each reusable in `freshness_sources` to `reusables`
   by `reusable_id` to find its path and `last_change.date`. The array retains
   all sources tied at the effective date, including ties with own content.
 - `dependency_evidence_incomplete` is true when a captured dependency reference is
-  partial or unresolved, a supporting file has missing committed history, or a
-  supporting repository is known to be shallow. Intentionally skipped components
-  and aliases without supporting evidence are outside this check. See
+  partial or unresolved, a supporting file has missing or partial Git history or
+  captured uncommitted changes, or a supporting repository is shallow or lacks
+  metadata. Git status is captured per path, including for supporting files
+  excluded from the content walk. Intentionally skipped components and aliases
+  without supporting evidence are outside this check. See
   `dependencies`, `reusables` and `diagnostics` for the available evidence.
   The new fields are additive within 2.0. Earlier snapshots may omit them.
 - Change evidence contains nullable `date`, sorted unique `authors` and `commits`.
@@ -128,7 +133,8 @@ coverage diagnostics and repository inventory.
 - `diagnostics`: sorted objects with `code`, `severity`, `message`, nullable
   `repository_id`, `file_id`, `section_id`, `reference` and `line`. Codes include
   `history_missing`, `blame_failed`, `uncommitted_content`, `file_read_failed`,
-  `reusable_unresolved`, `reusable_history_missing`, `reusable_support_rejected`,
+  `reusable_unresolved`, `reusable_history_missing`, `reusable_history_incomplete`,
+  `reusable_uncommitted_content`, `reusable_support_rejected`,
   `reusable_support_missing`, `shallow_history`,
   `repository_unavailable`, `repository_metadata_unavailable`, `zero_matched_files`,
   `extension_skipped`, `scan_exclusions` and `config_warning`.

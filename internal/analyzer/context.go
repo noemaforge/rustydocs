@@ -58,7 +58,34 @@ func gitOutput(root string, review bool, args ...string) (string, bool) {
 		cmd.Dir = root
 	}
 	data, err := cmd.Output()
-	return strings.TrimSpace(string(data)), err == nil
+	return string(data), err == nil
+}
+
+// changedPaths reads porcelain v1 with NUL termination. Rename and copy records
+// list the destination first, followed by a separate source path.
+func changedPaths(status string) map[string]bool {
+	paths := map[string]bool{}
+	for status != "" {
+		var entry string
+		entry, status, _ = strings.Cut(status, "\x00")
+		if len(entry) < 4 {
+			continue
+		}
+		paths[entry[3:]] = true
+		if strings.ContainsAny(entry[:2], "RC") {
+			var source string
+			source, status, _ = strings.Cut(status, "\x00")
+			if strings.ContainsRune(entry[:2], 'R') && source != "" {
+				paths[source] = true
+			}
+		}
+	}
+	return paths
+}
+
+// HasUncommittedChanges checks the captured working-tree and index status for an analysis path.
+func (r *Results) HasUncommittedChanges(path string) bool {
+	return r.uncommittedPaths[path]
 }
 
 // captureContext snapshots repository metadata at analysis time. Export never
@@ -66,6 +93,7 @@ func gitOutput(root string, review bool, args ...string) (string, bool) {
 func (r *Results) captureContext(baseDir string, review bool, reviewRoot string) {
 	r.Locations = map[string]Location{}
 	r.Repositories = []Repository{}
+	r.uncommittedPaths = map[string]bool{}
 	baseDir = physicalPath(baseDir)
 	anchor := baseDir
 	if reviewRoot != "" {
@@ -76,6 +104,7 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string)
 		anchor = physicalPath(r.Config.ProjectRoot)
 	}
 	roots := map[string]string{}
+	changed := map[string]map[string]bool{}
 	paths := []string{baseDir, r.Config.ContentDir}
 	for _, dir := range []string{r.Config.ProjectRoot, r.Config.Reusables.Dir, r.Config.ReusablesDir} {
 		if dir != "" {
@@ -121,17 +150,23 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string)
 			roots[root] = id
 			repo := Repository{ID: id, Path: rel, Status: "available"}
 			if out, ok := gitOutput(root, review, "rev-parse", "--verify", "HEAD"); ok {
-				repo.Revision = &out
+				revision := strings.TrimSpace(out)
+				repo.Revision = &revision
 			} else {
 				repo.Status = "partial"
 			}
-			if out, ok := gitOutput(root, review, "status", "--porcelain=v1", "--untracked-files=normal"); ok {
+			if out, ok := gitOutput(root, review, "status", "--porcelain=v1", "-z", "--untracked-files=normal"); ok {
 				dirty := out != ""
 				repo.Dirty = &dirty
+				if dirty {
+					changed[root] = changedPaths(out)
+				}
 			} else {
 				repo.Status = "partial"
 			}
-			if out, ok := gitOutput(root, review, "rev-parse", "--is-shallow-repository"); ok && (out == "true" || out == "false") {
+			out, ok := gitOutput(root, review, "rev-parse", "--is-shallow-repository")
+			out = strings.TrimSpace(out)
+			if ok && (out == "true" || out == "false") {
 				shallow := out == "true"
 				repo.Shallow = &shallow
 			} else {
@@ -139,7 +174,11 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string)
 			}
 			r.Repositories = append(r.Repositories, repo)
 		}
-		r.Locations[path] = Location{RepositoryID: &id, Path: relativePath(root, phys)}
+		rel := relativePath(root, phys)
+		r.Locations[path] = Location{RepositoryID: &id, Path: rel}
+		if changed[root][rel] {
+			r.uncommittedPaths[path] = true
+		}
 	}
 	sort.Slice(r.Repositories, func(i, j int) bool { return r.Repositories[i].ID < r.Repositories[j].ID })
 }

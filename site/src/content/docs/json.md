@@ -38,7 +38,7 @@ jq '.files[].sections[]
 
 `own_age_days` and `own_is_stale` describe the newest committed change to the section's own lines. Both are `null` when that date is unknown. `age_days` and `is_stale` use the effective date, which includes supporting Git dates.
 
-`made_fresh_by_reusables` identifies stale own content whose effective date falls within the cutoff thanks to reusable content. Match reusable IDs in `freshness_sources` against the top-level `reusables` inventory for each tied path and date. If `dependency_evidence_incomplete` is true, check `dependencies` and `diagnostics` for missing evidence. Earlier 2.0 snapshots may omit these fields.
+`made_fresh_by_reusables` identifies stale own content whose effective date falls within the cutoff thanks to reusable content. Match reusable IDs in `freshness_sources` against the top-level `reusables` inventory for each tied path and date. If `dependency_evidence_incomplete` is true, check `dependencies` and `diagnostics` for unresolved references, missing Git history, or uncommitted changes to supporting files. Comparisons preserve omitted fields from earlier 2.0 snapshots.
 
 ## Compare scans
 

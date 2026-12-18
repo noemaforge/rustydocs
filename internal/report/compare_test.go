@@ -1,6 +1,7 @@
 package report
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,10 @@ func TestCompareEvidenceAndCoverage(t *testing.T) {
 		{name: "direct", mutate: direct, change: "direct", status: "matched", cause: "date_changed", resolved: true},
 		{name: "shift", mutate: func(s *JSONReport) { s.Files[0].Sections[0].StartLine = 4 }, change: "unchanged", status: "matched", cause: "unchanged"},
 		{name: "dependency", mutate: snippet, change: "dependency_only", status: "matched", cause: "date_changed", resolved: true},
+		{name: "captured incomplete dependency evidence", mutate: func(s *JSONReport) {
+			snippet(s)
+			s.Files[0].Sections[0].JSONFreshnessAttribution = &JSONFreshnessAttribution{DependencyEvidenceIncomplete: true}
+		}, change: "dependency_only", status: "matched", cause: "date_changed", reason: "incomplete"},
 		{name: "shallow supporting repository", mutate: func(s *JSONReport) {
 			snippet(s)
 			value := true
@@ -191,5 +196,46 @@ func TestCompareRenamedHeading(t *testing.T) {
 	if len(c.Sections) != 2 || c.Sections[0].Status != "added" || c.Sections[1].Status != "removed" ||
 		c.Sections[0].Resolved || c.Sections[1].Resolved || len(c.Warnings) != 0 {
 		t.Fatalf("unexpected heading rename: %+v", c)
+	}
+}
+
+func TestComparePreservesLegacySectionFieldOmission(t *testing.T) {
+	const legacy = `{"version":"2.0","files":[{"path":"guide.md","sections":[{"id":"guide","dependencies":[{"status":"unresolved"}]}]}]}`
+	modern := strings.Replace(legacy, `"dependencies"`, `"own_age_days":null,"own_is_stale":null,"made_fresh_by_reusables":false,"dependency_evidence_incomplete":true,"dependencies"`, 1)
+	var before, after JSONReport
+	if err := json.Unmarshal([]byte(legacy), &before); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(modern), &after); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Compare(&before, &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type evidence struct {
+		Section map[string]json.RawMessage
+	}
+	var comparison struct {
+		Sections []struct{ Before, After evidence }
+	}
+	if err := json.Unmarshal(raw, &comparison); err != nil {
+		t.Fatal(err)
+	}
+	if len(comparison.Sections) != 1 {
+		t.Fatalf("expected one comparison section, got %s", raw)
+	}
+	row := comparison.Sections[0]
+	for key, value := range map[string]string{
+		"own_age_days": "null", "own_is_stale": "null",
+		"made_fresh_by_reusables": "false", "dependency_evidence_incomplete": "true",
+	} {
+		if _, present := row.Before.Section[key]; present || string(row.After.Section[key]) != value {
+			t.Errorf("comparison changed captured %s: %s", key, raw)
+		}
 	}
 }

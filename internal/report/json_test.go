@@ -162,6 +162,90 @@ func TestSectionOwnStalenessAndSnippetAttribution(t *testing.T) {
 	}
 }
 
+func TestSnippetAttributionWithAnEditedSupportingFile(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	const snippet = "docs/snippets/edited sample.mdx"
+	const committed = "# Sample\nCommitted sample\n"
+	repo.Commit(daysAgo(200), "old directions", map[string]string{
+		"docs.json":          `{"name":"Fixture","theme":"mint"}`,
+		"docs/guide.mdx":     "# Guide\nOld directions\n<Snippet file=\"./snippets/edited sample.mdx\" />\n",
+		"docs/unrelated.mdx": "# Unrelated\nOriginal prose\n",
+	})
+	repo.Commit(daysAgo(5), "committed sample", map[string]string{snippet: committed})
+	repo.Write("docs/unrelated.mdx", "# Unrelated\nUncommitted prose\n")
+	_, baseline := scanJSON(t, repo.Path("docs"), "mintlify")
+	if s := fileByPath(t, baseline, "guide.mdx").Sections[0]; !s.MadeFreshByReusables || s.DependencyEvidenceIncomplete {
+		t.Fatalf("unrelated edit obscured verified attribution: %+v", s)
+	}
+
+	repo.Write(snippet, "# Sample\nUncommitted sample\n")
+	for _, excluded := range []bool{false, true} {
+		cfg := config.DefaultConfig()
+		cfg.ContentDir, cfg.Profile = repo.Path("docs"), "mintlify"
+		if excluded {
+			cfg.ExcludePatterns = []string{"edited sample.mdx"}
+		}
+		r, err := analyzer.Analyze(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.GeneratedAt = fixedNow
+		out := buildJSON(r, cfg)
+		if excluded {
+			if out.Coverage.ExcludedFiles != 1 {
+				t.Fatalf("expected supporting file to be excluded: %+v", out.Coverage)
+			}
+		} else {
+			if f := fileByPath(t, out, "snippets/edited sample.mdx"); f.HistoryStatus != "partial" {
+				t.Fatalf("expected partial history from scanned supporting file: %+v", f)
+			}
+		}
+		guide := fileByPath(t, out, "guide.mdx")
+		section := guide.Sections[0]
+		if section.MadeFreshByReusables || !section.DependencyEvidenceIncomplete ||
+			section.OwnAgeDays == nil || *section.OwnAgeDays != 200 ||
+			section.AgeDays == nil || *section.AgeDays != 5 || section.IsStale ||
+			len(section.FreshnessSources) != 1 || guide.HistoryStatus != "available" {
+			t.Fatalf("edited supporting file changed dates or claimed verified attribution: %+v", section)
+		}
+		found := false
+		for _, d := range out.Diagnostics {
+			found = found || (d.Code == "reusable_uncommitted_content" && d.SectionID != nil && *d.SectionID == section.ID)
+		}
+		if !found {
+			t.Fatal("missing diagnostic for the consuming section")
+		}
+	}
+}
+
+func TestSnippetAttributionRequiresKnownRepositoryHistory(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	support := testutil.NewRepo(t)
+	repo.Commit(daysAgo(200), "old directions", map[string]string{
+		"docs.json":      `{"name":"Fixture","theme":"mint"}`,
+		"docs/guide.mdx": "# Guide\nOld directions\n<Snippet file=\"../support/snippet.mdx\" />\n",
+	})
+	support.Commit(daysAgo(5), "fresh sample", map[string]string{"snippet.mdx": "sample\n"})
+	gitCommand(t, repo.Dir, "clone", "-q", support.Dir, "support")
+
+	r, baseline := scanJSON(t, repo.Path("docs"), "mintlify")
+	if s := fileByPath(t, baseline, "guide.mdx").Sections[0]; !s.MadeFreshByReusables || len(r.Repositories) != 2 {
+		t.Fatalf("expected attribution with complete repos, got %+v: %+v", r.Repositories, s)
+	}
+	for i, original := range r.Repositories {
+		r.Repositories[i].Status = "partial"
+		r.Repositories[i].Shallow = nil
+		out := buildJSON(r, r.Config)
+		r.Repositories[i] = original
+		guide := fileByPath(t, out, "guide.mdx")
+		s := guide.Sections[0]
+		if s.MadeFreshByReusables || s.DependencyEvidenceIncomplete != (original.Path == "support") ||
+			s.AgeDays == nil || *s.AgeDays != 5 || s.IsStale || guide.HistoryStatus != "available" {
+			t.Fatalf("unknown Git metadata for %s changed existing history or allowed attribution: %+v", original.Path, s)
+		}
+	}
+}
+
 // fileByPath locates a content-relative file in a portable export.
 func fileByPath(t *testing.T, r JSONReport, path string) JSONFile {
 	t.Helper()
