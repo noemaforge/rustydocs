@@ -359,8 +359,28 @@ func TestAgentContextHistoryGapInAnotherSection(t *testing.T) {
 	run = runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "content")
 	file = agentFile(t, run, "content/install.md")
 	if run.doc.Status != report.AgentStatusIncomplete || !slices.Contains(run.doc.Coverage.IncompleteReasons, "history_partial") ||
+		!slices.Contains(run.doc.Coverage.IncompleteReasons, "comparison_partial") ||
 		slices.Contains(run.doc.Coverage.Caveats, "history_partial") || !slices.Equal(titles(file.TouchedSections), []string{"Versions"}) {
 		t.Fatalf("history gap in the touched section:\n%s", run.stdout)
+	}
+	page = strings.Replace(page, "{{< versions >}}", "Pick one.\n{{< versions >}}", 1)
+
+	// A touched section that gains the unavailable file at head, or loses
+	// it from the merge base, is compared on incomplete evidence too.
+	gained := strings.Replace(page, "Download.", "Download. {{< versions >}}", 1)
+	repo.Commit(agentRecent, "gain", map[string]string{"content/install.md": gained})
+	run = runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "content")
+	file = agentFile(t, run, "content/install.md")
+	if run.doc.Status != report.AgentStatusIncomplete || !slices.Contains(run.doc.Coverage.IncompleteReasons, "comparison_partial") ||
+		!slices.Contains(run.doc.Coverage.IncompleteReasons, "history_partial") || !slices.Equal(titles(file.TouchedSections), []string{"Install"}) {
+		t.Fatalf("touched section gains the unavailable file:\n%s", run.stdout)
+	}
+	repo.Commit(agentRecent, "lose", map[string]string{"content/install.md": page})
+	run = runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "content")
+	file = agentFile(t, run, "content/install.md")
+	if run.doc.Status != report.AgentStatusIncomplete || !slices.Contains(run.doc.Coverage.IncompleteReasons, "comparison_partial") ||
+		!slices.Equal(titles(file.TouchedSections), []string{"Install"}) {
+		t.Fatalf("touched section loses the unavailable file:\n%s", run.stdout)
 	}
 }
 
