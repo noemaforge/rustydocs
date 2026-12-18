@@ -59,7 +59,7 @@ rustydocs review --base origin/main --head HEAD --config /trusted/rustydocs.json
 | `--exclude-paths PATHS` | Append exact file paths, relative to the content directory, to the configuration's `exclude_paths`. |
 | `--compare` | Also write `comparison.json` with section evidence from the merge base and head. |
 | `--snippet-impact=false` | Skip the scan for pages that use changed snippets. |
-| `--agent-context` | Write one compact [agent context](../json/#hand-a-review-to-an-agent) JSON document to stdout. Report locations and warnings go to stderr. |
+| `--agent-context` | Write one compact [agent context](../json/#hand-a-review-to-an-agent) JSON document to stdout. Report locations and warnings go to stderr. An argument error, or `-h`, also writes a failure document, with usage on stderr. |
 
 The review uses only the configuration you pass it. See [GitHub Actions](../github-actions/#review-only-changed-pages).
 

@@ -23,8 +23,12 @@ rustydocs review --base origin/main --head HEAD \
 - The comparison with the merge base is always computed for the context.
   `comparison.json` is still written only with `--compare`.
 - A review that produces evidence exits 0, whatever its `status`. A review
-  that fails exits 1 and writes a document with `"status": "failed"`.
-  Invalid flags print usage to stderr and write no document.
+  that fails exits 1 and writes a document with `"status": "failed"`. This
+  includes argument errors and `-h`: they write an `invalid_arguments`
+  document and print usage to stderr. Agent context mode is recognized
+  wherever `--agent-context` appears among the flags, before `--` or the
+  first positional argument; the last occurrence wins, and a malformed value
+  such as `--agent-context=maybe` still selects it.
 
 ## Reading the result
 
@@ -32,10 +36,15 @@ Check `status` first.
 
 | Status | Meaning |
 | --- | --- |
-| `reviewed` | Selected pages or snippets changed and all evidence is complete. |
+| `reviewed` | Selected pages or snippets changed and the evidence about the change is complete. |
 | `no_documentation_changes` | No changed path was selected as a page and no changed snippet has observed consumers. |
-| `incomplete` | Evidence is missing. `coverage.incomplete_reasons` says what is missing. The rest of the document is still valid. |
+| `incomplete` | Evidence about the change is missing. `coverage.incomplete_reasons` says what is missing. The rest of the document is still valid. |
 | `failed` | The review produced no evidence. Read `error.code`. |
+
+`incomplete` describes this change only. A limitation elsewhere in the tree,
+such as a broken include on a page the change did not reach, is listed in
+`coverage.caveats` and does not change the status. See
+[`coverage`](#coverage).
 
 Age is evidence, not a verdict. The document carries no correctness judgment,
 priority or blocking decision. A stale section is a prompt to read it, and a
@@ -46,8 +55,9 @@ fresh one is not proof that it is accurate. The status never depends on age.
 Files sort by `path`, then `old_path` and `status`. Sections keep source order.
 Removed sections sort by merge-base start line, then ID. Exclusions sort by
 `kind`. Snippets sort by path and consumers by path and start line.
-Diagnostics sort by `code`, `path`, `section_id`, `line`, `reference`, then
-`message`. Repeating a review of the same revisions with the same
+`incomplete_reasons` and `caveats` are sorted. Diagnostics sort by `code`,
+`severity`, `path`, `section_id`, `line`, `reference`, then `message`, which
+covers every field. Repeating a review of the same revisions with the same
 configuration and clock produces identical bytes.
 
 `analysis.generated_at` is the only run-specific field. All ages are measured
@@ -96,7 +106,8 @@ the diff between `merge_base` and `head`.
 - `content_extensions`: the extensions selected as pages.
 - `changed_files`: regular files added, modified, renamed or deleted between
   `merge_base` and `head`. Symlinks and submodules are not counted.
-- `selected_files`: changed paths reviewed as pages, deletions included.
+- `selected_files`: changed paths reviewed as pages, including deletions and
+  pages renamed out of the selection.
 - `excluded`: objects with `kind` and `count`. Each unselected path counts once,
   under the first rule that rejected it, so `changed_files` equals
   `selected_files` plus the sum of the counts. Kinds include
@@ -107,25 +118,47 @@ the diff between `merge_base` and `head`.
 
 One entry per selected page.
 
-- `path`, `status` (`added`, `modified`, `renamed` or `deleted`) and, for a
-  rename, `old_path`.
-- `file_id`: the JSON 2.0 file ID, or `null` for a deleted page.
+- `path`, `status` and, for a rename, `old_path`. Statuses:
+  - `added`, `modified` and `deleted`.
+  - `renamed`: both paths are selected.
+  - `moved_in`: renamed from a path the selection rejects, such as a page
+    moved into the content directory. The page is reviewed like an added
+    page: `changed_lines` and `hunk_lines` cover the whole page, every
+    section is touched and its comparison status is `added`.
+  - `moved_out`: renamed to a path the selection rejects, such as a page
+    moved out of the content directory. `path` is the new, unselected path
+    and `old_path` the page that left. It is reviewed like a deletion: its
+    merge-base sections are in `removed_sections`.
+- `file_id`: the JSON 2.0 file ID, or `null` for a deleted or `moved_out`
+  page.
 - `analysis_status`: `analyzed` or `failed`; `missing` when a selected page was
-  not analyzed; `not_applicable` for a deletion.
+  not analyzed; `not_applicable` for a deleted or `moved_out` page.
 - `history_status`: `available`, `partial` or `missing`; `not_applicable` for a
-  deletion.
+  deleted or `moved_out` page.
 - `changed_lines`: head line ranges that were added or replaced.
 - `hunk_lines`: head line ranges of each diff hunk, including three lines of
   unchanged context. Ranges are one-based and inclusive, as in `review.json`.
+- `frontmatter_changed`: `true` when the diff changed or removed lines above
+  the page's first section, at head or at the merge base. Sections start
+  after a page's frontmatter, so these lines are the frontmatter block and
+  the blank lines after it. Such an edit touches no section. A page that is
+  only frontmatter has one `(no header)` section covering it, so an edit
+  there touches that section instead.
 - `touched_sections`: head sections the change reached.
 - `untouched_sections`: the other head sections of the same page. They are
   included because an edit in one section often leaves older text elsewhere
   on the page.
-- `removed_sections`: sections that exist only at the merge base, such as the
-  sections of a deleted page, a deleted heading, or the old path of a rename.
+- `removed_sections`: merge-base sections with no head counterpart, such as
+  the sections of a deleted or `moved_out` page, or a deleted heading. A
+  renamed page's sections are paired with the old path's sections by heading
+  path when that heading path is unique on both sides; only unpaired old
+  sections are listed. A merge-base section the comparison left unmatched,
+  such as a duplicate heading, is not listed while its heading path still
+  exists at head.
 
-A deleted page has empty `changed_lines`, `hunk_lines`, `touched_sections` and
-`untouched_sections`.
+A deleted or `moved_out` page has empty `changed_lines`, `hunk_lines`,
+`touched_sections` and `untouched_sections`, and `frontmatter_changed` is
+`false`.
 
 ### Sections
 
@@ -134,10 +167,17 @@ Each touched or untouched section has these fields.
 - `id`: the JSON 2.0 section ID. Join it to `review.json` for full evidence.
 - `title`, `heading_path`, `start_line` and `end_line` (head revision).
 - `touch`: present only on touched sections.
-  - `by`: `changed_lines` when a changed head line falls in the section, and
-    `content_changed` when the comparison found that the section's own text
-    changed. Text removed from a section can produce `content_changed` with no
-    changed lines.
+  - `by`: one or more of these, in this order.
+    - `changed_lines`: a changed head line falls in the section.
+    - `content_changed`: the comparison found that the section's own text
+      changed (a `matched` or `renamed` comparison with `direct` or `both`).
+    - `removed_lines`: lines were removed from the section and nothing was
+      added in their place. Each such removal is located at the head line
+      just before it; a removal at the top of the page belongs to the
+      section that starts on line 1.
+
+    Text removed from a section produces `removed_lines`, and usually
+    `content_changed`, with no changed lines.
   - `changed_lines`: the file's `changed_lines` clipped to the section.
 - `age_evidence`:
   - `own_last_change`, `own_age_days`, `own_is_stale`: the newest committed
@@ -159,9 +199,12 @@ Each touched or untouched section has these fields.
   as unimported components, are omitted; `review.json` keeps them.
 - `comparison`: the section's merge-base comparison, or `null` when none is
   available.
-  - `status`: `matched`, `added` or `unmatched`.
-  - `change` (matched only): `direct`, `dependency_only`, `both`, `unchanged`
-    or `unknown`.
+  - `status`: `matched`, `added`, `unmatched` or `renamed`. `renamed` pairs a
+    section of a renamed page with the section of the same heading path at
+    the old path; it carries `change` but no `freshness_cause`, and
+    `resolved` is `false`.
+  - `change` (matched and renamed only): `direct`, `dependency_only`, `both`,
+    `unchanged` or `unknown`.
   - `freshness_cause` (matched only): `unchanged`, `date_changed`,
     `elapsed_time`, `threshold_changed`, `multiple_changes` or `unknown`.
   - `resolved`: a section stale at the merge base became fresh because of a
@@ -173,6 +216,10 @@ Removed sections have `id`, `title`, `heading_path`, `base_start_line`,
 an optional `reason`.
 
 ### `comparison`
+
+This block summarizes every comparison row, before renamed pages are paired
+and including rows for sections the change did not reach. Coverage judges
+the rows one by one; see [`coverage`](#coverage).
 
 - `status`: `complete`, `partial` (some rows have a `reason` or there are
   warnings) or `unavailable` (the merge base could not be analyzed).
@@ -208,24 +255,63 @@ snippet has no consumers.
 ### `coverage`
 
 - `complete`: `true` when `incomplete_reasons` is empty.
-- `incomplete_reasons`: sorted codes. `analysis_failed`, `file_not_analyzed`,
-  `history_missing`, `history_partial`, `dependency_evidence_incomplete`,
-  `repository_metadata_unavailable`, `comparison_unavailable`,
-  `comparison_partial`, `snippet_impact_unavailable`,
-  `snippet_impact_partial` and `snippet_impact_disabled` (when there were
-  changes that snippet detection could have explained).
+- `incomplete_reasons`: sorted codes for evidence about this change that is
+  missing.
+- `caveats`: sorted codes, from the same list, for limitations that cannot
+  affect the evidence about this change. A code appears in at most one of
+  the two lists. Caveats never change the status.
 - `analyzed_files`, `failed_files`, `files_missing_history`,
-  `files_partial_history` and `sections_with_incomplete_dependencies` count the
-  selected head pages.
+  `files_partial_history` count the selected head pages.
+  `sections_with_incomplete_dependencies` counts the touched sections behind
+  a `dependency_evidence_incomplete` reason.
+
+Codes:
+
+| Code | Incomplete when | Otherwise a caveat when |
+| --- | --- | --- |
+| `analysis_failed` | A selected page failed analysis. | |
+| `file_not_analyzed` | A selected page was not analyzed. | |
+| `history_missing`, `history_partial` | A selected page's history is missing or partial. | |
+| `repository_metadata_unavailable` | Repository metadata is incomplete. | |
+| `dependency_evidence_incomplete` | A touched section has a reference that is partial, whose supporting file lacks complete history, or that is unresolved under a profile that reports unresolved includes. | Only untouched sections have such references, or the only gap is unresolved references under a profile that does not report them. |
+| `comparison_unavailable` | The merge base could not be compared. | |
+| `comparison_partial` | A row with a `reason` covers a section the diff changed: a changed line, a removal or a removed merge-base line falls in it, or its page was added, deleted or moved. A comparison warning other than the two that describe such rows also counts. | Rows with a `reason` cover only sections the diff did not change, or their only gap is unresolved references under a profile that does not report them. |
+| `snippet_impact_unavailable` | A needed consumer scan failed and a changed path could be a supporting file. | No changed path could be a supporting file. |
+| `snippet_impact_partial` | A changed path could be a supporting file and the consumer scan could have missed a consumer: files failed analysis, the snapshot omitted symlinks or submodules, or the scan was otherwise limited. | The only limitation is references that did not fully resolve, or no changed path could be a supporting file. |
+| `snippet_impact_disabled` | `--snippet-impact=false` and a changed path could be a supporting file. | Snippet impact was disabled and other paths changed. |
+
+A changed path could be a supporting file when a changed snippet has
+observed consumers, or when the resolved profile could resolve an include to
+it: a path in the configured reusables directory; for Mintlify, GitBook,
+Starlight and other path profiles, a path with a reusable extension such as
+`.mdx`; for Hugo, a path under the project root's `layouts/`, `themes/` or
+`data/`. A Hugo template can read other files with `readFile`; such a file
+counts only when the scan observes a consumer.
+
+Unresolved references never make snippet coverage incomplete on their own.
+A reference that resolved to no file names no file of that revision, so it
+cannot hide a consumer of a changed file. Under the Hugo profile, and under
+any profile whose resolver is not the path resolver, an unresolved capture
+is usually a component such as `<Card />` rather than an include. This is
+the gate the CLI's unresolved-include note uses. Each section still reports
+`dependency_evidence_incomplete` in its own `age_evidence`.
+
+#### History
 
 A shallow clone fails with `shallow_history` rather than producing undated
-evidence. Fetch with `fetch-depth: 0`.
+evidence. Fetch with `fetch-depth: 0`. In a full clone, every line of a
+committed page has a date, so a review usually lacks history only through
+supporting files. A page's `history_status` is `partial` when a supporting
+file it uses is unavailable, for example a Hugo data file generated at build
+time and never committed. Such a page makes the review `incomplete` with
+`history_partial`.
 
 ### `diagnostics`
 
 JSON 2.0 diagnostics for the selected pages, located by `path` instead of a
 file ID: `code`, `severity`, `message`, nullable `path`, `section_id`,
-`reference` and `line`. Diagnostics about the whole content walk
+`reference` and `line`. Diagnostics are not filtered by scope, so a
+diagnostic can describe a section the change did not reach. Diagnostics about the whole content walk
 (`zero_matched_files`, `extension_skipped`, `scan_exclusions`) are replaced by
 `selection`. Comparison warnings and snippet coverage limitations stay in
 their own blocks.

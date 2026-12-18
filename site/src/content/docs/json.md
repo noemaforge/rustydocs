@@ -103,10 +103,13 @@ jq '{status, reasons: .coverage.incomplete_reasons,
      touched: [.files[] | {path, sections: [.touched_sections[].heading_path]}]}' context.json
 ```
 
-Check `status` before reading anything else. `reviewed` means the evidence is
-complete, `no_documentation_changes` means no page or used snippet changed,
-`incomplete` lists missing evidence in `coverage.incomplete_reasons`, and
-`failed` carries an `error.code`. Each page separates the sections the change
+Check `status` before reading anything else. `reviewed` means the evidence
+about the change is complete, `no_documentation_changes` means no page or
+used snippet changed, `incomplete` lists missing evidence in
+`coverage.incomplete_reasons`, and `failed` carries an `error.code`.
+Limitations that cannot affect this change, such as a broken include on a
+page the change did not reach, are listed in `coverage.caveats` and leave the
+status unchanged. Each page separates the sections the change
 touched from older sections elsewhere on the page. Ages are evidence for the
 reviewer and never set the status.
 

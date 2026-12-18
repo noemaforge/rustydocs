@@ -207,7 +207,8 @@ reviewer agent such as Claude or Codex. Report locations and warnings move to
 stderr, and the reports are still written. The document separates the
 sections a change touched from older sections on the same page, summarizes
 the merge-base comparison and snippet impact, and says whether the evidence
-is complete. Age never sets its status. See the
+about the change is complete. Limitations elsewhere in the tree are listed
+separately as caveats. Age never sets its status. See the
 [agent context reference](docs/agent-context.md).
 
 ## Compare saved snapshots

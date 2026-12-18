@@ -26,8 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with report notices on stderr. It covers revisions, file selection and
   exclusion counts, changed lines and hunks, touched and untouched sections,
   own and effective age evidence, a merge-base comparison summary, snippet
-  impact, coverage and diagnostics. A failed review still prints a document
-  with a stable error code. `review.json` is still written (#104).
+  impact, coverage and diagnostics. `incomplete` means evidence about the
+  change is missing; limitations elsewhere in the tree are listed as
+  `coverage.caveats`. Sections that lost text are touched by
+  `removed_lines`, renamed pages keep their sections paired, pages renamed
+  across the content directory are `moved_in` or `moved_out`, and
+  frontmatter edits set `frontmatter_changed`. A failed review, including an
+  argument error, still prints a document with a stable error code.
+  `review.json` is still written (#104).
 - Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
 - Report a section’s own committed age and staleness alongside its effective
   age. Show when supporting snippets supply freshness and flag incomplete
