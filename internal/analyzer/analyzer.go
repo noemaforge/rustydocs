@@ -108,7 +108,8 @@ type Results struct {
 	Locations     map[string]Location
 	Diagnostics   []Diagnostic
 
-	uncommittedPaths map[string]bool
+	uncommittedPaths  map[string]bool
+	supportAtRevision map[string]bool
 
 	// filesExcluded counts files whose extension matched the content allowlist
 	// but which exclude_dirs / exclude_patterns dropped from the walk. It is

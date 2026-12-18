@@ -510,7 +510,8 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 					depKey := fileKey{repository: depRepo, path: depLoc.Path}
 					uncommitted := results.HasUncommittedChanges(dep.Path) || uncommittedFiles[depKey]
 					partialHistory := filesWithPartialHistory[depKey]
-					if dep.Info == nil || !repositoriesWithHistory[depRepo] || uncommitted || partialHistory {
+					atRevision, revisionVerified := results.SupportingFileAtRevision(dep.Path)
+					if dep.Info == nil || !repositoriesWithHistory[depRepo] || uncommitted || partialHistory || !atRevision {
 						js.DependencyEvidenceIncomplete = true
 					}
 					if dep.Info == nil {
@@ -519,6 +520,12 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 						addDiagnostic("reusable_uncommitted_content", "Supporting file "+strconv.Quote(depLoc.Path)+" has uncommitted changes", depLoc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
 					} else if partialHistory {
 						addDiagnostic("reusable_history_incomplete", "Scan found incomplete Git history for supporting file "+strconv.Quote(depLoc.Path), depLoc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
+					} else if !atRevision {
+						message := "Could not verify supporting file " + strconv.Quote(depLoc.Path) + " at the captured revision"
+						if revisionVerified {
+							message = "Captured revision has no regular file at " + strconv.Quote(depLoc.Path)
+						}
+						addDiagnostic("reusable_revision_unverified", message, depLoc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
 					}
 					if dep.Info != nil && effective != nil && dep.Info.LastModified.Equal(*effective) && !sourceSeen[id] {
 						sourceSeen[id] = true

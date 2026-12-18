@@ -101,15 +101,17 @@ coverage diagnostics and repository inventory.
   a fresh effective date supplied by one or more reusables and the available
   evidence supports that attribution. The owning file and all supporting files
   must have known, non-shallow repository history and no captured evidence of
-  uncommitted changes. Join each reusable in `freshness_sources` to `reusables`
+  uncommitted changes. Each supporting path must be a regular file at the
+  captured revision. Join each reusable in `freshness_sources` to `reusables`
   by `reusable_id` to find its path and `last_change.date`. The array retains
   all sources tied at the effective date, including ties with own content.
 - `dependency_evidence_incomplete` is true when a captured dependency reference is
   partial or unresolved, a supporting file has missing or partial Git history or
-  captured uncommitted changes, or a supporting repository is shallow or lacks
-  metadata. Git status is captured per path, including for supporting files
-  excluded from the content walk. Intentionally skipped components and aliases
-  without supporting evidence are outside this check. See
+  captured uncommitted changes, a supporting repository is shallow or lacks
+  metadata, or the captured revision cannot verify a supporting path.
+  Git status and revision membership are captured for supporting files even
+  when the content walk excludes them. Intentionally skipped components and
+  aliases without supporting evidence are outside this check. See
   `dependencies`, `reusables` and `diagnostics` for the available evidence.
   The new fields are additive within 2.0. Earlier snapshots may omit them.
 - Change evidence contains nullable `date`, sorted unique `authors` and `commits`.
@@ -134,8 +136,8 @@ coverage diagnostics and repository inventory.
   `repository_id`, `file_id`, `section_id`, `reference` and `line`. Codes include
   `history_missing`, `blame_failed`, `uncommitted_content`, `file_read_failed`,
   `reusable_unresolved`, `reusable_history_missing`, `reusable_history_incomplete`,
-  `reusable_uncommitted_content`, `reusable_support_rejected`,
-  `reusable_support_missing`, `shallow_history`,
+  `reusable_uncommitted_content`, `reusable_revision_unverified`,
+  `reusable_support_rejected`, `reusable_support_missing`, `shallow_history`,
   `repository_unavailable`, `repository_metadata_unavailable`, `zero_matched_files`,
   `extension_skipped`, `scan_exclusions` and `config_warning`.
 

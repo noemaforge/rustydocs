@@ -218,6 +218,56 @@ func TestSnippetAttributionWithAnEditedSupportingFile(t *testing.T) {
 	}
 }
 
+func TestSnippetAttributionRequiresSupportingFileAtRevision(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	const untracked = "snippets/untracked.mdx"
+	const ignored = "snippets/ignored.mdx"
+	repo.Commit(daysAgo(200), "old directions", map[string]string{
+		"docs.json":          `{"name":"Fixture","theme":"mint"}`,
+		"docs/untracked.mdx": "# Guide\nOld directions\n<Snippet file=\"../snippets/untracked.mdx\" />\n",
+		"docs/ignored.mdx":   "# Guide\nOld directions\n<Snippet file=\"../snippets/ignored.mdx\" />\n",
+	})
+	repo.Commit(daysAgo(10), "committed samples", map[string]string{
+		untracked: "committed sample\n",
+		ignored:   "committed sample\n",
+	})
+	_, baseline := scanJSON(t, repo.Path("docs"), "mintlify")
+	for _, name := range []string{"untracked.mdx", "ignored.mdx"} {
+		s := fileByPath(t, baseline, name).Sections[0]
+		if !s.MadeFreshByReusables || s.DependencyEvidenceIncomplete {
+			t.Fatalf("committed supporting file failed verification: %+v", s)
+		}
+	}
+
+	for _, path := range []string{untracked, ignored} {
+		if err := os.Remove(repo.Path(path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(daysAgo(5), "delete samples", map[string]string{".gitignore": ignored + "\n"})
+	repo.Write(untracked, "locally recreated sample\n")
+	repo.Write(ignored, "locally recreated ignored sample\n")
+	if status := gitCommand(t, repo.Dir, "status", "--porcelain=v1", "--untracked-files=normal"); status != "?? snippets/" {
+		t.Fatalf("expected the working-tree paths to be hidden behind a directory record, got %q", status)
+	}
+
+	_, out := scanJSON(t, repo.Path("docs"), "mintlify")
+	for _, name := range []string{"untracked.mdx", "ignored.mdx"} {
+		s := fileByPath(t, out, name).Sections[0]
+		if s.MadeFreshByReusables || !s.DependencyEvidenceIncomplete || s.IsStale ||
+			s.AgeDays == nil || *s.AgeDays != 5 || len(s.FreshnessSources) != 1 {
+			t.Fatalf("deleted supporting file changed effective dates or verified attribution: %+v", s)
+		}
+		found := false
+		for _, d := range out.Diagnostics {
+			found = found || (d.Code == "reusable_revision_unverified" && d.SectionID != nil && *d.SectionID == s.ID)
+		}
+		if !found {
+			t.Fatalf("missing revision diagnostic for %s", name)
+		}
+	}
+}
+
 func TestSnippetAttributionRequiresKnownRepositoryHistory(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	support := testutil.NewRepo(t)
