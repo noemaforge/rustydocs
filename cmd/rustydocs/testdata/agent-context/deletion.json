@@ -1,0 +1,92 @@
+{
+  "schema": "rustydocs.agent-context",
+  "version": "1.0",
+  "status": "reviewed",
+  "error": null,
+  "tool": "<tool>",
+  "revisions": {
+    "base": "<commit>",
+    "head": "<commit>",
+    "merge_base": "<commit>"
+  },
+  "analysis": {
+    "generated_at": "2026-06-01T00:00:00Z",
+    "threshold_days": 90
+  },
+  "selection": {
+    "content_dir": "docs",
+    "profile": "markdown",
+    "content_extensions": [
+      ".md",
+      ".markdown"
+    ],
+    "changed_files": 1,
+    "selected_files": 1,
+    "excluded": []
+  },
+  "files": [
+    {
+      "path": "docs/legacy.md",
+      "status": "deleted",
+      "file_id": null,
+      "analysis_status": "not_applicable",
+      "history_status": "not_applicable",
+      "changed_lines": [],
+      "hunk_lines": [],
+      "touched_sections": [],
+      "untouched_sections": [],
+      "removed_sections": [
+        {
+          "id": "section:e13672f9fdb6cece9fe8947f91e5b034b3385c32bf1e8358f3d0bc37c647d070",
+          "title": "Legacy API",
+          "heading_path": [
+            "Legacy API"
+          ],
+          "base_start_line": 1,
+          "base_end_line": 3,
+          "status": "removed"
+        },
+        {
+          "id": "section:0c6fa92c8780a7563fd6ddd72db35323bc447eea071e5cd885f291c7db0ed27e",
+          "title": "Migration",
+          "heading_path": [
+            "Legacy API",
+            "Migration"
+          ],
+          "base_start_line": 4,
+          "base_end_line": 5,
+          "status": "removed"
+        }
+      ]
+    }
+  ],
+  "comparison": {
+    "status": "complete",
+    "counts": {
+      "matched": 0,
+      "added": 0,
+      "removed": 2,
+      "unmatched": 0,
+      "resolved": 0,
+      "content_changed": 0,
+      "dependency_only": 0
+    },
+    "warnings": []
+  },
+  "snippet_impact": {
+    "status": "not_configured",
+    "head": null,
+    "base": null,
+    "snippets": []
+  },
+  "coverage": {
+    "complete": true,
+    "incomplete_reasons": [],
+    "analyzed_files": 0,
+    "failed_files": 0,
+    "files_missing_history": 0,
+    "files_partial_history": 0,
+    "sections_with_incomplete_dependencies": 0
+  },
+  "diagnostics": []
+}

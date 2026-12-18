@@ -1,0 +1,297 @@
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/noemaforge/rustydocs/internal/analyzer"
+	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
+	"github.com/noemaforge/rustydocs/internal/parser"
+)
+
+// agentFixture models a review whose evidence is incomplete in several ways
+// at once, built without Git so each input can be shuffled.
+func agentFixture() AgentContextInput {
+	now := fixedNow
+	old := now.AddDate(0, 0, -400)
+	recent := now.AddDate(0, 0, -2)
+	cfg := config.DefaultConfig()
+	cfg.ContentDir = "docs"
+	if err := cfg.ApplyProfile(); err != nil {
+		panic(err)
+	}
+	section := func(title string, start, end int, when *time.Time) parser.Chunk {
+		c := parser.Chunk{Title: title, HeadingPath: []string{title}, Level: 1, StartLine: start, EndLine: end, IsHeader: true, LogicalKey: title}
+		if when != nil {
+			c.Lines = []git.LineInfo{{LineNumber: start, Author: "Writer", CommitHash: "c1", Timestamp: *when}}
+		}
+		return c
+	}
+	results := &analyzer.Results{
+		Config: cfg, GeneratedAt: now,
+		Files: []analyzer.FileAnalysis{
+			{Path: "docs/edited.md", RelativePath: "docs/edited.md", Sections: []parser.Section{
+				section("Old", 1, 4, &old), section("Edited", 5, 9, &recent), section("Trimmed", 10, 12, &old),
+			}},
+			{Path: "docs/unknown.md", RelativePath: "docs/unknown.md", HistoryMissing: true, Sections: []parser.Section{section("Unknown", 1, 3, nil)}},
+			{Path: "docs/partial.md", RelativePath: "docs/partial.md", Sections: []parser.Section{section("Partial", 1, 2, &old)},
+				Diagnostics: []analyzer.Diagnostic{{Code: "blame_failed", Severity: "warning", Message: "Git blame unavailable"}}},
+			{Path: "docs/broken.md", RelativePath: "docs/broken.md", AnalysisStatus: "failed",
+				Diagnostics: []analyzer.Diagnostic{{Code: "file_read_failed", Severity: "warning", Message: "Unable to read content file"}}},
+		},
+	}
+	review := &git.Review{Base: "b", Head: "h", MergeBase: "m", Root: "/secret/checkout", Files: []git.ReviewFile{
+		{Path: "docs/edited.md", Status: "modified", ChangedLines: []git.LineRange{{Start: 6, End: 7}, {Start: 20, End: 21}}, HunkLines: []git.LineRange{{Start: 3, End: 12}}},
+		{Path: "docs/unknown.md", Status: "added", ChangedLines: []git.LineRange{{Start: 1, End: 3}}, HunkLines: []git.LineRange{{Start: 1, End: 3}}},
+		{Path: "docs/partial.md", Status: "modified"},
+		{Path: "docs/broken.md", Status: "modified"},
+		{Path: "docs/new-name.md", OldPath: "docs/old-name.md", Status: "renamed"},
+		{Path: "docs/gone.md", Status: "deleted"},
+	}}
+	evidence := func(path, title string, start, end int) *ComparisonEvidence {
+		return &ComparisonEvidence{Path: path, Section: JSONSection{Title: title, HeadingPath: []string{title}, StartLine: start, EndLine: end}}
+	}
+	snapshot := buildJSON(results, cfg)
+	idOf := func(title string) string {
+		for _, f := range snapshot.Files {
+			for _, s := range f.Sections {
+				if s.Title == title {
+					return s.ID
+				}
+			}
+		}
+		panic(title)
+	}
+	comparison := &Comparison{Version: "1.0", Warnings: []string{"some files failed analysis"}, Sections: []ComparisonSection{
+		{ID: idOf("Old"), Status: "matched", Change: "unchanged", FreshnessCause: "unchanged", Before: evidence("docs/edited.md", "Old", 1, 4), After: evidence("docs/edited.md", "Old", 1, 4)},
+		{ID: idOf("Edited"), Status: "matched", Change: "direct", FreshnessCause: "date_changed", Resolved: true, Before: evidence("docs/edited.md", "Edited", 5, 8), After: evidence("docs/edited.md", "Edited", 5, 9)},
+		{ID: idOf("Trimmed"), Status: "matched", Change: "both", FreshnessCause: "unchanged", Before: evidence("docs/edited.md", "Trimmed", 9, 14), After: evidence("docs/edited.md", "Trimmed", 10, 12)},
+		{ID: idOf("Partial"), Status: "matched", Change: "dependency_only", Reason: "incomplete Git history or dependency evidence", Before: evidence("docs/partial.md", "Partial", 1, 2), After: evidence("docs/partial.md", "Partial", 1, 2)},
+		{ID: idOf("Unknown"), Status: "added", After: evidence("docs/unknown.md", "Unknown", 1, 3)},
+		{ID: "section:dropped", Status: "removed", Before: evidence("docs/edited.md", "Dropped", 15, 18)},
+		{ID: "section:gone-b", Status: "removed", Before: evidence("docs/gone.md", "Gone B", 4, 6)},
+		{ID: "section:gone-a", Status: "removed", Before: evidence("docs/gone.md", "Gone A", 1, 3)},
+		{ID: "section:old-name", Status: "unmatched", Reason: "absence is outside the known review scope", Before: evidence("docs/old-name.md", "Moved", 1, 2)},
+	}}
+	impact := &SnippetImpact{
+		Head: SnippetImpactEvidence{Revision: "h", Coverage: DependencyCoverage{Scope: "configured_tree", Status: "partial", UnresolvedReferences: 1, Limitations: []string{"Some references could not be fully resolved."}}},
+		Base: &SnippetImpactEvidence{Revision: "m", Coverage: DependencyCoverage{Scope: "configured_tree", Status: "complete"}},
+		Snippets: []ChangedSnippet{{Path: "snippets/a.mdx", Status: "modified", Head: &ReusableUsage{ReusableID: "reusable:a", Path: "snippets/a.mdx", PageCount: 1, SectionCount: 1,
+			Consumers: []ReusableConsumer{{FileID: "file:x", Path: "docs/other.mdx", SectionID: "section:x", Title: "Other", HeadingPath: []string{"Other"}, StartLine: 3, References: []ReferenceLocation{{Line: 4, Column: 2}}}}}}},
+	}
+	return AgentContextInput{
+		Results: results, Config: cfg, Review: review, Comparison: comparison, SnippetImpact: impact,
+		Selection: AgentSelection{ContentDir: "docs", Profile: cfg.ResolvedProfile.Name, ContentExtensions: cfg.ContentExtensions, ChangedFiles: 9, SelectedFiles: 6,
+			Excluded: []AgentExclusion{{Kind: "outside_content_dir", Count: 2}, {Kind: "extension", Count: 1}}},
+	}
+}
+
+func encodeAgent(t *testing.T, c AgentContext) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := WriteAgentContext(&buf, c); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestAgentContextIncompleteEvidence(t *testing.T) {
+	in := agentFixture()
+	doc := BuildAgentContext(in)
+	if doc.Status != AgentStatusIncomplete || doc.Coverage.Complete {
+		t.Fatalf("status %q complete=%v", doc.Status, doc.Coverage.Complete)
+	}
+	want := []string{"analysis_failed", "comparison_partial", "file_not_analyzed", "history_missing", "history_partial", "snippet_impact_partial"}
+	if !slices.Equal(doc.Coverage.IncompleteReasons, want) {
+		t.Fatalf("incomplete reasons = %v, want %v", doc.Coverage.IncompleteReasons, want)
+	}
+	if c := doc.Coverage; c.AnalyzedFiles != 3 || c.FailedFiles != 1 || c.FilesMissingHistory != 1 || c.FilesPartialHistory != 1 {
+		t.Fatalf("coverage = %+v", c)
+	}
+	paths := []string{}
+	for _, f := range doc.Files {
+		paths = append(paths, f.Path)
+	}
+	if !slices.Equal(paths, []string{"docs/broken.md", "docs/edited.md", "docs/gone.md", "docs/new-name.md", "docs/partial.md", "docs/unknown.md"}) {
+		t.Fatalf("files not sorted by path: %v", paths)
+	}
+	edited := doc.Files[1]
+	if len(edited.TouchedSections) != 2 || edited.TouchedSections[0].Title != "Edited" ||
+		!slices.Equal(edited.TouchedSections[0].Touch.By, []string{"changed_lines", "content_changed"}) ||
+		!slices.Equal(edited.TouchedSections[0].Touch.ChangedLines, []git.LineRange{{Start: 6, End: 7}}) {
+		t.Fatalf("edited section: %+v", edited.TouchedSections)
+	}
+	// Text removed from a section changes its content without a changed head line.
+	trimmed := edited.TouchedSections[1]
+	if trimmed.Title != "Trimmed" || !slices.Equal(trimmed.Touch.By, []string{"content_changed"}) || len(trimmed.Touch.ChangedLines) != 0 {
+		t.Fatalf("trimmed section: %+v", trimmed)
+	}
+	if len(edited.UntouchedSections) != 1 || edited.UntouchedSections[0].Touch != nil || !edited.UntouchedSections[0].AgeEvidence.EffectiveIsStale ||
+		edited.UntouchedSections[0].Comparison.Change != "unchanged" {
+		t.Fatalf("untouched section: %+v", edited.UntouchedSections)
+	}
+	if len(edited.RemovedSections) != 1 || edited.RemovedSections[0].BaseStartLine != 15 {
+		t.Fatalf("removed sections in a modified file: %+v", edited.RemovedSections)
+	}
+	gone := doc.Files[2]
+	if gone.FileID != nil || gone.AnalysisStatus != "not_applicable" || len(gone.RemovedSections) != 2 || gone.RemovedSections[0].Title != "Gone A" {
+		t.Fatalf("deleted file: %+v", gone)
+	}
+	renamed := doc.Files[3]
+	if renamed.OldPath != "docs/old-name.md" || renamed.AnalysisStatus != "missing" || len(renamed.RemovedSections) != 1 ||
+		renamed.RemovedSections[0].Status != "unmatched" || renamed.RemovedSections[0].Reason == "" {
+		t.Fatalf("renamed file: %+v", renamed)
+	}
+	unknown := doc.Files[5]
+	if unknown.HistoryStatus != "missing" || unknown.TouchedSections[0].AgeEvidence.EffectiveAgeDays != nil ||
+		unknown.TouchedSections[0].AgeEvidence.EffectiveIsStale || unknown.TouchedSections[0].Comparison.Status != "added" {
+		t.Fatalf("unknown history must stay unassessed: %+v", unknown)
+	}
+	if doc.Comparison.Status != "partial" || doc.Comparison.Counts != (AgentComparisonCounts{Matched: 4, Added: 1, Removed: 3, Unmatched: 1, Resolved: 1, ContentChanged: 2, DependencyOnly: 1}) {
+		t.Fatalf("comparison summary: %+v", doc.Comparison)
+	}
+	if doc.SnippetImpact.Status != "collected" || doc.SnippetImpact.Base == nil || len(doc.SnippetImpact.Snippets) != 1 ||
+		doc.SnippetImpact.Snippets[0].Head.Consumers[0].Path != "docs/other.mdx" || doc.SnippetImpact.Snippets[0].Base != nil {
+		t.Fatalf("snippet impact: %+v", doc.SnippetImpact)
+	}
+	codes := []string{}
+	for _, d := range doc.Diagnostics {
+		codes = append(codes, d.Code)
+		if d.Code == "zero_matched_files" || d.Code == "scan_exclusions" || d.Code == "extension_skipped" {
+			t.Fatalf("walk diagnostic leaked: %+v", d)
+		}
+	}
+	if !slices.IsSorted(codes) || !slices.Contains(codes, "history_missing") || !slices.Contains(codes, "file_read_failed") {
+		t.Fatalf("diagnostics: %v", codes)
+	}
+	if doc.Selection.Excluded[0].Kind != "extension" {
+		t.Fatalf("exclusions not sorted by kind: %+v", doc.Selection.Excluded)
+	}
+	data := encodeAgent(t, doc)
+	for _, banned := range []string{"/secret", "Writer", `"c1"`, "verdict", "priority", `"severity": "critical"`} {
+		if bytes.Contains(data, []byte(banned)) {
+			t.Fatalf("agent context contains %q:\n%s", banned, data)
+		}
+	}
+}
+
+// Input order must not change a single byte of the document.
+func TestAgentContextDeterministicOrder(t *testing.T) {
+	want := encodeAgent(t, BuildAgentContext(agentFixture()))
+	rng := rand.New(rand.NewSource(1))
+	for i := 0; i < 20; i++ {
+		in := agentFixture()
+		rng.Shuffle(len(in.Review.Files), func(a, b int) { in.Review.Files[a], in.Review.Files[b] = in.Review.Files[b], in.Review.Files[a] })
+		rng.Shuffle(len(in.Results.Files), func(a, b int) { in.Results.Files[a], in.Results.Files[b] = in.Results.Files[b], in.Results.Files[a] })
+		rng.Shuffle(len(in.Comparison.Sections), func(a, b int) {
+			in.Comparison.Sections[a], in.Comparison.Sections[b] = in.Comparison.Sections[b], in.Comparison.Sections[a]
+		})
+		rng.Shuffle(len(in.Selection.Excluded), func(a, b int) {
+			in.Selection.Excluded[a], in.Selection.Excluded[b] = in.Selection.Excluded[b], in.Selection.Excluded[a]
+		})
+		if got := encodeAgent(t, BuildAgentContext(in)); !bytes.Equal(got, want) {
+			t.Fatalf("shuffled input changed the document:\n%s\nwant:\n%s", got, want)
+		}
+	}
+}
+
+func TestAgentContextStatuses(t *testing.T) {
+	empty := func() AgentContextInput {
+		in := agentFixture()
+		in.Results.Files = nil
+		in.Review.Files = []git.ReviewFile{}
+		in.Comparison = &Comparison{Version: "1.0", Warnings: []string{}, Sections: []ComparisonSection{}}
+		in.SnippetImpact = nil
+		in.Selection = AgentSelection{ContentDir: "docs"}
+		return in
+	}
+	for _, tc := range []struct {
+		name    string
+		modify  func(*AgentContextInput)
+		status  string
+		reasons []string
+		snippet string
+	}{
+		{"empty diff", func(in *AgentContextInput) { in.SnippetSkipped = AgentSnippetNoChanges }, AgentStatusNoChanges, nil, AgentSnippetNoChanges},
+		{"default skip reason", func(in *AgentContextInput) { in.Selection.ChangedFiles = 1 }, AgentStatusNoChanges, nil, AgentSnippetNotConfigured},
+		{"disabled with changes", func(in *AgentContextInput) {
+			in.Selection.ChangedFiles = 1
+			in.SnippetSkipped = AgentSnippetDisabled
+		}, AgentStatusIncomplete, []string{"snippet_impact_disabled"}, AgentSnippetDisabled},
+		{"disabled without changes", func(in *AgentContextInput) { in.SnippetSkipped = AgentSnippetDisabled }, AgentStatusNoChanges, nil, AgentSnippetDisabled},
+		{"repository metadata", func(in *AgentContextInput) {
+			in.Results.Repositories = []analyzer.Repository{{ID: "repo:x", Path: ".", Status: "partial"}}
+		}, AgentStatusIncomplete, []string{"repository_metadata_unavailable"}, AgentSnippetNotConfigured},
+		{"comparison unavailable", func(in *AgentContextInput) { in.Comparison = nil }, AgentStatusIncomplete, []string{"comparison_unavailable"}, AgentSnippetNotConfigured},
+		{"impact unavailable", func(in *AgentContextInput) {
+			in.SnippetImpact = &SnippetImpact{Head: SnippetImpactEvidence{Coverage: impactCoverage(nil)}, Snippets: []ChangedSnippet{}}
+		}, AgentStatusIncomplete, []string{"snippet_impact_unavailable"}, agentSnippetUnavailable},
+		{"snippet only", func(in *AgentContextInput) {
+			in.SnippetImpact = &SnippetImpact{Head: SnippetImpactEvidence{Coverage: DependencyCoverage{Scope: "configured_tree", Status: "complete"}},
+				Snippets: []ChangedSnippet{{Path: "snippets/a.mdx", Status: "deleted", Base: &ReusableUsage{PageCount: 1, SectionCount: 1}}}}
+		}, AgentStatusReviewed, nil, agentSnippetCollected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := empty()
+			tc.modify(&in)
+			doc := BuildAgentContext(in)
+			reasons := doc.Coverage.IncompleteReasons
+			if doc.Status != tc.status || !slices.Equal(reasons, append([]string{}, tc.reasons...)) || doc.SnippetImpact.Status != tc.snippet {
+				t.Fatalf("status %q reasons %v snippet %q, want %q %v %q", doc.Status, reasons, doc.SnippetImpact.Status, tc.status, tc.reasons, tc.snippet)
+			}
+		})
+	}
+}
+
+func TestAgentContextFailureDocument(t *testing.T) {
+	doc := AgentContextFailure(git.ReviewShallowHistory, "", "abc123")
+	data := encodeAgent(t, doc)
+	var decoded map[string]json.RawMessage
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"schema", "version", "status", "error", "tool", "revisions", "analysis", "selection", "files", "comparison", "snippet_impact", "coverage", "diagnostics"} {
+		if _, ok := decoded[key]; !ok {
+			t.Fatalf("failure document lacks %q:\n%s", key, data)
+		}
+	}
+	if doc.Status != AgentStatusFailed || doc.Error.Code != "shallow_history" || !strings.Contains(doc.Error.Message, "fetch-depth: 0") ||
+		doc.Tool.Version != nil || *doc.Tool.BuildRevision != "abc123" || string(decoded["files"]) != "[]" || string(decoded["revisions"]) != "null" {
+		t.Fatalf("failure document:\n%s", data)
+	}
+	if unknown := AgentContextFailure("something new", "", ""); unknown.Error.Code != "review_failed" {
+		t.Fatalf("unknown code kept: %+v", unknown.Error)
+	}
+	for code := range agentErrorMessages {
+		if msg := AgentContextFailure(code, "", "").Error.Message; strings.ContainsAny(msg, `/\`) && code != git.ReviewShallowHistory {
+			t.Fatalf("message for %s may look like a path: %q", code, msg)
+		}
+	}
+}
+
+func TestAgentContextHelpers(t *testing.T) {
+	ranges := []git.LineRange{{Start: 1, End: 2}, {Start: 5, End: 9}, {Start: 12, End: 12}}
+	if got := intersectRanges(ranges, 2, 6); !slices.Equal(got, []git.LineRange{{Start: 2, End: 2}, {Start: 5, End: 6}}) {
+		t.Fatalf("intersect = %v", got)
+	}
+	if got := intersectRanges(nil, 1, 3); got == nil || len(got) != 0 {
+		t.Fatalf("empty intersection must be an empty array: %#v", got)
+	}
+	a, b := "a", "b"
+	one, two := 1, 2
+	if compareOptional(nil, nil) != 0 || compareOptional(nil, &a) != -1 || compareOptional(&a, nil) != 1 || compareOptional(&a, &b) != -1 {
+		t.Fatal("compareOptional")
+	}
+	if compareOptionalInt(nil, nil) != 0 || compareOptionalInt(nil, &one) != -1 || compareOptionalInt(&one, nil) != 1 || compareOptionalInt(&two, &one) != 1 {
+		t.Fatal("compareOptionalInt")
+	}
+	if agentUsage(nil) != nil {
+		t.Fatal("absent usage must stay null")
+	}
+}

@@ -1,0 +1,156 @@
+{
+  "schema": "rustydocs.agent-context",
+  "version": "1.0",
+  "status": "incomplete",
+  "error": null,
+  "tool": "<tool>",
+  "revisions": {
+    "base": "<commit>",
+    "head": "<commit>",
+    "merge_base": "<commit>"
+  },
+  "analysis": {
+    "generated_at": "2026-06-01T00:00:00Z",
+    "threshold_days": 90
+  },
+  "selection": {
+    "content_dir": "docs",
+    "profile": "mintlify",
+    "content_extensions": [
+      ".md",
+      ".mdx"
+    ],
+    "changed_files": 1,
+    "selected_files": 1,
+    "excluded": []
+  },
+  "files": [
+    {
+      "path": "docs/guide.mdx",
+      "status": "modified",
+      "file_id": "file:032b674754585cfa6fb26f3ff3733797a79d84b642e25bf7a71fdea7bbba9c04",
+      "analysis_status": "analyzed",
+      "history_status": "available",
+      "changed_lines": [
+        {
+          "start": 3,
+          "end": 3
+        }
+      ],
+      "hunk_lines": [
+        {
+          "start": 1,
+          "end": 3
+        }
+      ],
+      "touched_sections": [
+        {
+          "id": "section:edd6a9bec4161e7d640c808d12b7452ca63c1f749a9bff905e508c5575855699",
+          "title": "Guide",
+          "heading_path": [
+            "Guide"
+          ],
+          "start_line": 1,
+          "end_line": 3,
+          "touch": {
+            "by": [
+              "changed_lines",
+              "content_changed"
+            ],
+            "changed_lines": [
+              {
+                "start": 3,
+                "end": 3
+              }
+            ]
+          },
+          "age_evidence": {
+            "own_last_change": "2026-05-30T12:00:00Z",
+            "own_age_days": 1,
+            "own_is_stale": false,
+            "effective_last_change": "2026-05-30T12:00:00Z",
+            "effective_age_days": 1,
+            "effective_is_stale": false,
+            "made_fresh_by_reusables": false,
+            "dependency_evidence_incomplete": true,
+            "freshness_sources": [
+              {
+                "kind": "own"
+              }
+            ]
+          },
+          "dependencies": [
+            {
+              "reference": "missing.mdx",
+              "line": 3,
+              "status": "unresolved",
+              "paths": []
+            }
+          ],
+          "comparison": {
+            "status": "matched",
+            "change": "direct",
+            "freshness_cause": "date_changed",
+            "resolved": false,
+            "reason": "incomplete Git history or dependency evidence"
+          }
+        }
+      ],
+      "untouched_sections": [],
+      "removed_sections": []
+    }
+  ],
+  "comparison": {
+    "status": "partial",
+    "counts": {
+      "matched": 1,
+      "added": 0,
+      "removed": 0,
+      "unmatched": 0,
+      "resolved": 0,
+      "content_changed": 1,
+      "dependency_only": 0
+    },
+    "warnings": []
+  },
+  "snippet_impact": {
+    "status": "collected",
+    "head": {
+      "scope": "configured_tree",
+      "status": "partial",
+      "analyzed_files": 1,
+      "failed_files": 0,
+      "unresolved_references": 1,
+      "partial_references": 0,
+      "limitations": [
+        "Some references could not be fully resolved."
+      ]
+    },
+    "base": null,
+    "snippets": []
+  },
+  "coverage": {
+    "complete": false,
+    "incomplete_reasons": [
+      "comparison_partial",
+      "dependency_evidence_incomplete",
+      "snippet_impact_partial"
+    ],
+    "analyzed_files": 1,
+    "failed_files": 0,
+    "files_missing_history": 0,
+    "files_partial_history": 0,
+    "sections_with_incomplete_dependencies": 1
+  },
+  "diagnostics": [
+    {
+      "code": "reusable_unresolved",
+      "severity": "warning",
+      "message": "Reusable reference has no resolved history",
+      "path": "docs/guide.mdx",
+      "section_id": "section:edd6a9bec4161e7d640c808d12b7452ca63c1f749a9bff905e508c5575855699",
+      "reference": "missing.mdx",
+      "line": 3
+    }
+  ]
+}

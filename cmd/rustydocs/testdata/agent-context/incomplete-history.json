@@ -1,0 +1,18 @@
+{
+  "schema": "rustydocs.agent-context",
+  "version": "1.0",
+  "status": "failed",
+  "error": {
+    "code": "shallow_history",
+    "message": "The repository is a shallow clone. Fetch full history (fetch-depth: 0) and rerun. See stderr for details."
+  },
+  "tool": "<tool>",
+  "revisions": null,
+  "analysis": null,
+  "selection": null,
+  "files": [],
+  "comparison": null,
+  "snippet_impact": null,
+  "coverage": null,
+  "diagnostics": []
+}

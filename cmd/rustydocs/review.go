@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -126,7 +127,10 @@ func writeAtomicOutput(dir *os.Root, name string, write func(io.Writer) error) e
 	return dir.Rename(temporary, name)
 }
 
-func runReview(argv []string, stdout, stderr io.Writer) error {
+// reviewNow is the review analysis clock. Tests pin it for golden output.
+var reviewNow = time.Now
+
+func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	fs := flag.NewFlagSet("rustydocs review", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	base := fs.String("base", "", "Base revision (required)")
@@ -139,11 +143,28 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	profile := fs.String("profile", "", "Documentation profile")
 	extensions := fs.String("extensions", "", "Comma-separated content extensions")
 	excludePaths := fs.String("exclude-paths", "", "Comma-separated file paths, relative to the content directory, to exclude exactly; appended to the configuration's exclude_paths")
+	agentContext := fs.Bool("agent-context", false, "Write one compact agent context JSON document to stdout; status messages go to stderr")
 	if err := fs.Parse(argv); err != nil {
 		return err
 	}
+	// In agent context mode stdout carries exactly one JSON document, so
+	// report file locations go to stderr and a failure is still a document.
+	notices := stdout
+	contextWritten := false
+	if *agentContext {
+		notices = stderr
+		defer func() {
+			if err != nil && !contextWritten {
+				v, c, _ := buildInfo()
+				v, c = reportBuildInfo(v, c)
+				if writeErr := report.WriteAgentContext(stdout, report.AgentContextFailure(reviewFailureCode(err), v, c)); writeErr != nil {
+					err = errors.Join(err, writeErr)
+				}
+			}
+		}()
+	}
 	if fs.NArg() != 0 || *base == "" || *head == "" {
-		return fmt.Errorf("review requires --base and --head and no positional arguments")
+		return reviewFailed("invalid_arguments", fmt.Errorf("review requires --base and --head and no positional arguments"))
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -157,7 +178,7 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	cmd.Dir = cwd
 	raw, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("find repository: %w", err)
+		return reviewFailed("repository_unavailable", fmt.Errorf("find repository: %w", err))
 	}
 	repo, err := filepath.EvalSymlinks(strings.TrimSuffix(string(raw), "\n"))
 	if err != nil {
@@ -167,7 +188,7 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	if *configPath != "" {
 		cfg, err = config.LoadConfig(*configPath)
 		if err != nil {
-			return fmt.Errorf("unable to load trusted config: %w", err)
+			return reviewFailed("configuration_invalid", fmt.Errorf("unable to load trusted config: %w", err))
 		}
 	}
 	if *content != "" {
@@ -191,7 +212,7 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	if *excludePaths != "" {
 		paths, err := config.ParseExcludePathsFlag(*excludePaths)
 		if err != nil {
-			return err
+			return reviewFailed("invalid_arguments", err)
 		}
 		cfg.ExcludePaths = append(cfg.ExcludePaths, paths...)
 	}
@@ -199,7 +220,7 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	cfg.FileLevelOnly = false
 	cfg.ParagraphLevel = false
 	if err := cfg.Validate(); err != nil {
-		return err
+		return reviewFailed("configuration_invalid", err)
 	}
 	rv, err := git.PrepareReview(cwd, *base, *head)
 	if err != nil {
@@ -217,15 +238,15 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 		}
 		return rv.Directory(rel)
 	}); err != nil {
-		return err
+		return reviewFailed("configuration_invalid", err)
 	}
 	if info, err := os.Stat(cfg.ContentDir); err != nil {
-		return fmt.Errorf("cannot open review content directory: %w", err)
+		return reviewFailed("configuration_invalid", fmt.Errorf("cannot open review content directory: %w", err))
 	} else if !info.IsDir() {
-		return fmt.Errorf("review content path %q is not a directory", cfg.ContentDir)
+		return reviewFailed("configuration_invalid", fmt.Errorf("review content path %q is not a directory", cfg.ContentDir))
 	}
 	if err := cfg.ApplyProfile(); err != nil {
-		return err
+		return reviewFailed("configuration_invalid", err)
 	}
 	cfg.Normalize()
 	candidates := rv.Files
@@ -233,17 +254,20 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	filtered := make([]git.ReviewFile, 0, len(rv.Files))
 	// Each change is judged by its head path (a deletion by the deleted
 	// path); a rename's old path only marks an exclude_paths entry as
-	// matched. The selector counts what it drops for the coverage (#103).
+	// matched. The selector counts what it drops for the coverage (#103)
+	// and names the rule that dropped it for the agent context (#104).
 	selection, err := analyzer.NewReviewSelector(cfg)
 	if err != nil {
-		return err
+		return reviewFailed("configuration_invalid", err)
 	}
+	excluded := map[string]int{}
 	for _, f := range rv.Files {
 		if f.OldPath != "" {
 			selection.Note(filepath.Join(rv.Root, filepath.FromSlash(f.OldPath)))
 		}
 		p := filepath.Join(rv.Root, filepath.FromSlash(f.Path))
-		if !selection.Select(p) {
+		if kind := selection.Classify(p); kind != "" {
+			excluded[kind]++
 			continue
 		}
 		filtered = append(filtered, f)
@@ -256,14 +280,16 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	if err := rv.PopulateRanges(); err != nil {
 		return err
 	}
+	// Agent context always summarizes the merge-base comparison.
+	wantComparison := *compare || *agentContext
 	var results *analyzer.Results
-	if *compare {
-		results, err = analyzer.AnalyzeReviewAt(cfg, selected, rv.Root, time.Now())
+	if wantComparison {
+		results, err = analyzer.AnalyzeReviewAt(cfg, selected, rv.Root, reviewNow())
 	} else {
 		results, err = analyzer.AnalyzeSelected(cfg, selected)
 	}
 	if err != nil {
-		return fmt.Errorf("unable to analyze review: %w", err)
+		return reviewFailed("analysis_failed", fmt.Errorf("unable to analyze review: %w", err))
 	}
 	// Changed pages the selection dropped never reach the analysis walk, so
 	// record them for the report's coverage (#103).
@@ -280,21 +306,28 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	needsBaseImpact := indexDependencies && needsBaseDependencies(candidates)
 	var before *git.Review
 	var beforeConfig *config.Config
-	if *compare || needsBaseImpact {
+	if wantComparison || needsBaseImpact {
 		before, err = rv.PrepareBefore()
 		if err == nil {
 			defer before.Close()
 			beforeConfig, err = mergeBaseConfig(cfg, rv.Root, before.Root)
 		}
 		if err != nil && *compare {
-			return fmt.Errorf("unable to prepare merge-base comparison: %w", err)
+			return reviewFailed("comparison_failed", fmt.Errorf("unable to prepare merge-base comparison: %w", err))
 		}
 	}
-	if *compare {
+	if wantComparison && beforeConfig != nil {
 		comparison, err = compareReview(before, beforeConfig, rv, cfg, candidates, results)
-		if err != nil {
-			return fmt.Errorf("unable to compare review: %w", err)
+		if err != nil && *compare {
+			return reviewFailed("comparison_failed", fmt.Errorf("unable to compare review: %w", err))
 		}
+		if err != nil {
+			// The agent context reports the missing comparison as incomplete evidence.
+			fmt.Fprintln(stderr, "Warning: unable to compare the merge base and head")
+			comparison = nil
+		}
+	} else if wantComparison {
+		fmt.Fprintln(stderr, "Warning: unable to prepare the merge-base comparison")
 	}
 	if indexDependencies {
 		headIndex := scanReviewDependencies(cfg, rv, results.GeneratedAt, stderr)
@@ -310,33 +343,41 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	}
 	outputRoot, err := openReviewOutput(cwd, repo, cfg.OutputDir)
 	if err != nil {
-		return fmt.Errorf("unable to open review output directory: %w", err)
+		return reviewFailed("output_failed", fmt.Errorf("unable to open review output directory: %w", err))
 	}
 	defer func() { _ = outputRoot.Close() }()
 	if err := writeAtomicOutput(outputRoot, "review.json", func(w io.Writer) error {
 		return report.WriteReviewJSON(w, results, cfg, rv, impact)
 	}); err != nil {
-		return fmt.Errorf("unable to write review report: %w", err)
+		return reviewFailed("output_failed", fmt.Errorf("unable to write review report: %w", err))
 	}
-	fmt.Fprintf(stdout, "Review report generated: %s\n", filepath.Join(cfg.OutputDir, "review.json"))
-	if comparison != nil {
+	fmt.Fprintf(notices, "Review report generated: %s\n", filepath.Join(cfg.OutputDir, "review.json"))
+	if comparison != nil && *compare {
 		if err := writeAtomicOutput(outputRoot, "comparison.json", func(w io.Writer) error {
 			return encodeComparison(w, comparison)
 		}); err != nil {
-			return fmt.Errorf("unable to write comparison report: %w", err)
+			return reviewFailed("output_failed", fmt.Errorf("unable to write comparison report: %w", err))
 		}
-		fmt.Fprintf(stdout, "Comparison report generated: %s\n", filepath.Join(cfg.OutputDir, "comparison.json"))
+		fmt.Fprintf(notices, "Comparison report generated: %s\n", filepath.Join(cfg.OutputDir, "comparison.json"))
 	}
 	const impactName = "snippet-impact.md"
 	if impact != nil || hasGeneratedImpact(outputRoot, impactName) {
 		if err := writeAtomicOutput(outputRoot, impactName, func(w io.Writer) error {
 			return report.WriteSnippetImpactMarkdown(w, impact)
 		}); err != nil {
-			return fmt.Errorf("unable to write snippet impact report: %w", err)
+			return reviewFailed("output_failed", fmt.Errorf("unable to write snippet impact report: %w", err))
 		}
 		if impact != nil {
-			fmt.Fprintf(stdout, "Snippet impact report generated: %s\n", filepath.Join(cfg.OutputDir, impactName))
+			fmt.Fprintf(notices, "Snippet impact report generated: %s\n", filepath.Join(cfg.OutputDir, impactName))
 		}
+	}
+	if *agentContext {
+		// Never follow a partially written document with a failure document.
+		contextWritten = true
+		return writeAgentContext(stdout, agentContextInput{
+			results: results, cfg: cfg, review: rv, comparison: comparison, impact: impact,
+			candidates: candidates, excluded: excluded, snippetImpact: *snippetImpact,
+		})
 	}
 	return nil
 }
