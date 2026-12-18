@@ -239,3 +239,59 @@ func TestComparePreservesLegacySectionFieldOmission(t *testing.T) {
 		}
 	}
 }
+
+// TestCompareSnapshotWithoutExcludePaths: a snapshot written before #103 has
+// no config.exclude_paths, which decodes as nil, while a new one writes [].
+// Both mean "no exact-path exclusions", so the comparison must not warn that
+// the configuration differs, and a removed section must stay removed rather
+// than becoming unmatched for a configuration that may hide it.
+func TestCompareSnapshotWithoutExcludePaths(t *testing.T) {
+	const legacy = `{"version":"2.0","generated_at":"2026-01-01T00:00:00Z",` +
+		`"config":{"threshold_days":90,"content_dir":{"repository_id":null,"path":"docs"},"profile":"markdown",` +
+		`"content_extensions":[".md"],"exclude_patterns":[],"exclude_dirs":[],"no_default_excludes":false,` +
+		`"reusables":{"dir":null,"patterns":[],"extensions":[],"resolver":"none","import_map":false}},` +
+		`"files":[{"path":"docs/gone.md","content_path":"gone.md","analysis_status":"analyzed","history_status":"available",` +
+		`"sections":[{"id":"gone","heading_path":["Gone"]}]}]}`
+	modern := strings.Replace(legacy, `"exclude_dirs":[]`, `"exclude_dirs":[],"exclude_paths":[]`, 1)
+	modern = strings.Replace(modern, `"files":[{"path":"docs/gone.md","content_path":"gone.md","analysis_status":"analyzed","history_status":"available",`+
+		`"sections":[{"id":"gone","heading_path":["Gone"]}]}]`, `"files":[]`, 1)
+	if !strings.Contains(modern, `"exclude_paths":[]`) || strings.Contains(modern, "gone") {
+		t.Fatalf("fixture edit failed: %s", modern)
+	}
+	var before, after JSONReport
+	if err := json.Unmarshal([]byte(legacy), &before); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(modern), &after); err != nil {
+		t.Fatal(err)
+	}
+	if before.Config.ExcludePaths != nil || after.Config.ExcludePaths == nil {
+		t.Fatalf("fixtures should decode nil and empty: %#v / %#v", before.Config.ExcludePaths, after.Config.ExcludePaths)
+	}
+	for _, pair := range [][2]*JSONReport{{&before, &after}, {&after, &before}} {
+		c, err := Compare(pair[0], pair[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(c.Warnings) != 0 {
+			t.Errorf("warnings = %q, want none", c.Warnings)
+		}
+		want := "removed"
+		if pair[0] == &after {
+			want = "added"
+		}
+		if len(c.Sections) != 1 || c.Sections[0].Status != want || c.Sections[0].Reason != "" {
+			t.Errorf("sections = %+v, want one %s section with no reason", c.Sections, want)
+		}
+	}
+
+	// A genuinely different list still marks the configurations incompatible.
+	after.Config.ExcludePaths = []string{"gone.md"}
+	c, err := Compare(&before, &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Warnings) == 0 || c.Sections[0].Status != "unmatched" {
+		t.Errorf("a new exclusion should make the absence uncertain: %+v", c)
+	}
+}
