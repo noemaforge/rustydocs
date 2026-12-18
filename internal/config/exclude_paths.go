@@ -41,8 +41,9 @@ const (
 // "\\server\share\x.md", and the Windows drive-relative "C:x.md" — so a
 // POSIX file literally named "a:notes.md" at the content root cannot be named
 // either, on any OS); one that escapes the content directory once cleaned
-// ("../x.md"); one naming the content directory itself ("."); and one that
-// names a directory — a trailing separator ("guides/") or a final "." or ".."
+// ("../x.md"); one naming the content directory itself ("."); one that only
+// cleaning turns into a rejected form ("./C:x.md", "./ x.md"), so that the
+// result is always a fixed point; and one that names a directory — a trailing separator ("guides/") or a final "." or ".."
 // segment ("guides/.", "guides/x/..") — which is exclude_dirs' job.
 func NormalizeExcludePath(raw string) (string, error) {
 	p := strings.TrimSpace(raw)
@@ -63,6 +64,14 @@ func NormalizeExcludePath(raw string) (string, error) {
 	case last == "" || last == "." || last == "..":
 		return "", errors.New("names a directory; " +
 			"exclude_paths names files (use exclude_dirs or exclude_patterns for a directory)")
+	// Cleaning can expose a form the checks above reject in raw input
+	// ("./C:x.md" is "C:x.md", "./ x.md" is " x.md"). Judge the cleaned
+	// path too, so every accepted entry normalises to itself.
+	case hasVolumePrefix(cleaned):
+		return "", errors.New("is absolute; entries are paths relative to the content directory")
+	case cleaned != strings.TrimSpace(cleaned):
+		return "", errors.New("begins with whitespace once cleaned; " +
+			"surrounding whitespace is trimmed, so such a name cannot be given")
 	}
 	return cleaned, nil
 }
