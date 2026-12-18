@@ -24,6 +24,7 @@ Use a full Git checkout for blame and section comparisons. Section age helps pri
 - [CLI reference](cli/): Look up command-line flags and analysis options.
 - [Configuration](configuration/): Find JSON settings for scope, thresholds, extensions, and exclusions, including exact file paths.
 - [JSON reference](json/): Query scan records, diff ranges, section comparisons, and the agent context.
+- [Release notes](release-notes/): See what changed in each release and what to check when upgrading.
 - [JSON 2.0 contract in Markdown](https://raw.githubusercontent.com/noemaforge/rustydocs/main/docs/json-v2.md): Read the scan schema, section identity and fingerprint rules, and comparison format.
 - [Agent context 1.0 in Markdown](https://raw.githubusercontent.com/noemaforge/rustydocs/main/docs/agent-context.md): Read the compact review document that `rustydocs review --agent-context` prints for reviewer agents.
 

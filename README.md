@@ -159,7 +159,7 @@ rustydocs --content-dir ./docs --threshold-days 180
 
 ## Review changed documentation
 
-Review mode is available in development builds. From a full Git checkout,
+Review mode is available since v0.9.0. From a full Git checkout,
 run it with the two revisions and a trusted configuration file.
 
 ```bash
