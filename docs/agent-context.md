@@ -67,9 +67,13 @@ binary, not by run.
 
 ## Paths
 
-Every path is relative to the repository root and uses `/`. The document
-never contains absolute checkout, output or temporary snapshot paths. It
-contains no document bodies and no commit authors.
+Every path is relative to the repository root and uses `/`, with two
+exceptions that echo configuration: the `selection.exclude_paths` entries, and
+the `reference` of an `exclude_path_unmatched` diagnostic, are relative to
+`selection.content_dir`, exactly as they are written in the configuration and
+in `review.json`. The document never contains absolute checkout, output or
+temporary snapshot paths. It contains no document bodies and no commit
+authors.
 
 ## Fields
 
@@ -104,15 +108,30 @@ the diff between `merge_base` and `head`.
 - `content_dir`: the configured content directory, relative to the repository.
 - `profile`: the resolved documentation profile.
 - `content_extensions`: the extensions selected as pages.
+- `exclude_paths`, `exclude_dirs`, `exclude_patterns` and
+  `no_default_excludes`: the effective selection rules, with the names and
+  normalization of the `config` object in `review.json`. `exclude_paths` is
+  normalized, sorted and de-duplicated, and includes entries that matched
+  nothing; an entry that matched nothing also adds an `exclude_path_unmatched`
+  [diagnostic](#diagnostics).
 - `changed_files`: regular files added, modified, renamed or deleted between
   `merge_base` and `head`. Symlinks and submodules are not counted.
 - `selected_files`: changed paths reviewed as pages, including deletions and
   pages renamed out of the selection.
 - `excluded`: objects with `kind` and `count`. Each unselected path counts once,
   under the first rule that rejected it, so `changed_files` equals
-  `selected_files` plus the sum of the counts. Kinds include
-  `outside_content_dir`, `extension`, `exclude_patterns`, `exclude_dirs`,
-  `default_excludes` and `other`. Treat unknown kinds as additional rules.
+  `selected_files` plus the sum of the counts. Rules are tried in the order
+  of the content walk: `outside_content_dir`; then each ancestor directory
+  from the top, `exclude_dirs` before `default_excludes` at each level; then
+  `extension`; then `exclude_paths`; then `exclude_patterns`. An
+  `exclude_dirs` entry that matches the file's own path is tried last and is
+  also reported as `exclude_dirs`. Treat unknown kinds as additional rules.
+  A page renamed onto a rejected path is not counted here: it is a
+  `moved_out` file. `review.json` counts it, so its
+  `coverage.path_excluded_files` equals the `exclude_paths` count plus the
+  `moved_out` files whose new path `exclude_paths` names, and
+  `coverage.excluded_files` likewise counts such pages that
+  `exclude_patterns` rejected.
 
 ### `files`
 
@@ -122,13 +141,15 @@ One entry per selected page.
   - `added`, `modified` and `deleted`.
   - `renamed`: both paths are selected.
   - `moved_in`: renamed from a path the selection rejects, such as a page
-    moved into the content directory. The page is reviewed like an added
-    page: `changed_lines` and `hunk_lines` cover the whole page, every
-    section is touched and its comparison status is `added`.
+    moved into the content directory or from a path `exclude_paths` names.
+    The page is reviewed like an added page: `changed_lines` and
+    `hunk_lines` cover the whole page, every section is touched and its
+    comparison status is `added`.
   - `moved_out`: renamed to a path the selection rejects, such as a page
-    moved out of the content directory. `path` is the new, unselected path
-    and `old_path` the page that left. It is reviewed like a deletion: its
-    merge-base sections are in `removed_sections`.
+    moved out of the content directory or onto a path `exclude_paths`
+    names. `path` is the new, unselected path and `old_path` the page that
+    left. It is reviewed like a deletion: its merge-base sections are in
+    `removed_sections`.
 - `file_id`: the JSON 2.0 file ID, or `null` for a deleted or `moved_out`
   page.
 - `analysis_status`: `analyzed` or `failed`; `missing` when a selected page was
@@ -313,7 +334,10 @@ file ID: `code`, `severity`, `message`, nullable `path`, `section_id`,
 `reference` and `line`. Diagnostics are not filtered by scope, so a
 diagnostic can describe a section the change did not reach. Diagnostics about the whole content walk
 (`zero_matched_files`, `extension_skipped`, `scan_exclusions`) are replaced by
-`selection`. Comparison warnings and snippet coverage limitations stay in
+`selection`. `exclude_path_unmatched` is kept: its `reference` is an
+`exclude_paths` entry that named no file of the head revision and no changed
+path, including a deleted page or a rename's old path. It is a warning about
+the configuration, never an evidence gap, and it never changes `status`. Comparison warnings and snippet coverage limitations stay in
 their own blocks.
 
 ## Handing the document to an agent

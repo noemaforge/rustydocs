@@ -20,6 +20,10 @@
       ".md",
       ".markdown"
     ],
+    "exclude_paths": [],
+    "exclude_dirs": [],
+    "exclude_patterns": [],
+    "no_default_excludes": false,
     "changed_files": 1,
     "selected_files": 1,
     "excluded": []

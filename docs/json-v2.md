@@ -274,7 +274,11 @@ extension adds one `exclude_path_unmatched` warning; it never fails the run. In
 `review.json` an entry is also matched when it names any changed path,
 including a deleted page or a rename's old path, or a symlink the pinned head
 snapshot leaves out (a scan visits a symlink as a file), so a page counted as
-path-excluded is never also reported unmatched.
+path-excluded is never also reported unmatched. The
+[agent context](agent-context.md) `selection.excluded` counts come from the
+same decisions, with one difference: a page renamed from a selected path onto
+an excluded one is counted here, by its new path, but listed there as a
+`moved_out` file rather than as an exclusion.
 Git-ignored files count allowed-extension files surviving directory and file
 exclusions.
 Extension-skipped files count visited known documentation extensions outside the

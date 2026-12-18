@@ -7,7 +7,18 @@ import (
 	"github.com/noemaforge/rustydocs/internal/config"
 )
 
-func TestReviewExclusionKind(t *testing.T) {
+// kindOf names the rule a fresh selector applies to path, recording nothing.
+func kindOf(t *testing.T, cfg *config.Config, path string) string {
+	t.Helper()
+	s, err := NewReviewSelector(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, kind := s.classify(path, false)
+	return kind
+}
+
+func TestReviewSelector_ExclusionKind(t *testing.T) {
 	root := t.TempDir()
 	cfg := config.DefaultConfig()
 	cfg.ContentDir = filepath.Join(root, "docs")
@@ -41,13 +52,72 @@ func TestReviewExclusionKind(t *testing.T) {
 		// a directory before it looks at the files inside.
 		{"docs/node_modules/logo.png", ExclusionDefault},
 	} {
-		if got := ReviewExclusionKind(cfg, filepath.Join(root, filepath.FromSlash(tc.path))); got != tc.want {
+		if got := kindOf(t, cfg, filepath.Join(root, filepath.FromSlash(tc.path))); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.path, got, tc.want)
 		}
 	}
 	// With the default rules off, a vendored path is selected again.
 	cfg.NoDefaultExcludes = true
-	if got := ReviewExclusionKind(cfg, filepath.Join(root, "docs", "node_modules", "readme.md")); got != "" {
+	if got := kindOf(t, cfg, filepath.Join(root, "docs", "node_modules", "readme.md")); got != "" {
 		t.Errorf("no-default-excludes: got %q", got)
+	}
+}
+
+// TestReviewSelector_ClassifyAgreesWithSelect: the exclusion kind and the
+// coverage counters come from one decision, so Classify and Select record the
+// same counts and the kind is empty exactly when the candidate is selected
+// (#104 on top of #103).
+func TestReviewSelector_ClassifyAgreesWithSelect(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.DefaultConfig()
+	cfg.ContentDir = root
+	cfg.Profile = "mintlify"
+	cfg.ExcludeDirs = []string{"private", "own.mdx"}
+	cfg.ExcludePatterns = []string{"drafts/**"}
+	cfg.ExcludePaths = []string{"index.mdx", "drafts/a.md", "own.mdx"}
+	if err := cfg.ApplyProfile(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path string
+		want string
+		dec  reviewDecision
+	}{
+		{"index.mdx", ExclusionPaths, reviewPathExcluded},
+		{"guides/index.mdx", "", reviewIncluded},
+		{"private/x.md", ExclusionDirs, reviewDirExcluded},
+		{"node_modules/x.md", ExclusionDefault, reviewDirExcluded},
+		{"drafts/a.md", ExclusionPaths, reviewPathExcluded},
+		{"drafts/b.md", ExclusionPatterns, reviewPatternExcluded},
+		{"own.mdx", ExclusionPaths, reviewPathExcluded},
+		// exclude_dirs matching the file's own path is a shouldExclude
+		// rejection, counted with the patterns but named exclude_dirs.
+		{"x/own.mdx", ExclusionDirs, reviewPatternExcluded},
+		{"logo.png", ExclusionExtension, reviewOutside},
+		{"../escape.md", ExclusionOutsideContentDir, reviewOutside},
+	} {
+		p := filepath.Join(root, filepath.FromSlash(tc.path))
+		classifier, err := NewReviewSelector(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		selector, err := NewReviewSelector(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dec, kind := classifier.classify(p, false)
+		if kind != tc.want || dec != tc.dec {
+			t.Errorf("classify(%s) = %v, %q; want %v, %q", tc.path, dec, kind, tc.dec, tc.want)
+		}
+		if got := classifier.Classify(p); got != tc.want {
+			t.Errorf("Classify(%s) = %q, want %q", tc.path, got, tc.want)
+		}
+		if got := selector.Select(p); got != (tc.want == "") {
+			t.Errorf("Select(%s) = %v, want %v", tc.path, got, tc.want == "")
+		}
+		if classifier.pathExcluded != selector.pathExcluded || classifier.patternExcluded != selector.patternExcluded {
+			t.Errorf("%s: Classify counted %d/%d, Select %d/%d", tc.path,
+				classifier.pathExcluded, classifier.patternExcluded, selector.pathExcluded, selector.patternExcluded)
+		}
 	}
 }

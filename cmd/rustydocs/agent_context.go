@@ -89,7 +89,9 @@ type agentContextInput struct {
 	// without recording, whether a rename's old path was selectable.
 	selection *analyzer.ReviewSelector
 	// movedOut are renames from a selected page to an unselected path.
-	movedOut      []git.ReviewFile
+	movedOut []git.ReviewFile
+	// excluded counts the other unselected changes by the kind
+	// selection.Classify named.
 	excluded      map[string]int
 	snippetImpact bool
 }
@@ -140,9 +142,17 @@ func agentContextDocument(in agentContextInput) (report.AgentContext, error) {
 	if err != nil {
 		return report.AgentContext{}, err
 	}
+	// The effective selection, normalised as review.json's config echoes it
+	// (#103). The selector was built from the same call, so it cannot fail.
+	effective, err := in.cfg.Selection()
+	if err != nil {
+		return report.AgentContext{}, err
+	}
 	selection := report.AgentSelection{
 		ContentDir: contentDir, Profile: in.cfg.ResolvedProfile.Name,
-		ContentExtensions: in.cfg.ContentExtensions,
+		ContentExtensions: effective.ContentExtensions, ExcludePaths: effective.ExcludePaths,
+		ExcludeDirs: effective.ExcludeDirs, ExcludePatterns: effective.ExcludePatterns,
+		NoDefaultExcludes: effective.NoDefaultExcludes,
 		ChangedFiles:      len(in.candidates), SelectedFiles: len(review.Files),
 	}
 	for kind, count := range in.excluded {

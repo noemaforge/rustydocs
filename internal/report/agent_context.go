@@ -76,10 +76,16 @@ type AgentAnalysis struct {
 // AgentSelection summarizes which changed paths were reviewed as pages.
 // Excluded counts each unselected path once, under the first rule that
 // rejected it, so changed_files = selected_files + sum(excluded[].count).
+// The list fields are the effective selection (config.Selection), with the
+// same names and normalisation as the JSON 2.0 config object.
 type AgentSelection struct {
 	ContentDir        string           `json:"content_dir"`
 	Profile           string           `json:"profile"`
 	ContentExtensions []string         `json:"content_extensions"`
+	ExcludePaths      []string         `json:"exclude_paths"`
+	ExcludeDirs       []string         `json:"exclude_dirs"`
+	ExcludePatterns   []string         `json:"exclude_patterns"`
+	NoDefaultExcludes bool             `json:"no_default_excludes"`
 	ChangedFiles      int              `json:"changed_files"`
 	SelectedFiles     int              `json:"selected_files"`
 	Excluded          []AgentExclusion `json:"excluded"`
@@ -356,6 +362,9 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 	}
 	selection := in.Selection
 	selection.ContentExtensions = nonnil(selection.ContentExtensions)
+	selection.ExcludePaths = nonnil(selection.ExcludePaths)
+	selection.ExcludeDirs = nonnil(selection.ExcludeDirs)
+	selection.ExcludePatterns = nonnil(selection.ExcludePatterns)
 	selection.Excluded = nonnil(selection.Excluded)
 	slices.SortFunc(selection.Excluded, func(a, b AgentExclusion) int { return cmp.Compare(a.Kind, b.Kind) })
 	out.Selection = &selection

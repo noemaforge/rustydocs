@@ -111,7 +111,10 @@ Limitations that cannot affect this change, such as a broken include on a
 page the change did not reach, are listed in `coverage.caveats` and leave the
 status unchanged. Each page separates the sections the change
 touched from older sections elsewhere on the page. Ages are evidence for the
-reviewer and never set the status.
+reviewer and never set the status. `selection` shows the effective selection
+rules, including `exclude_paths`, and counts the changed paths each rule
+excluded. An `exclude_paths` entry that matched nothing is listed as an
+`exclude_path_unmatched` diagnostic.
 
 `review.json` is still written to the output directory. Read the
 [agent context reference](https://github.com/noemaforge/rustydocs/blob/main/docs/agent-context.md)

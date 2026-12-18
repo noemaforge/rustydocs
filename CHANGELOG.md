@@ -30,10 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change is missing; limitations elsewhere in the tree are listed as
   `coverage.caveats`. Sections that lost text are touched by
   `removed_lines`, renamed pages keep their sections paired, pages renamed
-  across the content directory are `moved_in` or `moved_out`, and
+  across the selection boundary are `moved_in` or `moved_out`, and
   frontmatter edits set `frontmatter_changed`. A failed review, including an
   argument error, still prints a document with a stable error code.
-  `review.json` is still written (#104).
+  `review.json` is still written. `selection` echoes the effective
+  selection, including `exclude_paths`, and counts the changed paths each rule
+  excluded, `exclude_paths` among them; an unmatched `exclude_paths` entry is
+  an `exclude_path_unmatched` diagnostic and a stderr note (#104).
 - Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
 - Report a section’s own committed age and staleness alongside its effective
   age. Show when supporting snippets supply freshness and flag incomplete

@@ -91,7 +91,7 @@ A pull request review should check the landing page when someone edits it. Save 
 git show "$BASE_SHA:rustydocs-review.json" > "$RUNNER_TEMP/trusted.json"
 ```
 
-To share one file and add an exclusion for one run, append it on the command line, such as `--exclude-paths index.mdx`. The review reports its effective list in `config.exclude_paths` of `review.json`. `coverage.path_excluded_files` counts the changed pages it removed, including deleted pages, and `coverage.excluded_files` counts the changed pages that `exclude_patterns` removed.
+To share one file and add an exclusion for one run, append it on the command line, such as `--exclude-paths index.mdx`. The review reports its effective list in `config.exclude_paths` of `review.json`. `coverage.path_excluded_files` counts the changed pages it removed, including deleted pages, and `coverage.excluded_files` counts the changed pages that `exclude_patterns` removed. With `--agent-context`, the same list and counts appear in the document's `selection` block.
 
 ### Migrate from an exact-path skip list
 

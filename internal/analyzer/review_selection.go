@@ -231,16 +231,3 @@ func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
 	}
 	return s.Included(filePath)
 }
-
-// ReviewExclusionKind names the first selection rule that rejects a review
-// candidate, or returns "" when ReviewFileIncluded accepts it. It records
-// nothing and builds a selector per call, like ReviewFileIncluded; an invalid
-// exclude_paths list selects nothing and is reported as ExclusionPaths.
-func ReviewExclusionKind(cfg *config.Config, filePath string) string {
-	s, err := NewReviewSelector(cfg)
-	if err != nil {
-		return ExclusionPaths
-	}
-	_, kind := s.classify(filePath, false)
-	return kind
-}

@@ -208,7 +208,9 @@ stderr, and the reports are still written. The document separates the
 sections a change touched from older sections on the same page, summarizes
 the merge-base comparison and snippet impact, and says whether the evidence
 about the change is complete. Limitations elsewhere in the tree are listed
-separately as caveats. Age never sets its status. See the
+separately as caveats. Its `selection` block repeats the effective
+exclusions, including `exclude_paths`, and counts the changed paths each rule
+left out. Age never sets its status. See the
 [agent context reference](docs/agent-context.md).
 
 ## Compare saved snapshots
