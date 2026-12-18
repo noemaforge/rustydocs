@@ -55,6 +55,7 @@ type JSONConfig struct {
 	StalenessLevels   config.StalenessLevels `json:"staleness_levels"`
 	ExcludePatterns   []string               `json:"exclude_patterns"`
 	ExcludeDirs       []string               `json:"exclude_dirs"`
+	ExcludePaths      []string               `json:"exclude_paths"`
 	NoDefaultExcludes bool                   `json:"no_default_excludes"`
 	FileLevelOnly     bool                   `json:"file_level_only"`
 	GitLastModified   bool                   `json:"git_last_modified"`
@@ -76,6 +77,7 @@ type JSONCoverage struct {
 	AnalyzedFiles            int      `json:"analyzed_files"`
 	FailedFiles              int      `json:"failed_files"`
 	ExcludedFiles            int      `json:"excluded_files"`
+	PathExcludedFiles        int      `json:"path_excluded_files"`
 	GitIgnoredFiles          int      `json:"git_ignored_files"`
 	ExtensionSkippedFiles    int      `json:"extension_skipped_files"`
 	DefaultPrunedDirectories int      `json:"default_pruned_directories"`
@@ -382,11 +384,19 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 	if reusableDir == "" {
 		reusableDir = cfg.ReusablesDir
 	}
+	// The effective selection: exclude_paths normalised, sorted and
+	// de-duplicated (#103). The analyzer has already rejected an invalid
+	// entry, so the fallback only keeps an in-memory caller's raw list visible.
+	selection, err := cfg.Selection()
+	if err != nil {
+		selection = config.Selection{ContentExtensions: nonnil(cfg.ContentExtensions), ExcludePaths: nonnil(cfg.ExcludePaths),
+			ExcludeDirs: nonnil(cfg.ExcludeDirs), ExcludePatterns: nonnil(cfg.ExcludePatterns), NoDefaultExcludes: cfg.NoDefaultExcludes}
+	}
 	out := JSONReport{Version: "2.0", GeneratedAt: now.UTC().Format(time.RFC3339Nano),
 		Tool:         JSONTool{Version: stringPointer(results.ToolVersion), BuildRevision: stringPointer(results.BuildRevision)},
 		Repositories: nonnil(results.Repositories),
-		Config:       JSONConfig{ThresholdDays: cfg.ThresholdDays, ContentDir: location(results, cfg.ContentDir, "."), ProjectRoot: directory(results, cfg.ProjectRoot), Profile: cfg.ResolvedProfile.Name, ProfileAuto: cfg.ProfileAuto, ContentExtensions: nonnil(cfg.ContentExtensions), StalenessLevels: cfg.StalenessLevels, ExcludePatterns: nonnil(cfg.ExcludePatterns), ExcludeDirs: nonnil(cfg.ExcludeDirs), NoDefaultExcludes: cfg.NoDefaultExcludes, FileLevelOnly: cfg.FileLevelOnly, GitLastModified: cfg.GitLastModified, ParagraphLevel: cfg.ParagraphLevel, Reusables: JSONReusableConfig{Dir: directory(results, reusableDir), Patterns: nonnil(cfg.Reusables.Patterns), Extensions: nonnil(cfg.Reusables.Extensions), Resolver: cfg.ResolvedProfile.Resolver, ImportMap: cfg.ResolvedProfile.ImportMap}},
-		Coverage:     JSONCoverage{ExcludedFiles: results.FilesExcluded(), GitIgnoredFiles: results.FilesGitIgnored(), ExtensionSkippedFiles: results.FilesSkippedByExtension(), DefaultPrunedDirectories: results.DirsSkipped(), ExcludedDirectories: results.DirsExcluded(), SkippedExtensions: results.SkippedExtensions(), PrunedDirectoryNames: results.SkippedDirNames()},
+		Config:       JSONConfig{ThresholdDays: cfg.ThresholdDays, ContentDir: location(results, cfg.ContentDir, "."), ProjectRoot: directory(results, cfg.ProjectRoot), Profile: cfg.ResolvedProfile.Name, ProfileAuto: cfg.ProfileAuto, ContentExtensions: selection.ContentExtensions, StalenessLevels: cfg.StalenessLevels, ExcludePatterns: selection.ExcludePatterns, ExcludeDirs: selection.ExcludeDirs, ExcludePaths: selection.ExcludePaths, NoDefaultExcludes: selection.NoDefaultExcludes, FileLevelOnly: cfg.FileLevelOnly, GitLastModified: cfg.GitLastModified, ParagraphLevel: cfg.ParagraphLevel, Reusables: JSONReusableConfig{Dir: directory(results, reusableDir), Patterns: nonnil(cfg.Reusables.Patterns), Extensions: nonnil(cfg.Reusables.Extensions), Resolver: cfg.ResolvedProfile.Resolver, ImportMap: cfg.ResolvedProfile.ImportMap}},
+		Coverage:     JSONCoverage{ExcludedFiles: results.FilesExcluded(), PathExcludedFiles: results.FilesPathExcluded(), GitIgnoredFiles: results.FilesGitIgnored(), ExtensionSkippedFiles: results.FilesSkippedByExtension(), DefaultPrunedDirectories: results.DirsSkipped(), ExcludedDirectories: results.DirsExcluded(), SkippedExtensions: results.SkippedExtensions(), PrunedDirectoryNames: results.SkippedDirNames()},
 		Files:        []JSONFile{}, Reusables: []JSONReusable{}, Diagnostics: nonnil(results.Diagnostics),
 	}
 	addDiagnostic := func(code, message string, repo, file, section, ref *string, line *int) {
@@ -621,8 +631,11 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 	if out.Coverage.ExtensionSkippedFiles > 0 {
 		addDiagnostic("extension_skipped", "Documentation extensions outside the allowlist were skipped", nil, nil, nil, nil, nil)
 	}
-	if out.Coverage.ExcludedFiles+out.Coverage.GitIgnoredFiles+out.Coverage.DefaultPrunedDirectories+out.Coverage.ExcludedDirectories > 0 {
+	if out.Coverage.ExcludedFiles+out.Coverage.PathExcludedFiles+out.Coverage.GitIgnoredFiles+out.Coverage.DefaultPrunedDirectories+out.Coverage.ExcludedDirectories > 0 {
 		addDiagnostic("scan_exclusions", "Coverage excludes files or pruned directories; see coverage counters", nil, nil, nil, nil, nil)
+	}
+	for _, unmatched := range results.UnmatchedExcludePaths() {
+		addDiagnostic("exclude_path_unmatched", "An exclude_paths entry matched no file under the content directory", nil, nil, nil, &unmatched, nil)
 	}
 	for _, warning := range cfg.Warnings {
 		addDiagnostic("config_warning", portableConfigWarning(warning, results, cfg), nil, nil, nil, nil, nil)

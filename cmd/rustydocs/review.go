@@ -138,6 +138,7 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	snippetImpact := fs.Bool("snippet-impact", true, "Report consumers of changed snippets across the configured content tree")
 	profile := fs.String("profile", "", "Documentation profile")
 	extensions := fs.String("extensions", "", "Comma-separated content extensions")
+	excludePaths := fs.String("exclude-paths", "", "Comma-separated file paths, relative to the content directory, to exclude exactly; appended to the configuration's exclude_paths")
 	if err := fs.Parse(argv); err != nil {
 		return err
 	}
@@ -184,6 +185,13 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	if *extensions != "" {
 		cfg.ContentExtensions = strings.Split(*extensions, ",")
 	}
+	if *excludePaths != "" {
+		paths, err := config.ParseExcludePathsFlag(*excludePaths)
+		if err != nil {
+			return err
+		}
+		cfg.ExcludePaths = append(cfg.ExcludePaths, paths...)
+	}
 	// Review always provides sections, independent of scan presentation settings.
 	cfg.FileLevelOnly = false
 	cfg.ParagraphLevel = false
@@ -220,9 +228,13 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	candidates := rv.Files
 	selected := []string{}
 	filtered := make([]git.ReviewFile, 0, len(rv.Files))
+	pathExcluded := 0
 	for _, f := range rv.Files {
 		p := filepath.Join(rv.Root, filepath.FromSlash(f.Path))
 		if !analyzer.ReviewFileIncluded(cfg, p) {
+			if analyzer.ReviewFileExcludedByPath(cfg, p) {
+				pathExcluded++
+			}
 			continue
 		}
 		filtered = append(filtered, f)
@@ -243,6 +255,9 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("unable to analyze review: %w", err)
 	}
+	// Changed pages exclude_paths dropped never reach the analysis walk, so
+	// record them for the report's coverage (#103).
+	results.AddPathExcludedFiles(pathExcluded)
 	v, c, _ := buildInfo()
 	results.ToolVersion, results.BuildRevision = reportBuildInfo(v, c)
 	var comparison *report.Comparison
