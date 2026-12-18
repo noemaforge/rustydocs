@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -91,6 +92,43 @@ func TestDependencyIndexQualifiesPartialCoverage(t *testing.T) {
 	}
 }
 
+func TestDependencyIndexOmitsPinnedTreeEntries(t *testing.T) {
+	index := NewDependencyIndex(JSONReport{
+		Repositories: []analyzer.Repository{{ID: "root", Path: "."}},
+		Config:       JSONConfig{Reusables: JSONReusableConfig{ImportMap: true}},
+	})
+	index.MarkOmittedTreeEntries(0)
+	ordinary, err := json.Marshal(index.Coverage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if index.Coverage.Status != "complete" || bytes.Contains(ordinary, []byte("omitted_tree_entries")) {
+		t.Fatalf("coverage with no omitted entries changed: %s", ordinary)
+	}
+
+	index.MarkOmittedTreeEntries(2)
+	index.MarkOmittedTreeEntries(3)
+	impact := BuildSnippetImpact(nil, index, nil, "head", "")
+	c := impact.Head.Coverage
+	if c.Scope != "configured_tree" || c.Status != "partial" || c.OmittedTreeEntries != 5 || len(c.Limitations) != 1 {
+		t.Fatalf("coverage = %+v", c)
+	}
+	pinned, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(pinned, []byte(`"omitted_tree_entries":5`)) {
+		t.Fatalf("omitted tree count missing: %s", pinned)
+	}
+	var markdown bytes.Buffer
+	if err := WriteSnippetImpactMarkdown(&markdown, impact); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(markdown.String(), "omitted 5 Git tree entries") || !strings.Contains(markdown.String(), "Symbolic links or submodule entries") {
+		t.Fatalf("omission coverage missing from Markdown:\n%s", &markdown)
+	}
+}
+
 func TestSnippetImpactUsesExactPathsAtRelevantRevisions(t *testing.T) {
 	root, nested := "root", "nested"
 	usage := func(id, path string, repositoryID *string) ReusableUsage {
@@ -129,6 +167,9 @@ func TestSnippetImpactUsesExactPathsAtRelevantRevisions(t *testing.T) {
 	if err := WriteSnippetImpactMarkdown(&md, impact); err != nil {
 		t.Fatal(err)
 	}
+	if !strings.HasPrefix(md.String(), SnippetImpactMarker+"\n# Snippet impact\n") {
+		t.Fatalf("missing generated artifact marker or heading:\n%s", &md)
+	}
 	for _, want := range []string{"# Snippet impact", "merge-base-rev", "includes/a-renamed.mdx", "includes/z-renamed.mdx", "Consuming pages **1**", "docs/consumer.mdx", "Usage", "L5:C9"} {
 		if !strings.Contains(md.String(), want) {
 			t.Errorf("impact Markdown missing %q:\n%s", want, &md)
@@ -139,5 +180,15 @@ func TestSnippetImpactUsesExactPathsAtRelevantRevisions(t *testing.T) {
 	}
 	if modified := BuildSnippetImpact(changes[3:4], head, nil, "head-rev", "merge-base-rev"); modified.Base != nil || len(modified.Snippets) != 1 {
 		t.Fatalf("unexpected merge-base evidence: %+v", modified)
+	}
+}
+
+func TestSnippetImpactMarkdownWithNoEvidence(t *testing.T) {
+	var md bytes.Buffer
+	if err := WriteSnippetImpactMarkdown(&md, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := md.String(), SnippetImpactMarker+"\n# Snippet impact\n\nThis review did not collect snippet dependency evidence.\n"; got != want {
+		t.Fatalf("unexpected Markdown without evidence:\n%s", got)
 	}
 }

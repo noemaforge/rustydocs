@@ -15,6 +15,7 @@ type DependencyCoverage struct {
 	UnresolvedReferences int      `json:"unresolved_references"`
 	PartialReferences    int      `json:"partial_references"`
 	SkippedReferences    int      `json:"skipped_references"`
+	OmittedTreeEntries   int      `json:"omitted_tree_entries,omitempty"`
 	Limitations          []string `json:"limitations"`
 	JSONCoverage
 }
@@ -25,6 +26,18 @@ type DependencyIndex struct {
 	Reusables []ReusableUsage    `json:"reusables"`
 
 	rootRepository string
+}
+
+// MarkOmittedTreeEntries records entries within the configured content scope
+// that the pinned review tree did not materialize.
+func (index *DependencyIndex) MarkOmittedTreeEntries(count int) {
+	if count <= 0 {
+		return
+	}
+	if index.Coverage.OmittedTreeEntries == 0 {
+		index.Coverage.limit("Symbolic links or submodule entries in scope could lead to additional consuming pages.")
+	}
+	index.Coverage.OmittedTreeEntries += count
 }
 
 // ReusableUsage uses the same identity and path as the snapshot's reusable.
@@ -182,6 +195,11 @@ func coverageDescription(c DependencyCoverage) string {
 	if c.ExcludedFiles+c.GitIgnoredFiles+c.ExtensionSkippedFiles+c.DefaultPrunedDirectories+c.ExcludedDirectories > 0 {
 		text += fmt.Sprintf(" Scope omitted %d excluded files, %d Git-ignored files, %d files with other documentation extensions, and %d pruned directories.",
 			c.ExcludedFiles, c.GitIgnoredFiles, c.ExtensionSkippedFiles, c.DefaultPrunedDirectories+c.ExcludedDirectories)
+	}
+	if c.OmittedTreeEntries == 1 {
+		text += " The pinned review snapshot omitted 1 Git tree entry."
+	} else if c.OmittedTreeEntries > 1 {
+		text += fmt.Sprintf(" The pinned review snapshot omitted %d Git tree entries.", c.OmittedTreeEntries)
 	}
 	if len(c.Limitations) > 0 {
 		text += " " + strings.Join(c.Limitations, " ")
