@@ -22,7 +22,7 @@ table {width:100%;border-collapse:collapse;text-align:left;font-size:.9rem} th,t
 <header><h1>Stale Documentation Report</h1><p>Generated: {{.GeneratedDate}} · Threshold: {{.ThresholdDays}} days</p></header>
 <div class="layout">
 <nav aria-label="Report navigation">
-<strong>Findings</strong><ul><li><a href="#stale">Stale sections</a></li><li><a href="#snippet-updates">Snippet freshness</a></li><li><a href="#unknown">Unknown or partial history</a></li><li><a href="#diagnostics">Diagnostics</a></li>{{if .Reusables}}<li><a href="#reusables">Reusable components</a></li>{{end}}</ul>
+<strong>Findings</strong><ul><li><a href="#stale">Stale sections</a></li><li><a href="#snippet-updates">Snippet freshness</a></li><li><a href="#unknown">Unknown or partial history</a></li><li><a href="#diagnostics">Diagnostics</a></li><li><a href="#reusables">Reusable components</a></li></ul>
 {{if .Files}}<strong>Files with stale sections</strong><ul>{{range .Files}}<li><a href="#{{.Anchor}}">{{.Path}}</a></li>{{end}}</ul>{{end}}
 </nav>
 <main>
@@ -38,9 +38,9 @@ table {width:100%;border-collapse:collapse;text-align:left;font-size:.9rem} th,t
 <section id="snippet-updates"><h2>Sections made fresh by snippets</h2><p>These sections have stale own content and a supporting Git date within the cutoff. Their prose may still need review.</p>{{range .SnippetFiles}}{{template "file" .}}{{else}}<p class="empty">No sections made fresh by snippets.</p>{{end}}</section>
 <section id="unknown"><h2>Unknown or partial history</h2><p>A section with unknown own history can have an effective date from its dependencies. Incomplete supporting evidence and analysis failures appear here alongside the available dates.</p>{{range .UnknownFiles}}{{template "file" .}}{{else}}<p class="empty">No files with unknown or partial history.</p>{{end}}</section>
 <section id="diagnostics"><h2>Diagnostics</h2>{{if .Diagnostics}}<ul class="diagnostics">{{range .Diagnostics}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="empty">No scan diagnostics.</p>{{end}}</section>
-{{if .Reusables}}<section id="reusables"><h2>Reusable Components ({{len .Reusables}})</h2><div class="table-wrap"><table class="sections-table reusables-table">
-<thead><tr><th data-type="text"><button type="button">Component</button></th><th data-type="date"><button type="button">Last Updated</button></th><th data-type="number"><button type="button">Age (days)</button></th><th data-type="text"><button type="button">Status</button></th><th data-type="text"><button type="button">Author</button></th></tr></thead>
-<tbody>{{range .Reusables}}<tr class="{{.StatusClass}}"><td>{{.Name}}</td><td>{{.DateStr}}</td><td>{{.Age}}</td><td>{{.Status}}</td><td>{{.Author}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
+<section id="reusables"><h2>{{if .Reusables}}Reusable Components ({{len .Reusables}}){{else}}Reusable usage{{end}}</h2><p>{{.ReusableCoverage}}</p>{{if .Reusables}}<div class="table-wrap"><table class="sections-table reusables-table">
+<thead><tr><th data-type="text"><button type="button">Component</button></th><th data-type="date"><button type="button">Last Updated</button></th><th data-type="number"><button type="button">Age (days)</button></th><th data-type="text"><button type="button">Status</button></th><th data-type="text"><button type="button">Author</button></th><th data-type="number"><button type="button">Consuming Pages</button></th><th data-type="number"><button type="button">Consuming Sections</button></th></tr></thead>
+<tbody>{{range .Reusables}}<tr class="{{.StatusClass}}"><td>{{.Name}}</td><td>{{.DateStr}}</td><td>{{.Age}}</td><td>{{.Status}}</td><td>{{.Author}}</td><td>{{.PageCount}}</td><td>{{.SectionCount}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="empty">No resolved reusable components found.</p>{{end}}</section>
 <footer>Age-based triage from Git history. Review decisions and comparisons between runs belong to consumers.</footer>
 </main></div>
 {{define "file"}}<details class="file-group" id="{{.Anchor}}" open><summary>{{.Path}}<span class="group-meta">{{len .Sections}} sections · history {{.HistoryStatus}}</span></summary>

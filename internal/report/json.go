@@ -23,17 +23,19 @@ var nowFunc = time.Now
 
 // JSONReport is the complete, versioned single-run scan snapshot.
 type JSONReport struct {
-	Review       *git.Review           `json:"review,omitempty"`
-	Version      string                `json:"version"`
-	GeneratedAt  string                `json:"generated_at"`
-	Tool         JSONTool              `json:"tool"`
-	Repositories []analyzer.Repository `json:"repositories"`
-	Config       JSONConfig            `json:"config"`
-	Coverage     JSONCoverage          `json:"coverage"`
-	Summary      JSONSummary           `json:"summary"`
-	Files        []JSONFile            `json:"files"`
-	Reusables    []JSONReusable        `json:"reusables"`
-	Diagnostics  []analyzer.Diagnostic `json:"diagnostics"`
+	Review        *git.Review           `json:"review,omitempty"`
+	SnippetImpact *SnippetImpact        `json:"snippet_impact,omitempty"`
+	Version       string                `json:"version"`
+	GeneratedAt   string                `json:"generated_at"`
+	Tool          JSONTool              `json:"tool"`
+	Repositories  []analyzer.Repository `json:"repositories"`
+	Config        JSONConfig            `json:"config"`
+	Coverage      JSONCoverage          `json:"coverage"`
+	Summary       JSONSummary           `json:"summary"`
+	Files         []JSONFile            `json:"files"`
+	Reusables     []JSONReusable        `json:"reusables"`
+	ReusableUsage *DependencyIndex      `json:"reusable_usage,omitempty"`
+	Diagnostics   []analyzer.Diagnostic `json:"diagnostics"`
 }
 
 // JSONTool contains known build metadata; unavailable fields serialize as null.
@@ -633,6 +635,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 		b, _ := json.Marshal(out.Diagnostics[j])
 		return string(a) < string(b)
 	})
+	out.ReusableUsage = NewDependencyIndex(out)
 	return out
 }
 
@@ -649,9 +652,16 @@ func GenerateJSON(results *analyzer.Results, cfg *config.Config, outputPath stri
 }
 
 // WriteReviewJSON extends the ordinary snapshot with review metadata.
-func WriteReviewJSON(w io.Writer, results *analyzer.Results, cfg *config.Config, review *git.Review) error {
+func WriteReviewJSON(w io.Writer, results *analyzer.Results, cfg *config.Config, review *git.Review, impact ...*SnippetImpact) error {
 	snapshot := buildJSON(results, cfg)
 	snapshot.Review = review
+	if review != nil {
+		snapshot.ReusableUsage.Coverage.Scope = "changed_files"
+		snapshot.ReusableUsage.Coverage.limit("Only files selected for review were scanned.")
+	}
+	if len(impact) > 0 {
+		snapshot.SnippetImpact = impact[0]
+	}
 	encoder := json.NewEncoder(w)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(snapshot)
