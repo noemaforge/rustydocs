@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -205,6 +206,95 @@ func TestReviewSnippetImpactUnresolvedReferences(t *testing.T) {
 	}
 }
 
+func TestReviewSnippetImpactOmittedGitlinks(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/guide.mdx":      "# Guide\n<Snippet file=\"shared.mdx\" />\n",
+		"snippets/shared.mdx": "Old instructions\n",
+	})
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		data, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, stderr.String())
+		}
+		return strings.TrimSpace(string(data))
+	}
+
+	moduleCommit := runGit("rev-parse", "HEAD")
+	repo.Write("snippets/shared.mdx", "New instructions\n")
+	runGit("add", "--", "snippets/shared.mdx")
+	runGit("update-index", "--add", "--cacheinfo", "160000,"+moduleCommit+",docs/module")
+	runGit("update-index", "--add", "--cacheinfo", "160000,"+moduleCommit+",docs/snippets/excluded-module")
+	// Commit the index directly so Git retains the unmaterialized gitlinks.
+	runGit("commit", "-qm", "update snippet and add two gitlinks")
+
+	result, _ := runSnippetReview(t, config)
+	assertSnippetOnlyReview(t, result)
+	impact := result.SnippetImpact
+	if impact == nil || impact.Head.Coverage.Status != "partial" || impact.Head.Coverage.OmittedTreeEntries != 1 {
+		t.Fatalf("expected partial coverage with only the in-scope gitlink counted, got %+v", impact)
+	}
+	if len(impact.Snippets) != 1 || impact.Snippets[0].Head == nil {
+		t.Fatalf("expected the changed snippet with observed head consumers, got %+v", impact.Snippets)
+	}
+	usage := impact.Snippets[0].Head
+	if usage.PageCount != 1 || usage.SectionCount != 1 || len(usage.Consumers) != 1 ||
+		usage.Consumers[0].Path != "docs/guide.mdx" {
+		t.Fatalf("unexpected evidence for the changed snippet: %+v", usage)
+	}
+}
+
+func TestReviewSnippetImpactRefreshesGeneratedMarkdown(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/guide.mdx":      "# Guide\n<Snippet file=\"shared.mdx\" />\n",
+		"snippets/shared.mdx": "Old instructions\n",
+	})
+	repo.Commit(time.Now(), "edit shared snippet", map[string]string{"snippets/shared.mdx": "New instructions\n"})
+
+	result, output := runSnippetReview(t, config)
+	markdownPath := filepath.Join(output, "snippet-impact.md")
+	generated, err := os.ReadFile(markdownPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.SnippetImpact == nil || !bytes.Contains(generated, []byte("docs/guide.mdx")) {
+		t.Fatalf("enabled review did not produce consumer evidence:\n%s", generated)
+	}
+
+	runSnippetReviewInDir(t, config, output, "--snippet-impact=false")
+	placeholder, err := os.ReadFile(markdownPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = report.SnippetImpactMarker + "\n# Snippet impact\n\nThis review did not collect snippet dependency evidence.\n"
+	if string(placeholder) != want {
+		t.Fatalf("disabled review left unexpected Markdown:\n%s", placeholder)
+	}
+	raw, err := os.ReadFile(filepath.Join(output, "review.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte(`"snippet_impact"`)) {
+		t.Fatalf("disabled review retained snippet_impact:\n%s", raw)
+	}
+
+	const authored = "# Snippet impact\n\nAuthor's review notes.\n"
+	if err := os.WriteFile(markdownPath, []byte(authored), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runSnippetReviewInDir(t, config, output, "--snippet-impact=false")
+	preserved, err := os.ReadFile(markdownPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(preserved) != authored {
+		t.Fatalf("disabled review changed authored Markdown:\n%s", preserved)
+	}
+}
+
 func newSnippetReviewRepo(t *testing.T, files map[string]string) (*testutil.Repo, string) {
 	t.Helper()
 	repo := testutil.NewRepo(t)
@@ -221,12 +311,17 @@ func newSnippetReviewRepo(t *testing.T, files map[string]string) (*testutil.Repo
 func runSnippetReview(t *testing.T, config string, options ...string) (report.JSONReport, string) {
 	t.Helper()
 	output := t.TempDir()
+	return runSnippetReviewInDir(t, config, output, options...), output
+}
+
+func runSnippetReviewInDir(t *testing.T, config, output string, options ...string) report.JSONReport {
+	t.Helper()
 	args := []string{"review", "--base", "HEAD^", "--head", "HEAD", "--config", config, "--output-dir", output}
 	var stdout, stderr bytes.Buffer
 	if err := runArgs(append(args, options...), &stdout, &stderr); err != nil {
 		t.Fatalf("review: %v\n%s", err, stderr.String())
 	}
-	return readSnippetReport(t, filepath.Join(output, "review.json")), output
+	return readSnippetReport(t, filepath.Join(output, "review.json"))
 }
 
 func readSnippetReport(t *testing.T, path string) report.JSONReport {
