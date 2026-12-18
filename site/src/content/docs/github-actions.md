@@ -86,5 +86,6 @@ the merge base, with locations relative to that revision.
 
 Check the coverage in each revision before using the list as an inventory of
 all consumers. Unresolved references and failed analyses can hide consumers,
-and the configured exclusions still define which pages are searched.
+and the configured exclusions still define which pages are searched. Coverage
+also shows when the pinned snapshot omits symlinks or submodules in scope.
 Use `--snippet-impact=false` to skip the dependency scan.

@@ -1009,6 +1009,39 @@ func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
 	return true
 }
 
+// ReviewOmittedPaths counts omitted snapshot entries that could hide consumers
+// in the requested content tree. Symlink targets are deliberately unavailable.
+func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
+	count := 0
+	for _, path := range paths {
+		absolute := filepath.Join(root, filepath.FromSlash(path))
+		if rel, err := filepath.Rel(absolute, cfg.ContentDir); err == nil && filepath.IsLocal(rel) {
+			// The content directory is at or below an omitted entry.
+			count++
+			continue
+		}
+		rel, err := filepath.Rel(cfg.ContentDir, absolute)
+		if err != nil || !filepath.IsLocal(rel) || matchesExcludeDirs(filepath.ToSlash(rel), cfg.ExcludeDirs) {
+			continue
+		}
+		excluded := false
+		if !cfg.NoDefaultExcludes {
+			// A symlink's name alone says nothing about its target. Apply
+			// the default directory rules only to its actual ancestors.
+			for dir := filepath.Dir(rel); dir != "."; dir = filepath.Dir(dir) {
+				if isDefaultExcludedDir(filepath.Join(cfg.ContentDir, dir), filepath.Base(dir)) {
+					excluded = true
+					break
+				}
+			}
+		}
+		if !excluded {
+			count++
+		}
+	}
+	return count
+}
+
 func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, reviewRoot string, analysisTime time.Time, dependenciesOnly bool) (*Results, error) {
 	if cfg.ContentDir == "" {
 		return nil, os.ErrInvalid

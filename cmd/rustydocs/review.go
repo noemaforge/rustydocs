@@ -298,15 +298,36 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "Comparison report generated: %s\n", filepath.Join(cfg.OutputDir, "comparison.json"))
 	}
-	if impact != nil {
-		if err := writeAtomicOutput(outputRoot, "snippet-impact.md", func(w io.Writer) error {
+	const impactName = "snippet-impact.md"
+	if impact != nil || hasGeneratedImpact(outputRoot, impactName) {
+		if err := writeAtomicOutput(outputRoot, impactName, func(w io.Writer) error {
 			return report.WriteSnippetImpactMarkdown(w, impact)
 		}); err != nil {
 			return fmt.Errorf("unable to write snippet impact report: %w", err)
 		}
-		fmt.Fprintf(stdout, "Snippet impact report generated: %s\n", filepath.Join(cfg.OutputDir, "snippet-impact.md"))
+		if impact != nil {
+			fmt.Fprintf(stdout, "Snippet impact report generated: %s\n", filepath.Join(cfg.OutputDir, impactName))
+		}
 	}
 	return nil
+}
+
+// Only refresh a previously generated artifact when the current run skips
+// impact. A fresh skipped run leaves the companion absent.
+func hasGeneratedImpact(dir *os.Root, name string) bool {
+	info, err := dir.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	f, err := dir.Open(name)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	const marker = report.SnippetImpactMarker + "\n"
+	data := make([]byte, len(marker))
+	_, err = io.ReadFull(f, data)
+	return err == nil && string(data) == marker
 }
 
 func needsBaseDependencies(changes []git.ReviewFile) bool {
@@ -324,7 +345,9 @@ func scanReviewDependencies(cfg *config.Config, tree *git.Review, at time.Time, 
 		fmt.Fprintf(warnings, "Warning: unable to scan snippet consumers at %s\n", tree.Head)
 		return nil
 	}
-	return report.NewSnapshot(results, cfg).ReusableUsage
+	index := report.NewSnapshot(results, cfg).ReusableUsage
+	index.MarkOmittedTreeEntries(analyzer.ReviewOmittedPaths(cfg, tree.Root, tree.OmittedPaths))
+	return index
 }
 
 // mergeBaseConfig maps the effective head configuration to the before tree.

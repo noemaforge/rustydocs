@@ -51,12 +51,15 @@ on the head or merge-base side. A rename can include both paths. A deletion
 uses the old path and merge-base locations. The index includes changed paths
 with observed consumers, so an unused changed file produces no impact row.
 An unavailable or incomplete index cannot establish that no consumers exist.
+`omitted_tree_entries` counts symlinks and submodules in scope that the pinned
+review snapshot could not include.
 
 `rustydocs review` writes a readable `snippet-impact.md` alongside the review
 JSON when it runs the dependency scan. It uses the effective review profile,
 extensions and exclusions. It skips this additional scan for an empty Git
 diff, for configurations without reusable patterns, or with
-`--snippet-impact=false`.
+`--snippet-impact=false`. If a skipped run reuses an output directory, Rustydocs
+replaces its previous generated impact summary with a note for the current run.
 
 ## Section comparison
 
