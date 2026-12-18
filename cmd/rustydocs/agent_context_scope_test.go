@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -222,5 +224,46 @@ func TestAgentContextHugoComponents(t *testing.T) {
 	// The section still says its own dependency evidence is incomplete.
 	if !agentFile(t, run, "content/page.mdx").TouchedSections[0].AgeEvidence.DependencyEvidenceIncomplete {
 		t.Fatalf("per-section evidence hidden:\n%s", run.stdout)
+	}
+}
+
+// Every argument error in agent context mode is a document on stdout,
+// whatever the flag order; usage stays on stderr.
+func TestAgentContextArgumentErrors(t *testing.T) {
+	for _, argv := range [][]string{
+		{"--no-such-flag", "--agent-context"},
+		{"--agent-context", "--no-such-flag"},
+		{"-agent-context", "-h"},
+		{"-h", "--agent-context"},
+		{"--snippet-impact=maybe", "--agent-context=true"},
+		{"--agent-context=maybe"},
+		{"--base", "x", "--agent-context", "--base"},
+		{"--config", "trusted.json", "--agent-context=1", "--compare=nope"},
+	} {
+		var stdout, stderr bytes.Buffer
+		err := runArgs(append([]string{"review"}, argv...), &stdout, &stderr)
+		var doc report.AgentContext
+		if decodeErr := json.Unmarshal(stdout.Bytes(), &doc); err == nil || decodeErr != nil ||
+			doc.Status != report.AgentStatusFailed || doc.Error.Code != "invalid_arguments" {
+			t.Errorf("%v: err=%v, stdout:\n%s", argv, err, stdout.String())
+		}
+		if !strings.Contains(stderr.String(), "Usage") && !strings.Contains(stderr.String(), "-agent-context") {
+			t.Errorf("%v: usage missing from stderr:\n%s", argv, stderr.String())
+		}
+	}
+	// Without agent context mode, or after the flag terminator or a value
+	// that consumes it, an argument error writes nothing to stdout.
+	for _, argv := range [][]string{
+		{"--no-such-flag"},
+		{"--agent-context=false", "--no-such-flag"},
+		{"--no-such-flag", "--agent-context", "--agent-context=0"},
+		{"--", "--agent-context", "--no-such-flag"},
+		{"--base", "--agent-context", "--no-such-flag"},
+		{"positional", "--agent-context"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if err := runArgs(append([]string{"review"}, argv...), &stdout, &stderr); err == nil || stdout.Len() != 0 {
+			t.Errorf("%v: err=%v stdout=%q", argv, err, stdout.String())
+		}
 	}
 }

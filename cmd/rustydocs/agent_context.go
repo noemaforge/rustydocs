@@ -2,7 +2,10 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/config"
@@ -36,6 +39,42 @@ func reviewFailureCode(err error) string {
 		return revision.Code
 	}
 	return "review_failed"
+}
+
+// agentContextRequested reports whether argv asks for agent context mode,
+// reading it the way fs.Parse would: flags end at "--" or the first
+// non-flag argument, a non-boolean flag without "=" consumes the next
+// argument, and the last occurrence wins. A malformed value still counts as
+// a request, so the argument error is reported as a document.
+func agentContextRequested(fs *flag.FlagSet, argv []string) bool {
+	requested := false
+	for i := 0; i < len(argv); i++ {
+		arg := argv[i]
+		if len(arg) < 2 || arg[0] != '-' || arg == "--" {
+			break
+		}
+		name := strings.TrimPrefix(arg[1:], "-")
+		if name == "" || name[0] == '-' || name[0] == '=' {
+			break
+		}
+		name, value, hasValue := strings.Cut(name, "=")
+		if name == "agent-context" {
+			requested = true
+			if v, err := strconv.ParseBool(value); hasValue && err == nil {
+				requested = v
+			}
+			continue
+		}
+		f := fs.Lookup(name)
+		if f == nil || hasValue {
+			continue
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+			continue
+		}
+		i++
+	}
+	return requested
 }
 
 // agentContextInput is what runReview has already collected.

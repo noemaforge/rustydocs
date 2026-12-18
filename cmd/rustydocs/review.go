@@ -144,12 +144,11 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	extensions := fs.String("extensions", "", "Comma-separated content extensions")
 	excludePaths := fs.String("exclude-paths", "", "Comma-separated file paths, relative to the content directory, to exclude exactly; appended to the configuration's exclude_paths")
 	agentContext := fs.Bool("agent-context", false, "Write one compact agent context JSON document to stdout; status messages go to stderr")
-	if err := fs.Parse(argv); err != nil {
-		return err
-	}
 	// In agent context mode stdout carries exactly one JSON document, so
 	// report file locations go to stderr and a failure is still a document.
-	agentMode := *agentContext
+	// The mode is read from argv before parsing, so an argument error is a
+	// document too, whatever the flag order; usage still goes to stderr.
+	agentMode := agentContextRequested(fs, argv)
 	contextWritten := false
 	defer func() {
 		if agentMode && err != nil && !contextWritten {
@@ -160,6 +159,10 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 			}
 		}
 	}()
+	if err := fs.Parse(argv); err != nil {
+		return reviewFailed("invalid_arguments", err)
+	}
+	agentMode = *agentContext
 	notices := stdout
 	if agentMode {
 		notices = stderr
