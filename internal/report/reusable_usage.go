@@ -192,9 +192,9 @@ func coverageDescription(c DependencyCoverage) string {
 			c.AnalyzedFiles, c.FailedFiles, c.UnresolvedReferences, c.PartialReferences, c.SkippedReferences)
 	}
 	text += "."
-	if c.ExcludedFiles+c.GitIgnoredFiles+c.ExtensionSkippedFiles+c.DefaultPrunedDirectories+c.ExcludedDirectories > 0 {
+	if c.ExcludedFiles+c.PathExcludedFiles+c.GitIgnoredFiles+c.ExtensionSkippedFiles+c.DefaultPrunedDirectories+c.ExcludedDirectories > 0 {
 		text += fmt.Sprintf(" Scope omitted %d excluded files, %d Git-ignored files, %d files with other documentation extensions, and %d pruned directories.",
-			c.ExcludedFiles, c.GitIgnoredFiles, c.ExtensionSkippedFiles, c.DefaultPrunedDirectories+c.ExcludedDirectories)
+			c.ExcludedFiles+c.PathExcludedFiles, c.GitIgnoredFiles, c.ExtensionSkippedFiles, c.DefaultPrunedDirectories+c.ExcludedDirectories)
 	}
 	if c.OmittedTreeEntries == 1 {
 		text += " The pinned review snapshot omitted 1 Git tree entry."

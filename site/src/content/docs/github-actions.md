@@ -66,6 +66,42 @@ The command fails if a revision or merge base is missing, the checkout is
 shallow, or Git cannot read a selected page's history. Section age alone
 never blocks a review.
 
+### Use separate weekly and pull request selections
+
+The weekly scan and the review each read only the configuration file you pass them. An exclusion in the weekly file does not carry into a review that loads a different file. Commit both files to the base branch.
+
+For example, a weekly scan can skip the generated landing page at the root while keeping every nested `index.mdx`. Save this as `rustydocs.json`.
+
+```json
+{
+  "content_dir": "docs",
+  "exclude_paths": ["index.mdx"]
+}
+```
+
+A pull request review should check the landing page when someone edits it. Save this as `rustydocs-review.json` and read it from the base commit in the review step.
+
+```json
+{
+  "content_dir": "docs"
+}
+```
+
+```yaml
+git show "$BASE_SHA:rustydocs-review.json" > "$RUNNER_TEMP/trusted.json"
+```
+
+To share one file and add an exclusion for one run, append it on the command line, such as `--exclude-paths index.mdx`. The review reports its effective list in `config.exclude_paths` of `review.json`. `coverage.path_excluded_files` counts the changed pages it removed, including deleted pages, and `coverage.excluded_files` counts the changed pages that `exclude_patterns` removed.
+
+### Migrate from an exact-path skip list
+
+If your workflow drops pages from the report with its own list, such as a `jq` filter on `files[].path` or a `grep -v` step, move the list into `exclude_paths`.
+
+1. Rewrite each entry relative to `content_dir`. A consumer-side list usually holds repository-relative paths such as `docs/index.mdx`, which becomes `index.mdx` when `content_dir` is `docs`.
+2. Add the entries to the configuration used by the run that should skip them. Leave them out of the review configuration if pull requests should still check those pages.
+3. Remove the consumer-side filter. Excluded pages no longer appear in `files`, and `coverage.path_excluded_files` counts them.
+4. Run the scan once and check for an `exclude_path_unmatched` diagnostic. It identifies an entry that names no file, such as a stale path or one written with different capitalization.
+
 ### Compare the merge base and head
 
 Add `--compare` to that command to write `comparison.json` alongside

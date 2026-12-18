@@ -172,8 +172,9 @@ line. It reads the committed head in a temporary directory and leaves your
 working files and index alone. Fetch both revisions and their full history
 before running the command.
 
-Use `--content-dir`, `--profile`, `--extensions`, and `--output-dir` to override
-configuration values. Input directories must be inside the repository.
+Use `--content-dir`, `--profile`, `--extensions`, `--exclude-paths`, and
+`--output-dir` to override configuration values (`--exclude-paths` appends to
+the configuration's `exclude_paths`). Input directories must be inside the repository.
 Relative paths resolve from the caller's working directory. To write reports
 outside the checkout, pass an absolute path such as `--output-dir "$RUNNER_TEMP/review"`
 in GitHub Actions. Review always uses sections, even with file-level or
@@ -396,6 +397,7 @@ Create a `config.json` file:
 | `reusables.patterns`   | Regex patterns to detect reusables (capture group) | from profile (`hugo`: shortcodes + JSX; `gitbook`: content-ref + include; `mintlify`: `<Snippet file>` + imported components; `markdown`: none) |
 | `exclude_patterns`     | Glob patterns to exclude files (additive on top of the default exclusions) | `[]`                         |
 | `exclude_dirs`         | Directory names to exclude entirely — the whole subtree is pruned from the walk, like the default exclusions (additive on top of them) | `[]`                         |
+| `exclude_paths`        | Exact file paths relative to `content_dir` to exclude (`["index.mdx"]` drops the root page, not `guides/index.mdx`). No globbing or base-name matching; surrounding whitespace is trimmed; `\` is a separator on every OS; absolute (including the drive-relative `C:x.md`, on every OS), `..`-escaping and directory-naming (`guides/`, `guides/.`) entries are errors; an entry matching no file is a stderr note in a scan and in `review`. Applies under `no_default_excludes`. CLI: `--exclude-paths` (appended) | `[]` |
 | `no_default_excludes`  | Turn off the default exclusions (dot-directories, `node_modules`/`vendor`/`dist`/`build`, nested standalone repositories, and git-ignored files) and scan everything. CLI: `--no-default-excludes` | false |
 | `staleness_levels`     | Thresholds for warning/caution/critical            | 90/180/365                   |
 | `paragraph_level`      | Analyze at paragraph level (more granular)         | false                        |
@@ -432,8 +434,8 @@ with none.
 When the defaults remove anything, rustydocs prints a note on stderr naming the
 count, the directories and the flag that puts them back. Pass
 `--no-default-excludes` (or set `"no_default_excludes": true`) to scan
-everything; `--exclude-dirs` and `exclude_patterns` are unaffected by it and
-always apply on top.
+everything; `--exclude-dirs`, `--exclude-paths` and `exclude_patterns` are
+unaffected by it and always apply on top.
 
 ### Hugo Shortcode Tracing
 
@@ -591,11 +593,15 @@ Options:
   --threshold-days INT    Days before content is considered stale (default: 90)
   --exclude-dirs STRING   Comma-separated directories to exclude (additive on top of
                           the default exclusions)
+  --exclude-paths STRING  Comma-separated file paths, relative to the content directory,
+                          to exclude exactly (e.g., index.mdx,archive/intro.mdx): no
+                          globbing and no base-name matching, so index.mdx keeps
+                          guides/index.mdx; appended to "exclude_paths"
   --no-default-excludes   Scan everything: turn off the default exclusions
                           (dot-directories, build/dist/node_modules/vendor, directories
                           holding their own .git, and files git ignores).
-                          --exclude-dirs and the exclude_patterns config option still apply.
-                          Config-file spelling: "no_default_excludes"
+                          --exclude-dirs, --exclude-paths and the exclude_patterns config
+                          option still apply. Config-file spelling: "no_default_excludes"
   --extensions STRING     Comma-separated documentation extensions to analyze (default: from profile)
   --profile NAME          Documentation profile (see --list-profiles; default: auto-detect)
   --project-root PATH     Project root that reusable references resolve against (Hugo site

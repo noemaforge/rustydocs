@@ -18,8 +18,17 @@ type Review struct {
 	Files     []ReviewFile `json:"files"`
 	Root      string       `json:"-"`
 
-	// OmittedPaths are repo-relative symlinks and submodules left out of the pinned tree.
-	OmittedPaths []string `json:"-"`
+	// Omitted are the symlinks and submodules left out of the pinned tree.
+	Omitted []OmittedEntry `json:"-"`
+}
+
+// OmittedEntry is one tree entry a pinned snapshot does not materialize.
+type OmittedEntry struct {
+	// Path is repo-relative and slash-separated.
+	Path string
+	// Symlink reports a symlink (mode 120000); otherwise the entry is a
+	// submodule (mode 160000), which a full scan of a checkout walks into.
+	Symlink bool
 }
 
 // ReviewFile uses repo-relative Git paths. Deleted entries have no head lines.
@@ -202,7 +211,10 @@ func (r *Review) snapshot(dir string) error {
 			continue
 		}
 		_, path, _ := bytes.Cut(entry, []byte{'\t'})
-		r.OmittedPaths = append(r.OmittedPaths, string(path))
+		r.Omitted = append(r.Omitted, OmittedEntry{
+			Path:    string(path),
+			Symlink: bytes.HasPrefix(entry, []byte("120000 ")),
+		})
 		skip.Write(path)
 		skip.WriteByte(0)
 	}

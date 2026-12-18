@@ -352,6 +352,16 @@ func comparisonConfig(s *JSONReport) JSONConfig {
 	c.StalenessLevels = config.StalenessLevels{}
 	c.GitLastModified = false
 	c.ProfileAuto = false
+	// A list a snapshot omits decodes as nil, and an empty one as []: both
+	// mean "none". A snapshot written before a list existed (exclude_paths,
+	// #103) must not read as a different configuration, so every list is
+	// compared with nil and empty folded together.
+	for _, list := range []*[]string{&c.ContentExtensions, &c.ExcludePatterns, &c.ExcludeDirs, &c.ExcludePaths,
+		&c.Reusables.Patterns, &c.Reusables.Extensions} {
+		if len(*list) == 0 {
+			*list = nil
+		}
+	}
 	return c
 }
 

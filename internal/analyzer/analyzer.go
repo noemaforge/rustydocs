@@ -116,6 +116,18 @@ type Results struct {
 	// diagnostic only (see FilesExcluded) and is not part of any report.
 	filesExcluded int
 
+	// filesPathExcluded counts files whose extension matched the content
+	// allowlist and that exclude_paths named exactly (#103). It is kept apart
+	// from filesExcluded so a reader can tell an explicit per-file exclusion
+	// from a pattern or directory rule. A file both rules would drop is
+	// counted here only: the exact path is checked first.
+	filesPathExcluded int
+
+	// unmatchedExcludePaths holds the normalised exclude_paths entries that
+	// named no file the walk visited (a typo, a case mismatch, a directory, or
+	// a file under a pruned directory), sorted.
+	unmatchedExcludePaths []string
+
 	// filesSkippedExt counts files that are documentation under some built-in
 	// profile (config.KnownContentExtensions) but whose extension is not in
 	// the active allowlist, and which the exclusions did not drop anyway;
@@ -190,6 +202,22 @@ func (r *Results) FilesMissingHistory() int {
 // "everything that matched was excluded" (#11).
 func (r *Results) FilesExcluded() int {
 	return r.filesExcluded
+}
+
+// FilesPathExcluded returns the number of files that matched the content
+// extensions but that exclude_paths named exactly (#103). In a review run it
+// counts the changed files the rule dropped from the selection instead (see
+// ReviewSelector.ApplyTo).
+func (r *Results) FilesPathExcluded() int {
+	return r.filesPathExcluded
+}
+
+// UnmatchedExcludePaths returns the normalised exclude_paths entries that named
+// no file the content walk visited, sorted. Matching is exact and
+// case-sensitive, a directory is not a file, and a file under a pruned
+// directory is never visited, so each of those lands here (#103).
+func (r *Results) UnmatchedExcludePaths() []string {
+	return slices.Clone(r.unmatchedExcludePaths)
 }
 
 // FilesSkippedByExtension returns the number of files that rustydocs would
@@ -610,6 +638,17 @@ func isUserExcludedDir(dirPath string, cfg *config.Config, baseDir string) bool 
 	return matchesExcludeDirs(filepath.ToSlash(relative), cfg.ExcludeDirs)
 }
 
+// contentRelative returns filePath relative to baseDir in forward-slash form,
+// the spelling exclude_paths entries are normalised to. ok is false when the
+// path is not inside baseDir.
+func contentRelative(baseDir, filePath string) (string, bool) {
+	rel, err := filepath.Rel(baseDir, filePath)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
 // analyzeFile analyzes one documentation file. It returns an error only when
 // the configured reusable patterns cannot be compiled; git failures and
 // unreadable files degrade to an analysis with no history, never to an error.
@@ -979,42 +1018,19 @@ func selectedPaths(files []string) map[string]bool {
 	return selected
 }
 
-// ReviewFileIncluded applies selection rules to a candidate, including deleted paths.
-func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
-	base, err := filepath.Abs(cfg.ContentDir)
-	if err != nil {
-		return false
-	}
-	filePath, err = filepath.Abs(filePath)
-	if err != nil {
-		return false
-	}
-	rel, err := filepath.Rel(base, filePath)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return false
-	}
-	if !isContentFile(filePath, contentExtensionSet(cfg.ContentExtensions)) || shouldExclude(filePath, cfg, base) {
-		return false
-	}
-	if !cfg.NoDefaultExcludes {
-		dir := base
-		parts := strings.Split(rel, string(filepath.Separator))
-		for _, part := range parts[:len(parts)-1] {
-			dir = filepath.Join(dir, part)
-			if isDefaultExcludedDir(dir, part) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
 // ReviewOmittedPaths counts omitted snapshot entries that could hide consumers
 // in the requested content tree. Symlink targets are deliberately unavailable.
-func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
+func ReviewOmittedPaths(cfg *config.Config, root string, entries []git.OmittedEntry) int {
 	count := 0
-	for _, path := range paths {
-		absolute := filepath.Join(root, filepath.FromSlash(path))
+	// An invalid list cannot reach this point (Config.Validate runs first);
+	// if one did, no entry is trusted to hide anything, which can only
+	// overcount the omitted entries.
+	var exactExcludes map[string]bool // keys only; the values are unused here
+	if sel, err := cfg.Selection(); err == nil {
+		exactExcludes = exactPathSet(sel.ExcludePaths)
+	}
+	for _, entry := range entries {
+		absolute := filepath.Join(root, filepath.FromSlash(entry.Path))
 		if rel, err := filepath.Rel(absolute, cfg.ContentDir); err == nil && filepath.IsLocal(rel) {
 			// The content directory is at or below an omitted entry.
 			count++
@@ -1022,6 +1038,12 @@ func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
 		}
 		rel, err := filepath.Rel(cfg.ContentDir, absolute)
 		if err != nil || !filepath.IsLocal(rel) || matchesExcludeDirs(filepath.ToSlash(rel), cfg.ExcludeDirs) {
+			continue
+		}
+		// exclude_paths names files, never directories: a full scan visits
+		// a symlink as one file, so an entry naming it excludes it, but it
+		// walks into a submodule whatever the list says (#103).
+		if _, named := exactExcludes[filepath.ToSlash(rel)]; named && entry.Symlink {
 			continue
 		}
 		excluded := false
@@ -1063,6 +1085,14 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		return nil, fmt.Errorf("invalid reusables configuration: %w", err)
 	}
 
+	// Exact-path exclusions are validated here as well as in Config.Validate,
+	// because a library caller can build a Config without either (#103).
+	excludePaths, err := config.NormalizeExcludePaths(cfg.ExcludePaths)
+	if err != nil {
+		return nil, fmt.Errorf("invalid configuration: %w", err)
+	}
+	exactExcludes := exactPathSet(excludePaths) // true once a visited file matches
+
 	baseDir := cfg.ContentDir
 	if !filepath.IsAbs(baseDir) {
 		cwd, err := os.Getwd()
@@ -1086,6 +1116,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 	var (
 		mdFiles      []string
 		excluded     int
+		pathExcluded int
 		skippedExt   int
 		skippedExts  = make(map[string]struct{})
 		dirsSkipped  int
@@ -1093,7 +1124,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		dirsExcluded int
 		gitIgnored   int
 	)
-	err := filepath.WalkDir(baseDir, func(filePath string, d os.DirEntry, err error) error {
+	err = filepath.WalkDir(baseDir, func(filePath string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1129,13 +1160,28 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 			}
 			return nil
 		}
+		// exclude_paths compares the exact content-relative path, so a nested
+		// page with the same base name is untouched (#103). Any visited file
+		// marks its entry as matched, whatever its extension.
+		exactlyExcluded := false
+		if len(exactExcludes) > 0 {
+			if rel, ok := contentRelative(baseDir, filePath); ok {
+				if _, named := exactExcludes[rel]; named {
+					exactExcludes[rel] = true
+					exactlyExcluded = true
+				}
+			}
+		}
 		if isContentFile(filePath, extSet) {
 			if selected != nil && !selected[filepath.Clean(filePath)] {
 				return nil
 			}
-			if shouldExclude(filePath, cfg, baseDir) {
+			switch {
+			case exactlyExcluded:
+				pathExcluded++
+			case shouldExclude(filePath, cfg, baseDir):
 				excluded++
-			} else {
+			default:
 				mdFiles = append(mdFiles, filePath)
 			}
 			return nil
@@ -1144,7 +1190,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		// built-in profile would treat it as documentation and the exclusions
 		// would not have dropped it anyway (no point suggesting --extensions
 		// for a file exclude_dirs removes).
-		if isContentFile(filePath, knownSet) && !shouldExclude(filePath, cfg, baseDir) {
+		if isContentFile(filePath, knownSet) && !exactlyExcluded && !shouldExclude(filePath, cfg, baseDir) {
 			skippedExt++
 			skippedExts[strings.ToLower(filepath.Ext(filePath))] = struct{}{}
 		}
@@ -1304,12 +1350,23 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		return allReusables[i].Name < allReusables[j].Name
 	})
 
+	var unmatchedExcludePaths []string
+	for _, p := range excludePaths {
+		if !exactExcludes[p] {
+			unmatchedExcludePaths = append(unmatchedExcludePaths, p)
+		}
+	}
+
 	results := &Results{
-		Files:           analyses,
-		AllReusables:    allReusables,
-		Config:          cfg,
-		GeneratedAt:     analysisTime,
-		filesExcluded:   excluded,
+		Files:         analyses,
+		AllReusables:  allReusables,
+		Config:        cfg,
+		GeneratedAt:   analysisTime,
+		filesExcluded: excluded,
+
+		filesPathExcluded:     pathExcluded,
+		unmatchedExcludePaths: unmatchedExcludePaths,
+
 		filesSkippedExt: skippedExt,
 		skippedExts:     skippedExts,
 		dirsSkipped:     dirsSkipped,

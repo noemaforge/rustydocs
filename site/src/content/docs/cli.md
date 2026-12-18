@@ -20,6 +20,7 @@ Use `rustydocs --help` to see the options for your installed version. A scan nee
 | `--reusables-dir PATH` | Set the directory for reusable component lookup. |
 | `--extensions LIST` | Replace the default extensions with a comma-separated list such as `.md,.mdx`. |
 | `--exclude-dirs LIST` | Append comma-separated directory names to configured exclusions. |
+| `--exclude-paths LIST` | Append comma-separated file paths, relative to the content directory, to `exclude_paths`. Each path is matched exactly. See [exact file paths](../configuration/#exact-file-paths). |
 | `--no-default-excludes` | Include normally skipped trees and ignored files. Explicit exclusions still apply. |
 
 ## Analysis
@@ -41,6 +42,10 @@ The batch lookup is enabled by default and falls back to cached Git log queries 
 | `--list-profiles` | Print the built-in profiles and exit. |
 | `--version` | Print the version and available build information. |
 | `--help` | Print usage and available flags. |
+
+## Review a pull request
+
+`rustydocs review --base REV --head REV` analyzes only the documentation files a pull request changed. It accepts `--config`, `--content-dir`, `--output-dir`, `--profile`, `--extensions`, `--exclude-paths`, `--compare` and `--snippet-impact`. The review uses only the configuration you pass it. See [GitHub Actions](../github-actions/#review-only-changed-pages).
 
 ## Automate a scan
 

@@ -14,7 +14,7 @@ Use a full Git checkout for blame and section comparisons. Section age helps pri
 
 ## Guides
 
-- [GitHub Actions](github-actions/): Run scheduled scans and review changed documentation in pull requests.
+- [GitHub Actions](github-actions/): Run scheduled scans, review changed documentation in pull requests, and keep separate weekly and review selections.
 - [Documentation profiles](profiles/): Choose Markdown, GitBook, Hugo, Mintlify, or Starlight and understand auto-detection.
 - [Shared snippets and includes](includes/): Follow reusable content and understand how changes affect section freshness.
 - [Troubleshooting](troubleshooting/): Diagnose missing Git history, unmatched files, and unresolved references.
@@ -22,7 +22,7 @@ Use a full Git checkout for blame and section comparisons. Section age helps pri
 ## Reference
 
 - [CLI reference](cli/): Look up command-line flags and analysis options.
-- [Configuration](configuration/): Find JSON settings for scope, thresholds, extensions, and exclusions.
+- [Configuration](configuration/): Find JSON settings for scope, thresholds, extensions, and exclusions, including exact file paths.
 - [JSON reference](json/): Query scan records, diff ranges, and section comparisons.
 - [JSON 2.0 contract in Markdown](https://raw.githubusercontent.com/noemaforge/rustydocs/main/docs/json-v2.md): Read the scan schema, section identity and fingerprint rules, and comparison format.
 

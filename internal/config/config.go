@@ -99,6 +99,14 @@ type Config struct {
 	OutputDir       string          `json:"output_dir"`
 	ExcludePatterns []string        `json:"exclude_patterns"`
 	ExcludeDirs     []string        `json:"exclude_dirs"`
+	// ExcludePaths names individual files to leave out, by their exact path
+	// relative to ContentDir ("index.mdx" drops the root page and keeps
+	// "guides/index.mdx"). No base-name fallback and no globbing; a backslash
+	// is a separator on every OS. "exclude_paths" in the config file,
+	// --exclude-paths on the command line (appended). Entries are validated by
+	// NormalizeExcludePath, and the list applies under NoDefaultExcludes too
+	// (#103). See Selection for the effective, normalised form.
+	ExcludePaths []string `json:"exclude_paths"`
 	// NoDefaultExcludes turns off the built-in exclusions the content walk
 	// applies on top of exclude_dirs / exclude_patterns: dot-directories and
 	// the vendored/build trees of DefaultExcludeDirNames, nested standalone
@@ -237,6 +245,11 @@ func (c *Config) Validate() error {
 		if _, ok := LookupProfile(c.Profile); !ok {
 			return fmt.Errorf("unknown profile %q (valid profiles: %s)", c.Profile, strings.Join(Profiles(), ", "))
 		}
+	}
+
+	// Validate exact-path exclusions (#103)
+	if _, err := NormalizeExcludePaths(c.ExcludePaths); err != nil {
+		return err
 	}
 
 	// Validate regex patterns

@@ -148,9 +148,13 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 		paragraphLevel  = fs.Bool("paragraph-level", false, "Analyze at paragraph level (more granular)")
 		excludeDirs     = fs.String("exclude-dirs", "", "Comma-separated directories to exclude (e.g., releasenotes,images); "+
 			"additive on top of the default exclusions")
+		excludePaths = fs.String("exclude-paths", "", "Comma-separated file paths, relative to the content directory, "+
+			"to exclude exactly (e.g., index.mdx,archive/intro.mdx): no globbing and no base-name matching, so "+
+			"index.mdx keeps guides/index.mdx; appended to the \"exclude_paths\" config option and applied "+
+			"even with --no-default-excludes")
 		noDefaultExcludes = fs.Bool("no-default-excludes", false, "Scan everything: turn off the default exclusions "+
 			"(dot-directories, "+strings.Join(config.DefaultExcludeDirNames(), "/")+", directories holding their own .git, "+
-			"and files git ignores). --exclude-dirs and the exclude_patterns config option still apply. "+
+			"and files git ignores). --exclude-dirs, --exclude-paths and the exclude_patterns config option still apply. "+
 			"Config-file spelling: \"no_default_excludes\"")
 		extensions  = fs.String("extensions", "", "Comma-separated documentation extensions to analyze (default: from profile)")
 		profile     = fs.String("profile", "", "Documentation profile: "+strings.Join(config.Profiles(), ", ")+" (default: auto-detect)")
@@ -234,6 +238,13 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 				cfg.ExcludeDirs = append(cfg.ExcludeDirs, d)
 			}
 		}
+	}
+	if *excludePaths != "" {
+		paths, err := config.ParseExcludePathsFlag(*excludePaths)
+		if err != nil {
+			return err
+		}
+		cfg.ExcludePaths = append(cfg.ExcludePaths, paths...)
 	}
 	if *noDefaultExcludes {
 		cfg.NoDefaultExcludes = true
@@ -366,6 +377,13 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stderr, "\nNote: %s\n", note)
 	}
 
+	// exclude_paths entries that named no file. Matching is exact, so a typo
+	// or a case mismatch would otherwise leave the page in the report with no
+	// hint why the exclusion did nothing (#103).
+	if note := describeUnmatchedExcludePaths(cfg.ContentDir, results.UnmatchedExcludePaths()); note != "" {
+		fmt.Fprintf(stderr, "\nNote: %s\n", note)
+	}
+
 	// Zero files scanned almost always means the extension allowlist did not
 	// match the tree (e.g. an .mdx-only site under the markdown profile) or the
 	// exclusions removed every match, so say which profile and extensions were
@@ -373,7 +391,7 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 	// in silence. The exit code is unchanged (#11).
 	if results.TotalFiles() == 0 {
 		fmt.Fprintf(stderr, "\nWarning: %s\n", describeNoFilesMatched(cfg,
-			results.FilesExcluded(), results.DirsExcluded(), results.FilesGitIgnored(),
+			results.FilesExcluded()+results.FilesPathExcluded(), results.DirsExcluded(), results.FilesGitIgnored(),
 			results.DirsSkipped()))
 		return nil
 	}
@@ -635,7 +653,8 @@ func describeSkippedDirNames(names []string) string {
 // describeActiveExtensions). It has to say which of three things emptied the
 // list, because only the last of them is fixed by changing the extensions:
 //
-//   - excluded > 0: every match was dropped by exclude_dirs / exclude_patterns;
+//   - excluded > 0: every match was dropped by exclude_dirs / exclude_patterns /
+//     exclude_paths (the caller adds analyzer.Results.FilesPathExcluded in);
 //   - dirsExcluded > 0: exclude_dirs pruned whole subtrees, so the matches were
 //     never counted as files at all (see analyzer.Results.DirsExcluded);
 //   - gitIgnored > 0: the matches exist but git ignores them. Claiming "no
@@ -657,7 +676,7 @@ func describeNoFilesMatched(cfg *config.Config, excluded, dirsExcluded, gitIgnor
 	switch {
 	case excluded > 0:
 		return fmt.Sprintf("all %d file(s) matching %s under %s%s were skipped by "+
-			"exclude_dirs / exclude_patterns; relax the exclusions to analyze them.",
+			"exclude_dirs / exclude_patterns / exclude_paths; relax the exclusions to analyze them.",
 			excluded, active, cfg.ContentDir, profileNote)
 	case dirsExcluded > 0:
 		return fmt.Sprintf("every directory holding %s under %s%s was pruned by "+
@@ -677,6 +696,36 @@ func describeNoFilesMatched(cfg *config.Config, excluded, dirsExcluded, gitIgnor
 	return fmt.Sprintf("no files matched %s under %s%s; "+
 		"use --extensions to widen the allowlist or --profile to pick another profile (see --list-profiles).",
 		active, cfg.ContentDir, profileNote)
+}
+
+// unmatchedExcludePathsShown caps how many unmatched exclude_paths entries the
+// note names before it summarises the rest.
+const unmatchedExcludePathsShown = 5
+
+// describeUnmatchedExcludePaths builds the note for exclude_paths entries that
+// named no file the walk visited; "" when every entry matched. It is a note,
+// never a failure: a weekly configuration that excludes a page somebody later
+// deletes must not start failing (#103). The entries are quoted so an
+// unexpected character in one is visible. A review prints the same note, on
+// stderr only, for the entries that named no file of the head snapshot and no
+// changed path.
+func describeUnmatchedExcludePaths(contentDir string, unmatched []string) string {
+	if len(unmatched) == 0 {
+		return ""
+	}
+	shown, more := unmatched, ""
+	if len(unmatched) > unmatchedExcludePathsShown {
+		shown = unmatched[:unmatchedExcludePathsShown]
+		more = fmt.Sprintf(" and %d more", len(unmatched)-unmatchedExcludePathsShown)
+	}
+	quoted := make([]string, len(shown))
+	for i, p := range shown {
+		quoted[i] = fmt.Sprintf("%q", p)
+	}
+	return fmt.Sprintf("%d exclude_paths entr(y/ies) matched no file under %s: %s%s. "+
+		"Entries are exact, case-sensitive paths relative to the content directory; they name files, "+
+		"not directories (use exclude_dirs), and a file under a pruned directory is never visited.",
+		len(unmatched), contentDir, strings.Join(quoted, ", "), more)
 }
 
 // describeProfile renders the resolved profile for the banner, e.g.
