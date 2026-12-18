@@ -34,7 +34,7 @@ export default defineConfig({
       sidebar: [
         { label: 'Start here', items: ['quickstart', 'installation', 'reports'] },
         { label: 'Guides', items: ['profiles', 'includes', 'github-actions', 'troubleshooting'] },
-        { label: 'Reference', items: ['cli', 'configuration', 'json'] },
+        { label: 'Reference', items: ['cli', 'configuration', 'json', 'release-notes'] },
       ],
     }),
   ],

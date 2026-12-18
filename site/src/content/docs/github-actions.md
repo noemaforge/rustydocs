@@ -39,9 +39,9 @@ The copy in your repository is independent. Update `VERSION` in its install step
 
 ## Review only changed pages
 
-The `review` command requires a development build. The pinned v0.8.0 workflow
-above still runs full scans. Keep that full scan for weekly reports so pages
-can be flagged as they age.
+The `review` command is available since v0.9.0. The example workflow above
+runs full scans. Keep that full scan for weekly reports so pages can be
+flagged as they age.
 
 For a pull request, use a trusted Rustydocs binary and fetch both commits
 with full history. The following step assumes your base branch has a

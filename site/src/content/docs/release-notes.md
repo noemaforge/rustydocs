@@ -1,0 +1,70 @@
+---
+title: Release notes
+description: What changed in each Rustydocs release and what to check when you upgrade.
+---
+To upgrade, follow the [installation guide](../installation/) for your platform. The [changelog](https://github.com/noemaforge/rustydocs/blob/main/CHANGELOG.md) lists every change, and [GitHub releases](https://github.com/noemaforge/rustydocs/releases) has the downloads and checksums.
+
+## v0.9.0
+
+_Released December 19, 2026._
+
+Rustydocs can now review a pull request. A weekly scan still finds pages that have aged. `rustydocs review` looks at the pages a pull request changes, reports every section on those pages, and separates the lines that changed from older text around them. A one-line edit can leave outdated instructions three sections down, and the review shows them.
+
+### Review the pages a pull request changes
+
+```bash
+rustydocs review --base origin/main --head HEAD --config rustydocs.json
+```
+
+The command resolves the base, head and merge-base commits, analyzes the changed pages at the head commit, and writes `review.json`. Sections use the JSON 2.0 format and carry the changed lines and diff hunks from the merge base. Deleted pages are listed without head ranges.
+
+A review with no documentation changes succeeds. Missing revisions, an unavailable merge base, and a shallow clone are errors. Section age alone never fails a review. See [Review a pull request](../cli/#review-a-pull-request) and the [GitHub Actions guide](../github-actions/#review-only-changed-pages), which reads trusted configuration from the base commit.
+
+### Compare sections before and after
+
+Add `--compare` to write `comparison.json`, which matches each section at the merge base with its counterpart at the head and says whether its text, its included snippets, or both changed. `rustydocs compare --before last-week.json --after this-week.json --output comparison.json` does the same for two saved JSON 2.0 scans. See [Compare scans](../json/#compare-scans).
+
+### Own age and snippet freshness
+
+Every report now shows a section's own age, from its committed lines, next to its effective age, which includes the snippets it uses. When a recently updated snippet is the only reason a section looks fresh, the report says so, and it flags sections whose evidence is incomplete. This applies to the JSON, HTML and Markdown reports.
+
+### Pages that use a changed snippet
+
+Full scans index which pages and sections use each snippet. In a review, `snippet-impact.md` lists the consumers of every changed snippet, including pages the pull request did not touch. Pass `--snippet-impact=false` to skip the consumer scan. See [Find consumers of a snippet](../json/#find-consumers-of-a-snippet).
+
+### Exclude exact file paths
+
+`exclude_paths` and `--exclude-paths` skip individual files by their path relative to the content directory:
+
+```json
+{
+  "exclude_paths": ["index.mdx", "archive/intro.mdx"]
+}
+```
+
+`index.mdx` skips the root page only, so `guides/index.mdx` is still analyzed. Matching is exact and case-sensitive on every OS. Globs are not expanded, and a backslash is treated as a path separator. Absolute paths, paths that leave the content directory, and directory names are configuration errors. An entry that matches no file produces a note on stderr and an `exclude_path_unmatched` diagnostic, and the run continues.
+
+A review applies only the configuration it loads, so keep separate files when weekly scans and pull request reviews need different selections. See [Exact file paths](../configuration/#exact-file-paths) and [Use separate weekly and pull request selections](../github-actions/#use-separate-weekly-and-pull-request-selections).
+
+### Hand a review to an agent
+
+`rustydocs review --agent-context` prints one compact JSON document to stdout for a reviewer such as Claude or Codex. Notices, warnings and progress go to stderr. The `rustydocs.agent-context` 1.0 document covers:
+
+- Revisions, the effective file selection, and how many changed paths each rule excluded.
+- Changed lines and hunks, the sections they touch, and the untouched sections elsewhere on each page.
+- Own and effective age evidence, the merge-base comparison, and snippet impact.
+- A `status` of `reviewed`, `no_documentation_changes`, `incomplete` or `failed`, with coverage, caveats and diagnostics.
+
+`incomplete` means evidence about the change itself is missing. Gaps elsewhere in the content tree are listed as caveats. The document never assigns a verdict or priority from age, and it contains no page bodies or absolute paths. A failed review, including an argument error, still prints a document with a stable error code. `review.json` is still written.
+
+The [agent context reference](https://github.com/noemaforge/rustydocs/blob/main/docs/agent-context.md) describes every field. [Hand the review to an agent](../github-actions/#hand-the-review-to-an-agent) shows a CI handoff that treats pull request content as data.
+
+### Upgrade notes
+
+- JSON 2.0 reports gain `config.exclude_paths`, `coverage.path_excluded_files` and the `exclude_path_unmatched` diagnostic. These additions are backward compatible, and `rustydocs compare` still accepts snapshots written by earlier versions.
+- In the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml), set `VERSION` to `0.9.0`. The container image is `ghcr.io/noemaforge/rustydocs:v0.9.0`.
+- `review` needs the full Git history of both commits. In GitHub Actions, check out with `fetch-depth: 0`.
+
+## Earlier releases
+
+See the [changelog](https://github.com/noemaforge/rustydocs/blob/main/CHANGELOG.md) for v0.8.0 and earlier.

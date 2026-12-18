@@ -45,7 +45,7 @@ The batch lookup is enabled by default and falls back to cached Git log queries 
 
 ## Review a pull request
 
-In a development build, `rustydocs review` analyzes the pages that changed between two revisions.
+Since v0.9.0, `rustydocs review` analyzes the pages that changed between two revisions.
 
 ```bash
 rustydocs review --base origin/main --head HEAD --config /trusted/rustydocs.json

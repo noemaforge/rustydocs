@@ -44,7 +44,7 @@ jq '.files[].sections[]
 
 ## Compare scans
 
-In a development build, compare saved reports from the same project.
+Since v0.9.0, compare saved reports from the same project.
 
 ```bash
 rustydocs compare --before last-week.json --after this-week.json --output comparison.json
@@ -57,7 +57,7 @@ match ambiguous. Read the [comparison format](https://github.com/noemaforge/rust
 
 ## Locate a pull request edit
 
-In a development build, [review mode](../github-actions/#review-only-changed-pages)
+Since v0.9.0, [review mode](../github-actions/#review-only-changed-pages)
 writes `review.json`. List the paths and ranges with this query.
 
 ```bash
@@ -92,7 +92,7 @@ interpreting an empty list as evidence that a file has no consumers.
 
 ## Hand a review to an agent
 
-In a development build, `--agent-context` prints a compact review document
+Since v0.9.0, `--agent-context` prints a compact review document
 for a reviewer agent or script. It is a separate, versioned format, so a
 consumer reads stdout without parsing the full report.
 
