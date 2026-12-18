@@ -259,18 +259,21 @@ export of an unchanged in-memory analysis is byte-for-byte deterministic.
 visited allowed-extension files rejected by configured file patterns. Path-excluded
 files count visited allowed-extension files whose exact content-relative path
 `exclude_paths` names; such a file is not also counted as excluded, and the rule
-applies even with `no_default_excludes`. In `review.json` the file counters
-count the changed files the selection removed instead of visited files: each
+applies even with `no_default_excludes`. In `review.json`, `excluded_files`
+and `path_excluded_files` count the changed files the selection removed
+instead of visited files: each
 entry of the pull request's change list is judged once, by its head path (a
 deletion by its deleted path, a rename by its new path), in the order the walk
 uses, and counted in its rule's own counter — `path_excluded_files` for
 `exclude_paths`, `excluded_files` for file patterns. Deletions count. A changed
 file under a pruned directory enters no file counter, as in a scan; the
-directory counters keep counting the pruning decisions of the walk over the
-head revision. An `exclude_paths` entry that names no visited file of any
+directory counters and `extension_skipped_files` keep describing the walk
+over the head revision, and `git_ignored_files` is 0 because a review analyzes
+tracked paths only. An `exclude_paths` entry that names no visited file of any
 extension adds one `exclude_path_unmatched` warning; it never fails the run. In
 `review.json` an entry is also matched when it names any changed path,
-including a deleted page or a rename's old path, so a page counted as
+including a deleted page or a rename's old path, or a symlink the pinned head
+snapshot leaves out (a scan visits a symlink as a file), so a page counted as
 path-excluded is never also reported unmatched.
 Git-ignored files count allowed-extension files surviving directory and file
 exclusions.
