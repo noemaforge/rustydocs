@@ -22,10 +22,11 @@ func TestNormalizeExcludePath(t *testing.T) {
 		`guides\nested/x.md`:       "guides/nested/x.md",
 		"guides//x.md":             "guides/x.md",
 		"a/../b.md":                "b.md",
-		"Index.MDX":                "Index.MDX", // case is kept: matching is case-sensitive
-		"*.mdx":                    "*.mdx",     // not a glob
-		" spaced name.md":          " spaced name.md",
-		"..hidden/x.md":            "..hidden/x.md", // a name starting with "..", not an escape
+		"Index.MDX":                "Index.MDX",      // case is kept: matching is case-sensitive
+		"*.mdx":                    "*.mdx",          // not a glob
+		" spaced name.md\t":        "spaced name.md", // surrounding whitespace is trimmed
+		"a b/c d.md":               "a b/c d.md",     // interior spaces are kept
+		"..hidden/x.md":            "..hidden/x.md",  // a name starting with "..", not an escape
 		"guides/..x.md":            "guides/..x.md",
 		"deep/./path/../file.mdoc": "deep/file.mdoc",
 	}
@@ -54,6 +55,11 @@ func TestNormalizeExcludePath(t *testing.T) {
 		"guides/..":              "content directory itself",
 		"guides/":                "names a directory",
 		`guides\`:                "names a directory",
+		"guides/.":               "names a directory",
+		`guides\.`:               "names a directory",
+		"guides/x/..":            "names a directory",
+		"./":                     "content directory itself",
+		"a:notes.md":             "absolute", // drive-relative on Windows; rejected on every OS
 	}
 	for raw, reason := range invalid {
 		got, err := NormalizeExcludePath(raw)

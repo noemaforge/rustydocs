@@ -22,6 +22,10 @@ const (
 // The rules are the same on every operating system, so one configuration file
 // selects the same files on Linux, macOS and Windows:
 //
+//   - Surrounding whitespace is trimmed, in the configuration file and on the
+//     command line alike, so " index.mdx" is "index.mdx". Interior spaces are
+//     kept. The price is that a file whose name begins or ends with whitespace
+//     cannot be named.
 //   - A backslash is a path separator, always. A Windows-written
 //     "archive\intro.mdx" is "archive/intro.mdx" everywhere. The price is that
 //     a POSIX file whose name contains a literal backslash cannot be named.
@@ -33,35 +37,41 @@ const (
 //     called "*.mdx".
 //
 // It rejects an entry that cannot name a file under the content directory: an
-// empty one, an absolute or volume-qualified one ("/docs/x.md", "C:\x.md",
-// "\\server\share\x.md"), one that escapes the content directory once cleaned
-// ("../x.md"), one naming the content directory itself ("."), and one ending in
-// a separator — that names a directory, which is exclude_dirs' job.
+// empty one; an absolute or volume-qualified one ("/docs/x.md", "C:\x.md",
+// "\\server\share\x.md", and the Windows drive-relative "C:x.md" — so a
+// POSIX file literally named "a:notes.md" at the content root cannot be named
+// either, on any OS); one that escapes the content directory once cleaned
+// ("../x.md"); one naming the content directory itself ("."); and one that
+// names a directory — a trailing separator ("guides/") or a final "." or ".."
+// segment ("guides/.", "guides/x/..") — which is exclude_dirs' job.
 func NormalizeExcludePath(raw string) (string, error) {
-	if strings.TrimSpace(raw) == "" {
+	p := strings.TrimSpace(raw)
+	if p == "" {
 		return "", errors.New("is empty")
 	}
-	p := strings.ReplaceAll(raw, `\`, "/")
+	p = strings.ReplaceAll(p, `\`, "/")
 	if strings.HasPrefix(p, "/") || hasVolumePrefix(p) {
 		return "", errors.New("is absolute; entries are paths relative to the content directory")
 	}
-	if strings.HasSuffix(p, "/") {
-		return "", errors.New("ends with a separator and so names a directory; " +
+	last := p[strings.LastIndex(p, "/")+1:]
+	cleaned := path.Clean(p)
+	switch {
+	case cleaned == ".":
+		return "", errors.New("names the content directory itself, not a file")
+	case cleaned == ".." || strings.HasPrefix(cleaned, "../"):
+		return "", errors.New("escapes the content directory")
+	case last == "" || last == "." || last == "..":
+		return "", errors.New("names a directory; " +
 			"exclude_paths names files (use exclude_dirs or exclude_patterns for a directory)")
 	}
-	p = path.Clean(p)
-	switch {
-	case p == ".":
-		return "", errors.New("names the content directory itself, not a file")
-	case p == ".." || strings.HasPrefix(p, "../"):
-		return "", errors.New("escapes the content directory")
-	}
-	return p, nil
+	return cleaned, nil
 }
 
 // hasVolumePrefix reports whether a forward-slash path starts with a Windows
 // drive letter ("C:/x", or the drive-relative "C:x"). It is checked on every OS
-// so that a Windows-written configuration is rejected the same way everywhere.
+// so that a Windows-written configuration is rejected the same way everywhere;
+// on Linux and macOS that also rejects a root-level file literally named like
+// "a:notes.md", deliberately, so the same entry never means two things.
 func hasVolumePrefix(p string) bool {
 	if len(p) < 2 || p[1] != ':' {
 		return false
@@ -80,8 +90,9 @@ func NormalizeExcludePaths(raw []string) ([]string, error) {
 }
 
 // ParseExcludePathsFlag splits a comma-separated --exclude-paths value,
-// trimming the space around each entry and dropping empty ones (as
-// --exclude-dirs does), and validates each with NormalizeExcludePath. An
+// dropping blank entries (as --exclude-dirs does), and validates each with
+// NormalizeExcludePath, which trims surrounding whitespace exactly as it does
+// for a configuration-file entry. An
 // invalid entry is an error naming the flag. The entries are returned
 // normalised but in their original order; NormalizeExcludePaths later merges
 // them with the configuration file's list.
@@ -91,8 +102,7 @@ func NormalizeExcludePaths(raw []string) ([]string, error) {
 func ParseExcludePathsFlag(value string) ([]string, error) {
 	var out []string
 	for _, entry := range strings.Split(value, ",") {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
+		if strings.TrimSpace(entry) == "" {
 			continue
 		}
 		p, err := NormalizeExcludePath(entry)
