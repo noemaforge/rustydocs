@@ -176,6 +176,9 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	if cfg.ContentDir == "" {
 		cfg.ContentDir = "."
 	}
+	// The content directory as the user spelled it, for messages; it is
+	// mapped into the review snapshot below.
+	contentLabel := cfg.ContentDir
 	if *output != "" {
 		cfg.OutputDir = *output
 	}
@@ -228,13 +231,19 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	candidates := rv.Files
 	selected := []string{}
 	filtered := make([]git.ReviewFile, 0, len(rv.Files))
-	pathExcluded := 0
+	// Each change is judged by its head path (a deletion by the deleted
+	// path); a rename's old path only marks an exclude_paths entry as
+	// matched. The selector counts what it drops for the coverage (#103).
+	selection, err := analyzer.NewReviewSelector(cfg)
+	if err != nil {
+		return err
+	}
 	for _, f := range rv.Files {
+		if f.OldPath != "" {
+			selection.Note(filepath.Join(rv.Root, filepath.FromSlash(f.OldPath)))
+		}
 		p := filepath.Join(rv.Root, filepath.FromSlash(f.Path))
-		if !analyzer.ReviewFileIncluded(cfg, p) {
-			if analyzer.ReviewFileExcludedByPath(cfg, p) {
-				pathExcluded++
-			}
+		if !selection.Select(p) {
 			continue
 		}
 		filtered = append(filtered, f)
@@ -255,9 +264,13 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("unable to analyze review: %w", err)
 	}
-	// Changed pages exclude_paths dropped never reach the analysis walk, so
+	// Changed pages the selection dropped never reach the analysis walk, so
 	// record them for the report's coverage (#103).
-	results.AddPathExcludedFiles(pathExcluded)
+	selection.ApplyTo(results)
+	// stderr only: stdout is reserved for the review's own output.
+	if note := describeUnmatchedExcludePaths(contentLabel, results.UnmatchedExcludePaths()); note != "" {
+		fmt.Fprintf(stderr, "Note: %s\n", note)
+	}
 	v, c, _ := buildInfo()
 	results.ToolVersion, results.BuildRevision = reportBuildInfo(v, c)
 	var comparison *report.Comparison
@@ -385,17 +398,27 @@ func mergeBaseConfig(headConfig *config.Config, headRoot, beforeRoot string) (*c
 }
 
 func compareReview(before *git.Review, baseConfig *config.Config, head *git.Review, headConfig *config.Config, candidates []git.ReviewFile, headResult *analyzer.Results) (*report.Comparison, error) {
+	// The before snapshot applies the head's rule to the merge-base side of
+	// each change: its old path for a rename, its path otherwise. An added
+	// page, or a rename's new path, does not exist there and only marks an
+	// exclude_paths entry as matched (#103).
+	selection, err := analyzer.NewReviewSelector(baseConfig)
+	if err != nil {
+		return nil, err
+	}
 	var selected []string
 	for _, f := range candidates {
 		if f.Status == "added" {
+			selection.Note(filepath.Join(before.Root, filepath.FromSlash(f.Path)))
 			continue
 		}
 		path := f.Path
 		if f.OldPath != "" {
 			path = f.OldPath
+			selection.Note(filepath.Join(before.Root, filepath.FromSlash(f.Path)))
 		}
 		p := filepath.Join(before.Root, filepath.FromSlash(path))
-		if analyzer.ReviewFileIncluded(baseConfig, p) {
+		if selection.Select(p) {
 			selected = append(selected, p)
 		}
 	}
@@ -403,6 +426,7 @@ func compareReview(before *git.Review, baseConfig *config.Config, head *git.Revi
 	if err != nil {
 		return nil, err
 	}
+	selection.ApplyTo(baseResult)
 	beforeReport := report.NewSnapshot(baseResult, baseConfig)
 	beforeReport.Review = before // Both analyses are limited to selected Git paths.
 	afterReport := report.NewSnapshot(headResult, headConfig)

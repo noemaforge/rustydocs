@@ -107,12 +107,13 @@ coverage diagnostics and repository inventory.
   `git_last_modified` records the accelerator setting (default true),
   not whether it succeeded; unsupported or unusable results fall back to Git log.
   `exclude_paths` is the effective exact-path exclusion list: each entry is a
-  forward-slash path relative to the content directory, with `./` and `..`
-  segments resolved, sorted and de-duplicated. A backslash in the configured
+  forward-slash path relative to the content directory, with surrounding
+  whitespace trimmed and `./` and `..` segments resolved, sorted and
+  de-duplicated. A backslash in the configured
   entry is read as a separator on every platform. In `review.json` it is the
   list from the review run's own configuration and `--exclude-paths`, never a
   list from another run. The field is additive within 2.0; earlier snapshots
-  omit it.
+  omit it, and a comparison treats an omitted list as an empty one.
 - `coverage`: `analyzed_files`, `failed_files`, `excluded_files`,
   `path_excluded_files`, `git_ignored_files`, `extension_skipped_files`,
   `default_pruned_directories`, `excluded_directories`, plus `skipped_extensions`
@@ -258,10 +259,19 @@ export of an unchanged in-memory analysis is byte-for-byte deterministic.
 visited allowed-extension files rejected by configured file patterns. Path-excluded
 files count visited allowed-extension files whose exact content-relative path
 `exclude_paths` names; such a file is not also counted as excluded, and the rule
-applies even with `no_default_excludes`. In `review.json`, `path_excluded_files`
-counts the changed allowed-extension files the rule removed from the review,
-including deletions. An `exclude_paths` entry that names no visited file of any
-extension adds one `exclude_path_unmatched` warning; it never fails the run.
+applies even with `no_default_excludes`. In `review.json` the file counters
+count the changed files the selection removed instead of visited files: each
+entry of the pull request's change list is judged once, by its head path (a
+deletion by its deleted path, a rename by its new path), in the order the walk
+uses, and counted in its rule's own counter — `path_excluded_files` for
+`exclude_paths`, `excluded_files` for file patterns. Deletions count. A changed
+file under a pruned directory enters no file counter, as in a scan; the
+directory counters keep counting the pruning decisions of the walk over the
+head revision. An `exclude_paths` entry that names no visited file of any
+extension adds one `exclude_path_unmatched` warning; it never fails the run. In
+`review.json` an entry is also matched when it names any changed path,
+including a deleted page or a rename's old path, so a page counted as
+path-excluded is never also reported unmatched.
 Git-ignored files count allowed-extension files surviving directory and file
 exclusions.
 Extension-skipped files count visited known documentation extensions outside the

@@ -206,20 +206,10 @@ func (r *Results) FilesExcluded() int {
 
 // FilesPathExcluded returns the number of files that matched the content
 // extensions but that exclude_paths named exactly (#103). In a review run it
-// also includes the changed files the rule dropped from the selection (see
-// AddPathExcludedFiles).
+// counts the changed files the rule dropped from the selection instead (see
+// ReviewSelector.ApplyTo).
 func (r *Results) FilesPathExcluded() int {
 	return r.filesPathExcluded
-}
-
-// AddPathExcludedFiles adds n to FilesPathExcluded. A review run filters the
-// changed files with ReviewFileIncluded before the analysis walk, so the files
-// exclude_paths dropped there never reach the walk's counter; the review
-// command records them here instead (#103).
-func (r *Results) AddPathExcludedFiles(n int) {
-	if n > 0 {
-		r.filesPathExcluded += n
-	}
 }
 
 // UnmatchedExcludePaths returns the normalised exclude_paths entries that named
@@ -659,23 +649,6 @@ func contentRelative(baseDir, filePath string) (string, bool) {
 	return filepath.ToSlash(rel), true
 }
 
-// excludePathSet returns cfg.ExcludePaths normalised into a set. Entries that
-// fail config.NormalizeExcludePath are skipped: every entry point validates
-// the list before it gets here (Config.Validate, analyzeSelected), so this
-// only keeps the review helpers total.
-func excludePathSet(cfg *config.Config) map[string]bool {
-	if len(cfg.ExcludePaths) == 0 {
-		return nil
-	}
-	set := make(map[string]bool, len(cfg.ExcludePaths))
-	for _, entry := range cfg.ExcludePaths {
-		if p, err := config.NormalizeExcludePath(entry); err == nil {
-			set[p] = true
-		}
-	}
-	return set
-}
-
 // analyzeFile analyzes one documentation file. It returns an error only when
 // the configured reusable patterns cannot be compiled; git failures and
 // unreadable files degrade to an analysis with no history, never to an error.
@@ -1045,65 +1018,17 @@ func selectedPaths(files []string) map[string]bool {
 	return selected
 }
 
-// ReviewFileIncluded applies selection rules to a candidate, including deleted paths.
-func ReviewFileIncluded(cfg *config.Config, filePath string) bool {
-	included, _ := reviewFileSelection(cfg, filePath)
-	return included
-}
-
-// ReviewFileExcludedByPath reports whether exclude_paths is what dropped this
-// review candidate: it is an allowlisted file under the content directory that
-// no directory rule prunes, and exclude_paths names it exactly. The review
-// command counts these into the report's coverage (#103).
-func ReviewFileExcludedByPath(cfg *config.Config, filePath string) bool {
-	_, byPath := reviewFileSelection(cfg, filePath)
-	return byPath
-}
-
-// reviewFileSelection mirrors the walk's order of decisions for one candidate:
-// directory pruning (exclude_dirs, then the defaults), then exclude_paths, then
-// exclude_patterns. byPath is true only when exclude_paths made the decision.
-func reviewFileSelection(cfg *config.Config, filePath string) (included, byPath bool) {
-	base, err := filepath.Abs(cfg.ContentDir)
-	if err != nil {
-		return false, false
-	}
-	filePath, err = filepath.Abs(filePath)
-	if err != nil {
-		return false, false
-	}
-	rel, err := filepath.Rel(base, filePath)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return false, false
-	}
-	if !isContentFile(filePath, contentExtensionSet(cfg.ContentExtensions)) ||
-		matchesExcludeDirs(filepath.ToSlash(rel), cfg.ExcludeDirs) {
-		return false, false
-	}
-	if !cfg.NoDefaultExcludes {
-		dir := base
-		parts := strings.Split(rel, string(filepath.Separator))
-		for _, part := range parts[:len(parts)-1] {
-			dir = filepath.Join(dir, part)
-			if isDefaultExcludedDir(dir, part) {
-				return false, false
-			}
-		}
-	}
-	if excludePathSet(cfg)[filepath.ToSlash(rel)] {
-		return false, true
-	}
-	if shouldExclude(filePath, cfg, base) {
-		return false, false
-	}
-	return true, false
-}
-
 // ReviewOmittedPaths counts omitted snapshot entries that could hide consumers
 // in the requested content tree. Symlink targets are deliberately unavailable.
 func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
 	count := 0
-	exactExcludes := excludePathSet(cfg)
+	// An invalid list cannot reach this point (Config.Validate runs first);
+	// if one did, no entry is trusted to hide anything, which can only
+	// overcount the omitted entries.
+	var exactExcludes map[string]bool // keys only; the values are unused here
+	if sel, err := cfg.Selection(); err == nil {
+		exactExcludes = exactPathSet(sel.ExcludePaths)
+	}
 	for _, path := range paths {
 		absolute := filepath.Join(root, filepath.FromSlash(path))
 		if rel, err := filepath.Rel(absolute, cfg.ContentDir); err == nil && filepath.IsLocal(rel) {
@@ -1112,8 +1037,10 @@ func ReviewOmittedPaths(cfg *config.Config, root string, paths []string) int {
 			continue
 		}
 		rel, err := filepath.Rel(cfg.ContentDir, absolute)
-		if err != nil || !filepath.IsLocal(rel) || matchesExcludeDirs(filepath.ToSlash(rel), cfg.ExcludeDirs) ||
-			exactExcludes[filepath.ToSlash(rel)] {
+		if err != nil || !filepath.IsLocal(rel) || matchesExcludeDirs(filepath.ToSlash(rel), cfg.ExcludeDirs) {
+			continue
+		}
+		if _, named := exactExcludes[filepath.ToSlash(rel)]; named {
 			continue
 		}
 		excluded := false
@@ -1161,10 +1088,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 	if err != nil {
 		return nil, fmt.Errorf("invalid configuration: %w", err)
 	}
-	exactExcludes := make(map[string]bool, len(excludePaths))
-	for _, p := range excludePaths {
-		exactExcludes[p] = false // true once a visited file matches
-	}
+	exactExcludes := exactPathSet(excludePaths) // true once a visited file matches
 
 	baseDir := cfg.ContentDir
 	if !filepath.IsAbs(baseDir) {

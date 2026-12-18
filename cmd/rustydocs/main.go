@@ -377,18 +377,18 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stderr, "\nNote: %s\n", note)
 	}
 
+	// exclude_paths entries that named no file. Matching is exact, so a typo
+	// or a case mismatch would otherwise leave the page in the report with no
+	// hint why the exclusion did nothing (#103).
+	if note := describeUnmatchedExcludePaths(cfg.ContentDir, results.UnmatchedExcludePaths()); note != "" {
+		fmt.Fprintf(stderr, "\nNote: %s\n", note)
+	}
+
 	// Zero files scanned almost always means the extension allowlist did not
 	// match the tree (e.g. an .mdx-only site under the markdown profile) or the
 	// exclusions removed every match, so say which profile and extensions were
 	// in force — or that exclusions did it — instead of reporting a clean run
 	// in silence. The exit code is unchanged (#11).
-	// exclude_paths entries that named no file. Matching is exact, so a typo
-	// or a case mismatch would otherwise leave the page in the report with no
-	// hint why the exclusion did nothing (#103).
-	if note := describeUnmatchedExcludePaths(cfg, results.UnmatchedExcludePaths()); note != "" {
-		fmt.Fprintf(stderr, "\nNote: %s\n", note)
-	}
-
 	if results.TotalFiles() == 0 {
 		fmt.Fprintf(stderr, "\nWarning: %s\n", describeNoFilesMatched(cfg,
 			results.FilesExcluded()+results.FilesPathExcluded(), results.DirsExcluded(), results.FilesGitIgnored(),
@@ -705,9 +705,11 @@ const unmatchedExcludePathsShown = 5
 // describeUnmatchedExcludePaths builds the note for exclude_paths entries that
 // named no file the walk visited; "" when every entry matched. It is a note,
 // never a failure: a weekly configuration that excludes a page somebody later
-// deletes must not start failing (#103). The entries are quoted because they
-// are compared byte-for-byte and stray whitespace is a plausible cause.
-func describeUnmatchedExcludePaths(cfg *config.Config, unmatched []string) string {
+// deletes must not start failing (#103). The entries are quoted so an
+// unexpected character in one is visible. A review prints the same note, on
+// stderr only, for the entries that named no file of the head snapshot and no
+// changed path.
+func describeUnmatchedExcludePaths(contentDir string, unmatched []string) string {
 	if len(unmatched) == 0 {
 		return ""
 	}
@@ -723,7 +725,7 @@ func describeUnmatchedExcludePaths(cfg *config.Config, unmatched []string) strin
 	return fmt.Sprintf("%d exclude_paths entr(y/ies) matched no file under %s: %s%s. "+
 		"Entries are exact, case-sensitive paths relative to the content directory; they name files, "+
 		"not directories (use exclude_dirs), and a file under a pruned directory is never visited.",
-		len(unmatched), cfg.ContentDir, strings.Join(quoted, ", "), more)
+		len(unmatched), contentDir, strings.Join(quoted, ", "), more)
 }
 
 // describeProfile renders the resolved profile for the banner, e.g.

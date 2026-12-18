@@ -13,10 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--exclude-paths`, in full scans and in `review`. `["index.mdx"]` drops the
   root page and keeps `guides/index.mdx`. Paths are relative to the content
   directory, compared exactly and case-sensitively on every OS (a backslash is a
-  separator), and absolute or escaping entries are rejected. JSON 2.0 reports
-  gain `config.exclude_paths`, `coverage.path_excluded_files` and an
-  `exclude_path_unmatched` diagnostic; an unmatched entry is a stderr note, not
-  a failure (#103).
+  separator, and surrounding whitespace is trimmed), and absolute, escaping or
+  directory-naming entries are rejected. JSON 2.0 reports gain
+  `config.exclude_paths`, `coverage.path_excluded_files` and an
+  `exclude_path_unmatched` diagnostic; an unmatched entry is a stderr note in a
+  scan and in `review`, not a failure. In `review.json`, `excluded_files` and
+  `path_excluded_files` count the changed files each rule removed, deletions
+  included. `rustydocs compare` treats a snapshot without `exclude_paths` as
+  having an empty list, so older snapshots still compare cleanly (#103).
 - Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
 - Report a section’s own committed age and staleness alongside its effective
   age. Show when supporting snippets supply freshness and flag incomplete
