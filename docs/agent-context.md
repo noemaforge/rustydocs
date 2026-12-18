@@ -29,7 +29,8 @@ rustydocs review --base origin/main --head HEAD \
   wherever `--agent-context` appears among the flags, before `--` or the
   first positional argument, and a later occurrence overrides an earlier
   one. Flag parsing stops at the first argument it rejects, such as an
-  unknown flag or an invalid value, so a later occurrence cannot switch off
+  unknown flag, malformed flag syntax like `-=x`, or an invalid value, so a
+  later occurrence cannot switch off
   the mode in effect there; it can still select it. A malformed value such
   as `--agent-context=maybe` selects it.
 

@@ -47,13 +47,13 @@ func reviewFailureCode(err error) string {
 // non-flag argument, a non-boolean flag without "=" consumes the next
 // argument, and a later occurrence overrides an earlier one.
 //
-// fs.Parse stops at the first argument it rejects (an unknown flag, an
-// invalid value, a non-boolean flag missing its value), so occurrences
-// after that point never override the mode in effect there: the mode is
-// requested when it was in effect where parsing stopped, or when the rest
-// of the arguments request it, read the same way. A malformed
-// --agent-context value counts as a request. Either way the argument error
-// is reported as a document.
+// fs.Parse stops at the first argument it rejects (an unknown flag, bad flag
+// syntax such as "-=x", an invalid value, a non-boolean flag missing its
+// value), so occurrences after that point never override the mode in effect
+// there: the mode is requested when it was in effect where parsing stopped,
+// or when the rest of the arguments request it, read the same way. A
+// malformed --agent-context value counts as a request. Either way the
+// argument error is reported as a document.
 func agentContextRequested(fs *flag.FlagSet, argv []string) bool {
 	requested, failed, atFailure := false, false, false
 	fail := func() {
@@ -68,7 +68,10 @@ func agentContextRequested(fs *flag.FlagSet, argv []string) bool {
 		}
 		name := strings.TrimPrefix(arg[1:], "-")
 		if name == "" || name[0] == '-' || name[0] == '=' {
-			break
+			// "-=x", "--=x" and "---x" are bad flag syntax, which fs.Parse
+			// rejects like an unknown flag.
+			fail()
+			continue
 		}
 		name, value, hasValue := strings.Cut(name, "=")
 		if name == "agent-context" {

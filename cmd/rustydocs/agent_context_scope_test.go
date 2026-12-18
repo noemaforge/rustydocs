@@ -245,6 +245,11 @@ func TestAgentContextArgumentErrors(t *testing.T) {
 		{"--agent-context=maybe", "--agent-context=false"},
 		{"--agent-context", "--bogus", "--agent-context=false"},
 		{"--agent-context", "--compare=nope", "--agent-context=0"},
+		// Bad flag syntax is rejected like an unknown flag.
+		{"-=x", "--agent-context"},
+		{"--=x", "--agent-context"},
+		{"---x", "--agent-context"},
+		{"--agent-context", "---x", "--agent-context=false"},
 	} {
 		var stdout, stderr bytes.Buffer
 		err := runArgs(append([]string{"review"}, argv...), &stdout, &stderr)
@@ -266,6 +271,8 @@ func TestAgentContextArgumentErrors(t *testing.T) {
 		{"--", "--agent-context", "--no-such-flag"},
 		{"--base", "--agent-context", "--no-such-flag"},
 		{"positional", "--agent-context"},
+		{"-=x"},
+		{"-=x", "--agent-context", "--agent-context=0"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if err := runArgs(append([]string{"review"}, argv...), &stdout, &stderr); err == nil || stdout.Len() != 0 {
@@ -309,6 +316,11 @@ func TestAgentContextRequested(t *testing.T) {
 		{[]string{"positional", "--agent-context"}, false},
 		{[]string{"---agent-context"}, false},
 		{[]string{"--agent-context", "-=x", "--agent-context=false"}, true},
+		{[]string{"-=x", "--agent-context"}, true},
+		{[]string{"--=x", "--agent-context"}, true},
+		{[]string{"---x", "--agent-context"}, true},
+		{[]string{"---agent-context", "--agent-context"}, true},
+		{[]string{"-=x", "--agent-context", "--agent-context=0"}, false},
 	} {
 		if got := agentContextRequested(fs, tc.argv); got != tc.want {
 			t.Errorf("%q: got %v, want %v", tc.argv, got, tc.want)
