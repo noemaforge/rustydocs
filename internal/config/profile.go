@@ -36,6 +36,16 @@ const (
 	ResolverPath Resolver = "path"
 )
 
+// ReportsUnresolvedIncludes reports whether an unresolved capture under this
+// resolver is a broken include a reader can act on. Only ResolverPath
+// qualifies: its capture is a file path. The hugo resolver's component
+// pattern captures every capitalised JSX tag (<Card />, <Tabs>), so most of
+// its unresolved captures were never includes. The CLI's stderr note and the
+// review agent context both gate on this, so the two never disagree.
+func (r Resolver) ReportsUnresolvedIncludes() bool {
+	return r == ResolverPath
+}
+
 // PathBaseMode selects the bases searched for a direct path capture.
 type PathBaseMode string
 
