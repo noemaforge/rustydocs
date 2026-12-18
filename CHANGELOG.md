@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `path_excluded_files` count the changed files each rule removed, deletions
   included. `rustydocs compare` treats a snapshot without `exclude_paths` as
   having an empty list, so older snapshots still compare cleanly (#103).
+- `rustydocs review --agent-context` prints one compact, versioned
+  `rustydocs.agent-context` 1.0 JSON document to stdout for reviewer agents,
+  with report notices on stderr. It covers revisions, file selection and
+  exclusion counts, changed lines and hunks, touched and untouched sections,
+  own and effective age evidence, a merge-base comparison summary, snippet
+  impact, coverage and diagnostics. A failed review still prints a document
+  with a stable error code. `review.json` is still written (#104).
 - Index snippet consumers in full scans and report changed snippet impact in PR reviews (#102).
 - Report a section’s own committed age and staleness alongside its effective
   age. Show when supporting snippets supply freshness and flag incomplete

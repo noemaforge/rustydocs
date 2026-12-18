@@ -45,7 +45,23 @@ The batch lookup is enabled by default and falls back to cached Git log queries 
 
 ## Review a pull request
 
-`rustydocs review --base REV --head REV` analyzes only the documentation files a pull request changed. It accepts `--config`, `--content-dir`, `--output-dir`, `--profile`, `--extensions`, `--exclude-paths`, `--compare` and `--snippet-impact`. The review uses only the configuration you pass it. See [GitHub Actions](../github-actions/#review-only-changed-pages).
+In a development build, `rustydocs review` analyzes the pages that changed between two revisions.
+
+```bash
+rustydocs review --base origin/main --head HEAD --config /trusted/rustydocs.json
+```
+
+| Option | Effect |
+| --- | --- |
+| `--base REV`, `--head REV` | Review the changes from the merge base of the two revisions to the head. Both are required. |
+| `--config PATH` | Load a trusted JSON configuration file. |
+| `--content-dir`, `--output-dir`, `--profile`, `--extensions` | Override the configuration, as for a scan. |
+| `--exclude-paths PATHS` | Append exact file paths, relative to the content directory, to the configuration's `exclude_paths`. |
+| `--compare` | Also write `comparison.json` with section evidence from the merge base and head. |
+| `--snippet-impact=false` | Skip the scan for pages that use changed snippets. |
+| `--agent-context` | Write one compact [agent context](../json/#hand-a-review-to-an-agent) JSON document to stdout. Report locations and warnings go to stderr. |
+
+The review uses only the configuration you pass it. See [GitHub Actions](../github-actions/#review-only-changed-pages).
 
 ## Automate a scan
 
