@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
@@ -90,20 +91,25 @@ type AgentExclusion struct {
 	Count int    `json:"count"`
 }
 
-// AgentFile is one selected changed page. Deleted pages have no head
-// sections; their merge-base sections appear in removed_sections.
+// AgentFile is one selected changed page. Deleted pages and pages moved out
+// of the selection have no head sections; their merge-base sections appear in
+// removed_sections.
 type AgentFile struct {
-	Path              string                `json:"path"`
-	OldPath           string                `json:"old_path,omitempty"`
-	Status            string                `json:"status"`
-	FileID            *string               `json:"file_id"`
-	AnalysisStatus    string                `json:"analysis_status"`
-	HistoryStatus     string                `json:"history_status"`
-	ChangedLines      []git.LineRange       `json:"changed_lines"`
-	HunkLines         []git.LineRange       `json:"hunk_lines"`
-	TouchedSections   []AgentSection        `json:"touched_sections"`
-	UntouchedSections []AgentSection        `json:"untouched_sections"`
-	RemovedSections   []AgentRemovedSection `json:"removed_sections"`
+	Path           string          `json:"path"`
+	OldPath        string          `json:"old_path,omitempty"`
+	Status         string          `json:"status"`
+	FileID         *string         `json:"file_id"`
+	AnalysisStatus string          `json:"analysis_status"`
+	HistoryStatus  string          `json:"history_status"`
+	ChangedLines   []git.LineRange `json:"changed_lines"`
+	HunkLines      []git.LineRange `json:"hunk_lines"`
+	// FrontmatterChanged is true when the diff changed lines above the first
+	// section, which in section mode are frontmatter and the blank lines
+	// after it, at head or at the merge base.
+	FrontmatterChanged bool                  `json:"frontmatter_changed"`
+	TouchedSections    []AgentSection        `json:"touched_sections"`
+	UntouchedSections  []AgentSection        `json:"untouched_sections"`
+	RemovedSections    []AgentRemovedSection `json:"removed_sections"`
 }
 
 // AgentSection is a head section. Touch is present only on touched sections.
@@ -242,9 +248,12 @@ type AgentConsumer struct {
 
 // AgentCoverage lets a consumer tell a complete review from one whose
 // evidence is missing. IncompleteReasons is sorted and empty when complete.
+// Caveats use the same codes for limitations that cannot affect the evidence
+// about this change; a code appears in at most one of the two lists.
 type AgentCoverage struct {
 	Complete                           bool     `json:"complete"`
 	IncompleteReasons                  []string `json:"incomplete_reasons"`
+	Caveats                            []string `json:"caveats"`
 	AnalyzedFiles                      int      `json:"analyzed_files"`
 	FailedFiles                        int      `json:"failed_files"`
 	FilesMissingHistory                int      `json:"files_missing_history"`
@@ -263,7 +272,9 @@ type AgentDiagnostic struct {
 	Line      *int    `json:"line"`
 }
 
-// AgentContextInput is the evidence a review run already collected.
+// AgentContextInput is the evidence a review run already collected. Review
+// files carry the agent statuses: a rename across the selection boundary is
+// AgentFileMovedIn or AgentFileMovedOut.
 type AgentContextInput struct {
 	Results    *analyzer.Results
 	Config     *config.Config
@@ -274,6 +285,9 @@ type AgentContextInput struct {
 	// SnippetSkipped then names why (AgentSnippet* constants).
 	SnippetImpact  *SnippetImpact
 	SnippetSkipped string
+	// SupportingFileChanged reports that a changed path could be a supporting
+	// file under the resolved profile (analyzer.ReviewSupportCandidate).
+	SupportingFileChanged bool
 }
 
 // agentErrorMessages are fixed so a failure document never echoes paths.
@@ -311,7 +325,24 @@ var excludedFromAgentDiagnostics = map[string]bool{
 	"zero_matched_files": true, "extension_skipped": true, "scan_exclusions": true,
 }
 
+// Agent file statuses beyond Git's added, modified, renamed and deleted. A
+// rename across the selection boundary is reported from the reviewed scope's
+// point of view: the page entered it or left it.
+const (
+	AgentFileMovedIn  = "moved_in"
+	AgentFileMovedOut = "moved_out"
+	// agentSectionRenamed marks a head section of a renamed page paired by
+	// heading path with the same section at the page's old path.
+	agentSectionRenamed = "renamed"
+)
+
 // BuildAgentContext projects the review evidence. It is pure over its input.
+//
+// Coverage separates gaps in the evidence about the change from limitations
+// elsewhere. A gap becomes an incomplete reason only when it concerns what
+// the change reached: a section the diff changed, a supporting file the
+// change could have touched. Anything else is listed under caveats with the
+// same code, so a limitation is never hidden and never mistaken for a gap.
 func BuildAgentContext(in AgentContextInput) AgentContext {
 	scan := buildJSON(in.Results, in.Config)
 	scan.Review = in.Review
@@ -321,7 +352,7 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 		Revisions: &AgentRevisions{Base: in.Review.Base, Head: in.Review.Head, MergeBase: in.Review.MergeBase},
 		Analysis:  &AgentAnalysis{GeneratedAt: scan.GeneratedAt, ThresholdDays: in.Config.ThresholdDays},
 		Files:     []AgentFile{}, Diagnostics: []AgentDiagnostic{},
-		Coverage: &AgentCoverage{IncompleteReasons: []string{}},
+		Coverage: &AgentCoverage{IncompleteReasons: []string{}, Caveats: []string{}},
 	}
 	selection := in.Selection
 	selection.ContentExtensions = nonnil(selection.ContentExtensions)
@@ -329,7 +360,15 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 	slices.SortFunc(selection.Excluded, func(a, b AgentExclusion) int { return cmp.Compare(a.Kind, b.Kind) })
 	out.Selection = &selection
 
-	reasons := map[string]bool{}
+	reasons, caveats := map[string]bool{}, map[string]bool{}
+	note := func(code string, gap bool) {
+		if gap {
+			reasons[code] = true
+		} else {
+			caveats[code] = true
+		}
+	}
+	reportsUnresolved := in.Config.ResolvedProfile.Resolver.ReportsUnresolvedIncludes()
 	reusablePaths := map[string]string{}
 	for _, r := range scan.Reusables {
 		reusablePaths[r.ID] = r.Name
@@ -346,24 +385,61 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 		}
 	}
 
+	// Each change is reachable from its head path and its merge-base path.
+	changes := map[string]*git.ReviewFile{}
+	baseChanges := map[string]*git.ReviewFile{}
+	for i := range in.Review.Files {
+		change := &in.Review.Files[i]
+		switch change.Status {
+		case "added", AgentFileMovedIn:
+			changes[change.Path] = change
+		case "deleted":
+			baseChanges[change.Path] = change
+		case "renamed", AgentFileMovedOut:
+			changes[change.Path] = change
+			baseChanges[change.OldPath] = change
+		default:
+			changes[change.Path] = change
+			baseChanges[change.Path] = change
+		}
+	}
+
 	type afterKey struct {
 		path, id string
 		line     int
 	}
 	afterRows := map[afterKey]*ComparisonSection{}
-	removedRows := map[string][]*ComparisonSection{}
+	baseRows := map[string][]*ComparisonSection{}
+	baseFirstLine := map[string]int{}
+	paired := map[*ComparisonSection]*ComparisonSection{}
 	if in.Comparison != nil {
 		out.Comparison = summarizeComparison(in.Comparison)
-		if out.Comparison.Status != "complete" {
-			reasons["comparison_partial"] = true
-		}
 		for i := range in.Comparison.Sections {
 			row := &in.Comparison.Sections[i]
 			if row.After != nil {
 				afterRows[afterKey{row.After.Path, row.ID, row.After.Section.StartLine}] = row
 			} else if row.Before != nil {
-				removedRows[row.Before.Path] = append(removedRows[row.Before.Path], row)
+				baseRows[row.Before.Path] = append(baseRows[row.Before.Path], row)
 			}
+			if b := row.Before; b != nil {
+				if first, ok := baseFirstLine[b.Path]; !ok || b.Section.StartLine < first {
+					baseFirstLine[b.Path] = b.Section.StartLine
+				}
+			}
+		}
+		paired = pairRenamedSections(in.Review.Files, in.Comparison.Sections)
+		for _, warning := range out.Comparison.Warnings {
+			// Row-derived warnings are judged row by row below.
+			if warning != warningAmbiguous && warning != warningUncertainAbsence {
+				reasons["comparison_partial"] = true
+			}
+		}
+		for i := range in.Comparison.Sections {
+			row := &in.Comparison.Sections[i]
+			if row.Reason == "" || rowExplainedByMove(row, changes, baseChanges) {
+				continue
+			}
+			note("comparison_partial", !row.unreportedReferencesOnly && rowChanged(row, changes, baseChanges))
 		}
 	} else {
 		out.Comparison = &AgentComparison{Status: "unavailable", Warnings: []string{}}
@@ -376,8 +452,14 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 			ChangedLines: nonnil(change.ChangedLines), HunkLines: nonnil(change.HunkLines),
 			TouchedSections: []AgentSection{}, UntouchedSections: []AgentSection{}, RemovedSections: []AgentRemovedSection{},
 		}
-		if change.Status == "deleted" {
+		basePath := change.Path
+		if change.OldPath != "" {
+			basePath = change.OldPath
+		}
+		headHeadings := map[string]bool{}
+		if change.Status == "deleted" || change.Status == AgentFileMovedOut {
 			af.AnalysisStatus, af.HistoryStatus = "not_applicable", "not_applicable"
+			af.ChangedLines, af.HunkLines = []git.LineRange{}, []git.LineRange{}
 		} else if jf := headFiles[change.Path]; jf == nil {
 			af.AnalysisStatus, af.HistoryStatus = "missing", "missing"
 			reasons["file_not_analyzed"] = true
@@ -400,27 +482,41 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 				out.Coverage.FilesPartialHistory++
 				reasons["history_partial"] = true
 			}
-			for _, js := range jf.Sections {
-				section := agentSection(js, reusablePaths)
-				if section.AgeEvidence.DependencyEvidenceIncomplete {
-					out.Coverage.SectionsWithIncompleteDependencies++
-					reasons["dependency_evidence_incomplete"] = true
+			if len(jf.Sections) > 0 {
+				first := jf.Sections[0].StartLine
+				af.FrontmatterChanged = len(intersectRanges(change.ChangedLines, 1, first-1)) > 0
+				if _, known := baseFirstLine[basePath]; !known {
+					// Without merge-base sections, locate removals at head.
+					af.FrontmatterChanged = af.FrontmatterChanged || anchoredBefore(change.RemovalAnchors, first)
 				}
+			}
+			for _, js := range jf.Sections {
+				headHeadings[strings.Join(js.HeadingPath, "\x00")] = true
+				section := agentSection(js, reusablePaths)
 				var row *ComparisonSection
 				if in.Comparison != nil {
 					row = afterRows[afterKey{jf.Path, js.ID, js.StartLine}]
-					if row != nil {
-						section.Comparison = &AgentSectionComparison{Status: row.Status, Change: row.Change, FreshnessCause: row.FreshnessCause, Resolved: row.Resolved, Reason: row.Reason}
-					}
+					section.Comparison = agentSectionComparison(row, paired[row], change.Status)
 				}
 				touch := AgentTouch{By: []string{}, ChangedLines: intersectRanges(change.ChangedLines, js.StartLine, js.EndLine)}
 				if len(touch.ChangedLines) > 0 {
 					touch.By = append(touch.By, "changed_lines")
 				}
-				if row != nil && row.Status == "matched" && (row.Change == "direct" || row.Change == "both") {
+				if c := section.Comparison; c != nil && (c.Status == "matched" || c.Status == agentSectionRenamed) && (c.Change == "direct" || c.Change == "both") {
 					touch.By = append(touch.By, "content_changed")
 				}
-				if len(touch.By) > 0 {
+				if anchoredIn(change.RemovalAnchors, js.StartLine, js.EndLine) {
+					touch.By = append(touch.By, "removed_lines")
+				}
+				touched := len(touch.By) > 0
+				if section.AgeEvidence.DependencyEvidenceIncomplete {
+					gap := touched && (reportsUnresolved || !js.unresolvedReferencesOnly)
+					if gap {
+						out.Coverage.SectionsWithIncompleteDependencies++
+					}
+					note("dependency_evidence_incomplete", gap)
+				}
+				if touched {
 					section.Touch = &touch
 					af.TouchedSections = append(af.TouchedSections, section)
 				} else {
@@ -428,16 +524,27 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 				}
 			}
 		}
-		for _, side := range []string{change.Path, change.OldPath} {
-			if side == "" || (side == change.Path && change.Status == "renamed") {
-				continue
+		if change.Status != "added" && change.Status != AgentFileMovedIn {
+			if first, ok := baseFirstLine[basePath]; ok && !af.FrontmatterChanged {
+				af.FrontmatterChanged = len(intersectRanges(change.RemovedLines, 1, first-1)) > 0
 			}
-			for _, row := range removedRows[side] {
+			for _, row := range baseRows[basePath] {
+				if paired[row] != nil {
+					continue
+				}
 				s := row.Before.Section
-				af.RemovedSections = append(af.RemovedSections, AgentRemovedSection{
+				removed := AgentRemovedSection{
 					ID: row.ID, Title: s.Title, HeadingPath: nonnil(s.HeadingPath),
 					BaseStartLine: s.StartLine, BaseEndLine: s.EndLine, Status: row.Status, Reason: row.Reason,
-				})
+				}
+				switch {
+				case rowExplainedByMove(row, changes, baseChanges):
+					removed.Status, removed.Reason = "removed", ""
+				case row.Status == "unmatched" && headHeadings[strings.Join(s.HeadingPath, "\x00")]:
+					// The heading still exists at head; the section is not gone.
+					continue
+				}
+				af.RemovedSections = append(af.RemovedSections, removed)
 			}
 		}
 		slices.SortFunc(af.RemovedSections, func(a, b AgentRemovedSection) int {
@@ -450,18 +557,21 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 	})
 
 	out.SnippetImpact = agentSnippetImpact(in.SnippetImpact, in.SnippetSkipped)
+	// Snippet coverage matters only when a changed path could be a supporting
+	// file; otherwise no consumer of this change can be missing.
+	supporting := in.SupportingFileChanged || len(out.SnippetImpact.Snippets) > 0
 	switch out.SnippetImpact.Status {
 	case agentSnippetUnavailable:
-		reasons["snippet_impact_unavailable"] = true
+		note("snippet_impact_unavailable", supporting)
 	case agentSnippetCollected:
-		for _, side := range []*AgentImpactCoverage{out.SnippetImpact.Head, out.SnippetImpact.Base} {
-			if side != nil && side.Status != "complete" {
-				reasons["snippet_impact_partial"] = true
+		for _, side := range []*SnippetImpactEvidence{&in.SnippetImpact.Head, in.SnippetImpact.Base} {
+			if side != nil && side.Coverage.Status != "complete" {
+				note("snippet_impact_partial", supporting && side.Coverage.mayHideConsumers())
 			}
 		}
 	case AgentSnippetDisabled:
 		if selection.ChangedFiles > 0 {
-			reasons["snippet_impact_disabled"] = true
+			note("snippet_impact_disabled", supporting)
 		}
 	}
 
@@ -478,14 +588,21 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 		out.Diagnostics = append(out.Diagnostics, ad)
 	}
 	slices.SortFunc(out.Diagnostics, func(a, b AgentDiagnostic) int {
-		return cmp.Or(cmp.Compare(a.Code, b.Code), compareOptional(a.Path, b.Path), compareOptional(a.SectionID, b.SectionID),
-			compareOptionalInt(a.Line, b.Line), compareOptional(a.Reference, b.Reference), cmp.Compare(a.Message, b.Message))
+		return cmp.Or(cmp.Compare(a.Code, b.Code), cmp.Compare(a.Severity, b.Severity), compareOptional(a.Path, b.Path),
+			compareOptional(a.SectionID, b.SectionID), compareOptionalInt(a.Line, b.Line), compareOptional(a.Reference, b.Reference),
+			cmp.Compare(a.Message, b.Message))
 	})
 
 	for reason := range reasons {
 		out.Coverage.IncompleteReasons = append(out.Coverage.IncompleteReasons, reason)
 	}
+	for caveat := range caveats {
+		if !reasons[caveat] {
+			out.Coverage.Caveats = append(out.Coverage.Caveats, caveat)
+		}
+	}
 	slices.Sort(out.Coverage.IncompleteReasons)
+	slices.Sort(out.Coverage.Caveats)
 	out.Coverage.Complete = len(reasons) == 0
 	switch {
 	case !out.Coverage.Complete:
@@ -496,6 +613,135 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 		out.Status = AgentStatusReviewed
 	}
 	return out
+}
+
+// agentSectionComparison describes a head section's comparison row. A page
+// that entered the selection has no merge-base side, so its sections are
+// added. A renamed page's section paired with its old-path section carries
+// the fingerprint change between the two.
+func agentSectionComparison(row, pair *ComparisonSection, fileStatus string) *AgentSectionComparison {
+	switch {
+	case row == nil:
+		return nil
+	case pair != nil:
+		change := "unknown"
+		if pair.Before != nil && row.After != nil {
+			change = fingerprintChange(&pair.Before.Section, &row.After.Section)
+		}
+		return &AgentSectionComparison{Status: agentSectionRenamed, Change: change}
+	case fileStatus == AgentFileMovedIn && row.Before == nil && row.Reason == reasonOutsideReviewScope:
+		return &AgentSectionComparison{Status: "added"}
+	}
+	return &AgentSectionComparison{Status: row.Status, Change: row.Change, FreshnessCause: row.FreshnessCause, Resolved: row.Resolved, Reason: row.Reason}
+}
+
+// pairRenamedSections pairs, for each renamed page, the merge-base sections
+// of its old path with the head sections of its new path that share a heading
+// path, when that heading path is unique on both sides. The map holds both
+// directions of each pair.
+func pairRenamedSections(changes []git.ReviewFile, rows []ComparisonSection) map[*ComparisonSection]*ComparisonSection {
+	pairs := map[*ComparisonSection]*ComparisonSection{}
+	type side struct {
+		path, heading string
+	}
+	before, after := map[side][]*ComparisonSection{}, map[side][]*ComparisonSection{}
+	for i := range rows {
+		row := &rows[i]
+		switch {
+		case row.Status == "removed" && row.Before != nil && row.After == nil:
+			key := side{row.Before.Path, strings.Join(row.Before.Section.HeadingPath, "\x00")}
+			before[key] = append(before[key], row)
+		case row.Status == "added" && row.After != nil && row.Before == nil:
+			key := side{row.After.Path, strings.Join(row.After.Section.HeadingPath, "\x00")}
+			after[key] = append(after[key], row)
+		}
+	}
+	for _, change := range changes {
+		if change.Status != "renamed" {
+			continue
+		}
+		for key, olds := range before {
+			if key.path != change.OldPath {
+				continue
+			}
+			news := after[side{change.Path, key.heading}]
+			if len(olds) == 1 && len(news) == 1 {
+				pairs[olds[0]], pairs[news[0]] = news[0], olds[0]
+			}
+		}
+	}
+	return pairs
+}
+
+// rowExplainedByMove reports a one-sided row whose absence is only the page
+// crossing the selection boundary: a page that left it has no head side and
+// a page that entered it has no merge-base side.
+func rowExplainedByMove(row *ComparisonSection, changes, baseChanges map[string]*git.ReviewFile) bool {
+	if row.Reason != reasonOutsideReviewScope {
+		return false
+	}
+	if row.Before != nil && row.After == nil {
+		change := baseChanges[row.Before.Path]
+		return change != nil && change.Status == AgentFileMovedOut
+	}
+	if row.After != nil && row.Before == nil {
+		change := changes[row.After.Path]
+		return change != nil && change.Status == AgentFileMovedIn
+	}
+	return false
+}
+
+// rowChanged reports whether the diff reached a comparison row's section on
+// either side. A section outside every changed line, removal and removed
+// merge-base line cannot have changed, so a gap in comparing it says
+// nothing about the change. A row this review cannot place counts as changed.
+func rowChanged(row *ComparisonSection, changes, baseChanges map[string]*git.ReviewFile) bool {
+	placed := false
+	if a := row.After; a != nil {
+		if change := changes[a.Path]; change != nil {
+			placed = true
+			s := a.Section
+			if change.Status == "added" || change.Status == AgentFileMovedIn ||
+				len(intersectRanges(change.ChangedLines, s.StartLine, s.EndLine)) > 0 || anchoredIn(change.RemovalAnchors, s.StartLine, s.EndLine) {
+				return true
+			}
+		}
+	}
+	if b := row.Before; b != nil {
+		if change := baseChanges[b.Path]; change != nil {
+			placed = true
+			s := b.Section
+			if change.Status == "deleted" || change.Status == AgentFileMovedOut ||
+				len(intersectRanges(change.RemovedLines, s.StartLine, s.EndLine)) > 0 {
+				return true
+			}
+		}
+	}
+	return !placed
+}
+
+// anchoredIn reports whether a removal anchor falls in [start, end]. Anchor
+// 0, a removal at the start of the file, belongs to whatever begins on line 1.
+func anchoredIn(anchors []int, start, end int) bool {
+	for _, a := range anchors {
+		if a = max(a, 1); a >= start && a <= end {
+			return true
+		}
+	}
+	return false
+}
+
+// anchoredBefore reports whether a removal anchor lies above line first, the
+// start of the first section. In section mode only frontmatter and the blank
+// lines after it come before the first section. It is the fallback for a
+// page without merge-base sections, where removed lines cannot be placed.
+func anchoredBefore(anchors []int, first int) bool {
+	for _, a := range anchors {
+		if a >= 1 && a < first {
+			return true
+		}
+	}
+	return false
 }
 
 func agentSection(js JSONSection, reusablePaths map[string]string) AgentSection {

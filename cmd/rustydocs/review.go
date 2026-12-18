@@ -149,19 +149,20 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	}
 	// In agent context mode stdout carries exactly one JSON document, so
 	// report file locations go to stderr and a failure is still a document.
-	notices := stdout
+	agentMode := *agentContext
 	contextWritten := false
-	if *agentContext {
-		notices = stderr
-		defer func() {
-			if err != nil && !contextWritten {
-				v, c, _ := buildInfo()
-				v, c = reportBuildInfo(v, c)
-				if writeErr := report.WriteAgentContext(stdout, report.AgentContextFailure(reviewFailureCode(err), v, c)); writeErr != nil {
-					err = errors.Join(err, writeErr)
-				}
+	defer func() {
+		if agentMode && err != nil && !contextWritten {
+			v, c, _ := buildInfo()
+			v, c = reportBuildInfo(v, c)
+			if writeErr := report.WriteAgentContext(stdout, report.AgentContextFailure(reviewFailureCode(err), v, c)); writeErr != nil {
+				err = errors.Join(err, writeErr)
 			}
-		}()
+		}
+	}()
+	notices := stdout
+	if agentMode {
+		notices = stderr
 	}
 	if fs.NArg() != 0 || *base == "" || *head == "" {
 		return reviewFailed("invalid_arguments", fmt.Errorf("review requires --base and --head and no positional arguments"))
@@ -261,12 +262,21 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		return reviewFailed("configuration_invalid", err)
 	}
 	excluded := map[string]int{}
+	var movedOut []git.ReviewFile
 	for _, f := range rv.Files {
 		if f.OldPath != "" {
 			selection.Note(filepath.Join(rv.Root, filepath.FromSlash(f.OldPath)))
 		}
 		p := filepath.Join(rv.Root, filepath.FromSlash(f.Path))
 		if kind := selection.Classify(p); kind != "" {
+			// A page renamed out of the selection is still a reviewed
+			// change. Its head path is counted in coverage like any other
+			// dropped candidate, but it is listed as moved_out, not under
+			// selection.excluded.
+			if f.Status == "renamed" && selection.Included(filepath.Join(rv.Root, filepath.FromSlash(f.OldPath))) {
+				movedOut = append(movedOut, f)
+				continue
+			}
 			excluded[kind]++
 			continue
 		}
@@ -371,13 +381,17 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 			fmt.Fprintf(notices, "Snippet impact report generated: %s\n", filepath.Join(cfg.OutputDir, impactName))
 		}
 	}
-	if *agentContext {
+	if agentMode {
+		doc, err := agentContextDocument(agentContextInput{
+			results: results, cfg: cfg, review: rv, comparison: comparison, impact: impact,
+			candidates: candidates, selection: selection, movedOut: movedOut, excluded: excluded, snippetImpact: *snippetImpact,
+		})
+		if err != nil {
+			return reviewFailed("review_failed", fmt.Errorf("unable to describe the review: %w", err))
+		}
 		// Never follow a partially written document with a failure document.
 		contextWritten = true
-		return writeAgentContext(stdout, agentContextInput{
-			results: results, cfg: cfg, review: rv, comparison: comparison, impact: impact,
-			candidates: candidates, excluded: excluded, snippetImpact: *snippetImpact,
-		})
+		return report.WriteAgentContext(stdout, doc)
 	}
 	return nil
 }

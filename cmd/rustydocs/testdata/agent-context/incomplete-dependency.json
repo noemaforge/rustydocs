@@ -43,6 +43,7 @@
           "end": 3
         }
       ],
+      "frontmatter_changed": false,
       "touched_sections": [
         {
           "id": "section:edd6a9bec4161e7d640c808d12b7452ca63c1f749a9bff905e508c5575855699",
@@ -133,7 +134,9 @@
     "complete": false,
     "incomplete_reasons": [
       "comparison_partial",
-      "dependency_evidence_incomplete",
+      "dependency_evidence_incomplete"
+    ],
+    "caveats": [
       "snippet_impact_partial"
     ],
     "analyzed_files": 1,

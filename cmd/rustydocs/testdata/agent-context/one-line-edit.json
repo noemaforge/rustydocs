@@ -48,6 +48,7 @@
           "end": 9
         }
       ],
+      "frontmatter_changed": false,
       "touched_sections": [
         {
           "id": "section:63532901e4e89d1e877e6da35c1c5ce2c53bacd9dbd58ccdb547ef63a37bd0cd",
@@ -181,6 +182,7 @@
   "coverage": {
     "complete": true,
     "incomplete_reasons": [],
+    "caveats": [],
     "analyzed_files": 1,
     "failed_files": 0,
     "files_missing_history": 0,

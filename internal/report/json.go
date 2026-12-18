@@ -155,6 +155,12 @@ type JSONSection struct {
 	Dependencies          []JSONDependency `json:"dependencies"`
 
 	*JSONFreshnessAttribution
+
+	// unresolvedReferencesOnly records, for a fresh scan, that the section's
+	// dependency evidence is incomplete only because some references resolved
+	// to no file. A decoded snapshot leaves it false, which is the
+	// conservative reading. See config.Resolver.ReportsUnresolvedIncludes.
+	unresolvedReferencesOnly bool
 }
 
 // JSONFreshnessAttribution holds the fields added to JSON 2.0 together.
@@ -500,11 +506,16 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			}
 			depFingerprints := map[string]string{}
 			sourceSeen := map[string]bool{}
+			dependencyGapBeyondUnresolved := false
 			for _, d := range s.Dependencies {
 				jd := JSONDependency{Reference: d.Reference, Line: d.Line, Column: d.Column, Status: d.Status, ReusableIDs: []string{}}
 				// Deliberately skipped components and aliases have no expected evidence.
 				if d.Status != "skipped" || len(d.Files) > 0 || len(d.Issues) > 0 {
-					js.DependencyEvidenceIncomplete = js.DependencyEvidenceIncomplete || d.Status != "resolved" || len(d.Files) == 0 || len(d.Issues) > 0
+					gap := d.Status != "resolved" || len(d.Files) == 0 || len(d.Issues) > 0
+					js.DependencyEvidenceIncomplete = js.DependencyEvidenceIncomplete || gap
+					if gap && (d.Status != "unresolved" || len(d.Files) > 0 || len(d.Issues) > 0) {
+						dependencyGapBeyondUnresolved = true
+					}
 				}
 				for _, dep := range d.Files {
 					depLoc := location(results, dep.Path, filepath.ToSlash(filepath.Base(dep.Path)))
@@ -525,6 +536,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 					atRevision, revisionVerified := results.SupportingFileAtRevision(dep.Path)
 					if dep.Info == nil || !repositoriesWithHistory[depRepo] || uncommitted || partialHistory || !atRevision {
 						js.DependencyEvidenceIncomplete = true
+						dependencyGapBeyondUnresolved = true
 					}
 					if dep.Info == nil {
 						addDiagnostic("reusable_history_missing", "Resolved supporting file has no Git history", depLoc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
@@ -562,6 +574,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 				}
 				js.Dependencies = append(js.Dependencies, jd)
 			}
+			js.unresolvedReferencesOnly = js.DependencyEvidenceIncomplete && !dependencyGapBeyondUnresolved
 			pairs := [][2]string{}
 			for id, hash := range depFingerprints {
 				pairs = append(pairs, [2]string{id, hash})

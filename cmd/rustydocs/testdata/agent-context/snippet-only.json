@@ -103,6 +103,7 @@
   "coverage": {
     "complete": true,
     "incomplete_reasons": [],
+    "caveats": [],
     "analyzed_files": 0,
     "failed_files": 0,
     "files_missing_history": 0,
