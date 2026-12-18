@@ -39,3 +39,10 @@ By default, warning starts at 90 days, caution at 180, and critical at 365. Each
 For example, with `--threshold-days 180`, a 120-day-old section can have warning severity while staying outside the review list.
 
 See the [JSON reference](../json/) for queries or [configuration](../configuration/) to change the thresholds.
+
+## Find pages that rely on shared content
+
+The reusable component table counts the pages and sections that reference each
+supporting file. The same section can reference a file several times without
+increasing either count. Use the [JSON lookup](../json/#find-consumers-of-a-snippet)
+to get the individual reference locations.

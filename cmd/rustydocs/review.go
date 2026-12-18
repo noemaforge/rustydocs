@@ -135,6 +135,7 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	content := fs.String("content-dir", "", "Content directory relative to the caller")
 	output := fs.String("output-dir", "", "Directory for review reports")
 	compare := fs.Bool("compare", false, "Also write comparison.json for the merge base and head")
+	snippetImpact := fs.Bool("snippet-impact", true, "Report consumers of changed snippets across the configured content tree")
 	profile := fs.String("profile", "", "Documentation profile")
 	extensions := fs.String("extensions", "", "Comma-separated content extensions")
 	if err := fs.Parse(argv); err != nil {
@@ -245,11 +246,38 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	v, c, _ := buildInfo()
 	results.ToolVersion, results.BuildRevision = reportBuildInfo(v, c)
 	var comparison *report.Comparison
+	var impact *report.SnippetImpact
+	indexDependencies := *snippetImpact && len(candidates) > 0 && len(cfg.Reusables.Patterns) > 0
+	needsBaseImpact := indexDependencies && needsBaseDependencies(candidates)
+	var before *git.Review
+	var beforeConfig *config.Config
+	if *compare || needsBaseImpact {
+		before, err = rv.PrepareBefore()
+		if err == nil {
+			defer before.Close()
+			beforeConfig, err = mergeBaseConfig(cfg, rv.Root, before.Root)
+		}
+		if err != nil && *compare {
+			return fmt.Errorf("unable to prepare merge-base comparison: %w", err)
+		}
+	}
 	if *compare {
-		comparison, err = compareReview(rv, cfg, candidates, results)
+		comparison, err = compareReview(before, beforeConfig, rv, cfg, candidates, results)
 		if err != nil {
 			return fmt.Errorf("unable to compare review: %w", err)
 		}
+	}
+	if indexDependencies {
+		headIndex := scanReviewDependencies(cfg, rv, results.GeneratedAt, stderr)
+		var baseIndex *report.DependencyIndex
+		if needsBaseImpact {
+			if beforeConfig != nil {
+				baseIndex = scanReviewDependencies(beforeConfig, before, results.GeneratedAt, stderr)
+			} else {
+				fmt.Fprintln(stderr, "Warning: unable to prepare merge-base snippet impact scan")
+			}
+		}
+		impact = report.BuildSnippetImpact(candidates, headIndex, baseIndex, rv.Head, rv.MergeBase)
 	}
 	outputRoot, err := openReviewOutput(cwd, repo, cfg.OutputDir)
 	if err != nil {
@@ -257,7 +285,7 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 	}
 	defer func() { _ = outputRoot.Close() }()
 	if err := writeAtomicOutput(outputRoot, "review.json", func(w io.Writer) error {
-		return report.WriteReviewJSON(w, results, cfg, rv)
+		return report.WriteReviewJSON(w, results, cfg, rv, impact)
 	}); err != nil {
 		return fmt.Errorf("unable to write review report: %w", err)
 	}
@@ -270,31 +298,55 @@ func runReview(argv []string, stdout, stderr io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "Comparison report generated: %s\n", filepath.Join(cfg.OutputDir, "comparison.json"))
 	}
+	if impact != nil {
+		if err := writeAtomicOutput(outputRoot, "snippet-impact.md", func(w io.Writer) error {
+			return report.WriteSnippetImpactMarkdown(w, impact)
+		}); err != nil {
+			return fmt.Errorf("unable to write snippet impact report: %w", err)
+		}
+		fmt.Fprintf(stdout, "Snippet impact report generated: %s\n", filepath.Join(cfg.OutputDir, "snippet-impact.md"))
+	}
 	return nil
 }
 
-// compareReview maps the effective head configuration to the before tree.
-// Keeping one policy and clock isolates changes in the PR from scan settings.
-func compareReview(head *git.Review, headConfig *config.Config, candidates []git.ReviewFile, headResult *analyzer.Results) (*report.Comparison, error) {
-	before, err := head.PrepareBefore()
-	if err != nil {
-		return nil, err
+func needsBaseDependencies(changes []git.ReviewFile) bool {
+	for _, change := range changes {
+		if change.Status == "deleted" || change.Status == "renamed" {
+			return true
+		}
 	}
-	defer before.Close()
+	return false
+}
 
+func scanReviewDependencies(cfg *config.Config, tree *git.Review, at time.Time, warnings io.Writer) *report.DependencyIndex {
+	results, err := analyzer.AnalyzeReviewDependencies(cfg, tree.Root, at)
+	if err != nil {
+		fmt.Fprintf(warnings, "Warning: unable to scan snippet consumers at %s\n", tree.Head)
+		return nil
+	}
+	return report.NewSnapshot(results, cfg).ReusableUsage
+}
+
+// mergeBaseConfig maps the effective head configuration to the before tree.
+// Keeping one policy and clock isolates changes in the PR from scan settings.
+func mergeBaseConfig(headConfig *config.Config, headRoot, beforeRoot string) (*config.Config, error) {
 	baseConfig := *headConfig
 	if err := baseConfig.MapInputPaths(func(p string) (string, error) {
-		rel, err := filepath.Rel(head.Root, p)
+		rel, err := filepath.Rel(headRoot, p)
 		if err != nil {
 			return "", err
 		}
 		if !filepath.IsLocal(rel) {
 			return "", fmt.Errorf("path %q is outside the review snapshot", p)
 		}
-		return filepath.Join(before.Root, rel), nil
+		return filepath.Join(beforeRoot, rel), nil
 	}); err != nil {
 		return nil, err
 	}
+	return &baseConfig, nil
+}
+
+func compareReview(before *git.Review, baseConfig *config.Config, head *git.Review, headConfig *config.Config, candidates []git.ReviewFile, headResult *analyzer.Results) (*report.Comparison, error) {
 	var selected []string
 	for _, f := range candidates {
 		if f.Status == "added" {
@@ -305,15 +357,15 @@ func compareReview(head *git.Review, headConfig *config.Config, candidates []git
 			path = f.OldPath
 		}
 		p := filepath.Join(before.Root, filepath.FromSlash(path))
-		if analyzer.ReviewFileIncluded(&baseConfig, p) {
+		if analyzer.ReviewFileIncluded(baseConfig, p) {
 			selected = append(selected, p)
 		}
 	}
-	baseResult, err := analyzer.AnalyzeReviewAt(&baseConfig, selected, before.Root, headResult.GeneratedAt)
+	baseResult, err := analyzer.AnalyzeReviewAt(baseConfig, selected, before.Root, headResult.GeneratedAt)
 	if err != nil {
 		return nil, err
 	}
-	beforeReport := report.NewSnapshot(baseResult, &baseConfig)
+	beforeReport := report.NewSnapshot(baseResult, baseConfig)
 	beforeReport.Review = before // Both analyses are limited to selected Git paths.
 	afterReport := report.NewSnapshot(headResult, headConfig)
 	afterReport.Review = head

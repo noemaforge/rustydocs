@@ -30,6 +30,34 @@ A pure rename has no changed lines. Removing text can leave a hunk containing
 only unchanged head lines. The top-level `files[].sections` still covers the
 full selected page in both cases.
 
+## Reusable usage and PR snippet impact
+
+Full scans include a `reusable_usage` index for machine consumers and a
+readable count of consumers in the Markdown and HTML reports. Each index entry
+uses the existing `reusable_id`, `repository_id` and repository-relative
+`path`. It records distinct `page_count` and `section_count`. Each consumer
+has its file ID and path, section ID, title, heading path and the reference
+locations. Line and byte column coordinates follow the same conventions as
+`dependencies`. Repeated references keep their locations without increasing
+the distinct counts. Coverage describes the configured scan scope and any
+limits on the available evidence.
+
+In a PR review, `snippet_impact` appears separately from the section scan.
+It uses a scan of the configured pinned content tree for dependency references.
+It can list pages that are absent from the changed-file review. The `head`
+and `base` entries identify the revisions and coverage for the lookup.
+Each changed supporting path in `snippets` includes any available consumers
+on the head or merge-base side. A rename can include both paths. A deletion
+uses the old path and merge-base locations. The index includes changed paths
+with observed consumers, so an unused changed file produces no impact row.
+An unavailable or incomplete index cannot establish that no consumers exist.
+
+`rustydocs review` writes a readable `snippet-impact.md` alongside the review
+JSON when it runs the dependency scan. It uses the effective review profile,
+extensions and exclusions. It skips this additional scan for an empty Git
+diff, for configurations without reusable patterns, or with
+`--snippet-impact=false`.
+
 ## Section comparison
 
 Pass `--compare` to `rustydocs review` to write `comparison.json` alongside
