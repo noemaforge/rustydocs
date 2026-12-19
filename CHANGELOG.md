@@ -16,8 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so a missing target counts as unresolved instead of being skipped (#68).
 - A page whose import or export blocks MDX cannot compile, such as prose or
   JSX run into an import block, a name bound twice or two default exports,
-  binds no import, so no snippet's date makes it look fresher. Some JSX and
-  expression errors elsewhere on a page are still not detected.
+  binds no import, so no snippet's date makes it look fresher. Only clear
+  errors count: where an export's JavaScript cannot be read for sure, the
+  page binds what its imports declare, and exports using keywords as names
+  (`x.default`, `export const from`) bind normally. Some JSX and expression
+  errors elsewhere on a page are still not detected.
 - A fence line inside frontmatter no longer hides the headings below it. On
   MDX profiles, headings and fences inside MDX comments, export blocks and
   multi-line JSX no longer start sections or hide the references after them.

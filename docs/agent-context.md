@@ -181,9 +181,11 @@ One entry per selected page.
   declaration, at head or at the merge base, under a profile that maps
   imports (Mintlify, Starlight, Docusaurus), or when an edit elsewhere on the
   page changed which declarations MDX reads: deleting the blank line above
-  an import makes it paragraph text, and text that MDX cannot compile in an
-  import block unbinds every import on the page. Moving or reformatting a
-  declaration without changing what it binds sets nothing by itself. The
+  an import makes it paragraph text, and prose or a fence line run into an
+  import block, which MDX cannot compile, unbinds every import on the page.
+  A changed or removed import line always sets it, even when the edit only
+  moves or reformats the declaration; comparing the declarations at the
+  merge base and at head adds nothing for such an edit by itself. The
   blank lines between the lead and the first heading of a page whose only
   content there is imports count as import lines too: no section covers
   them. An import line is never a section's own text, so it is left out of
@@ -197,7 +199,9 @@ One entry per selected page.
   later statement of the same import or export block, which runs to a blank
   line. A page whose import or export blocks MDX rejects — JSX or prose run
   into the block, import attributes (`with { … }`), a name declared or
-  exported twice, two default exports — binds nothing at all.
+  exported twice, two default exports — binds nothing at all. Where the
+  JavaScript cannot be read for sure, such as a block still open at the end
+  of the page, the page binds what its declarations say.
 - `touched_sections`: head sections the change reached.
 - `untouched_sections`: the other head sections of the same page. They are
   included because an edit in one section often leaves older text elsewhere
