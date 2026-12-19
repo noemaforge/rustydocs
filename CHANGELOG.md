@@ -15,19 +15,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `imports_changed` and touches the sections that use the binding by
   `import_changed`. Before, the line was read as `(preamble)` text and those
   sections were reported untouched. Scans, `review.json` and
-  `comparison.json` no longer report such a line as a `(preamble)` section.
+  `comparison.json` no longer report such a line as a `(preamble)` section,
+  and full scans now bind the second import of a line such as
+  `import A from '/snippets/a.mdx'; import B from '/snippets/b.mdx'`: `<B />`
+  used to be skipped as an unimported component, and now its snippet's date
+  folds into the section or a missing target counts as unresolved.
   The import map and import masking now share one recognizer, so they agree
   on which lines are imports. After a declaration, the line may hold what MDX
   accepts there: blanks, block comments, one `;`, a line comment and, after
   the `;`, another import or an `export`. Any other text, such as JSX, prose
   or a second `;`, makes the line ordinary page text that binds nothing.
-  Imports inside MDX comments and inline code are page text too.
+  Imports inside MDX comments and inline code are page text too. Lines MDX
+  cannot compile are no longer read as imports: `import type { A } from …`
+  and `import A, B from …` bind nothing.
 - An MDX import on the line after a side-effect import with no semicolon, such
   as `import '/snippets/s.css'` followed by `import A from '/snippets/a.mdx'`,
   was ignored, so `<A />` was treated as an unimported component. It is now
   recognized: the snippet's date folds into the section that uses it, and a
   missing target counts as an unresolved reference. This affected scans and
   `review` since the import map was added in 0.5.0 (#68).
+- A backtick or `{/*` in an import's comment no longer hides the imports
+  after it. A backtick in one import's `// comment` paired with one on the
+  next import line, and a `{/*` there hid every later import, as inline code
+  or an MDX comment would. Inline code and MDX comments in page text still
+  hide an import-looking line.
+- A page saved with a UTF-8 byte order mark keeps its first line: a
+  first-line import, frontmatter block, heading or code fence is recognized
+  as it is without the mark. Before, such frontmatter was reported as a
+  `(preamble)` section, with any `#` comment lines in it read as headings.
+- Import-looking lines inside frontmatter, such as an indented YAML block
+  scalar, no longer bind components.
+- Import declarations accept every whitespace character JavaScript does, such
+  as a no-break space before a `// comment`.
+- Recognizing a page's imports now takes time linear in the page. A long page
+  with many code fences and inline code spans, or many import-looking lines
+  with unclosed `/*` comments, took up to seconds per page.
 
 ## [0.9.0] - 2026-12-19
 
