@@ -44,6 +44,10 @@ import (
 // run past a blank line holding imports, exports and fence lines, ones the
 // lexer reads an uncertain close of, and a page before and after a blank line
 // is added in its body (round 6's repros, answered by the same oracle).
+// review7 holds tags and expressions whose "}" a "/" follows, before and past
+// a blank line, with imports, duplicates, prose and fence lines in and after
+// them (round 7's repros on which rustydocs reads what MDX reads; those where
+// a tentative import binds as v0.9.0 bound it are pinned in mdxread_test.go).
 func TestImportDeclarations_AgreeWithMDX(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "mdx-esm-oracle", "pages.json"))
 	if err != nil {
@@ -519,6 +523,17 @@ var flowScalingCases = []struct {
 		return "{[{}\n/ 1,\n\nimport {\n" + strings.Repeat("  a,\n", n/5) + "]}\nimport B from './b.mdx'\n"
 	}},
 	{"fences in tags over blank lines", func(n int) string { return strings.Repeat("<A b=\"\n\n```\n\" />\n", n/16) }},
+	// Tentative imports bind what v0.9.0 bound (legacyImports): its fences,
+	// inline code and MDX comments are each read once.
+	{"tentative imports among backticks", func(n int) string {
+		return "{[{}\n/ 1,\n\n" + strings.Repeat("a `b\nimport A from './a.mdx'\n", n/30) + "]}\n"
+	}},
+	{"tentative imports among comments and fences", func(n int) string {
+		return "{[{}\n/ 1,\n\n" + strings.Repeat("{/*\n\nimport A from './a.mdx'\n\n~~~\n\n", n/40) + "]}\n"
+	}},
+	{"many uncertain expressions", func(n int) string {
+		return strings.Repeat("{[{}\n/ 1,\n\nimport A from './a.mdx'\n]}\n`\n", n/40)
+	}},
 }
 
 // TestReadMDX_LinearTime guards against reading a page in time quadratic in

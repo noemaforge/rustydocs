@@ -26,11 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   JSX or expressions spanning lines no longer start sections or hide the
   references after them; one running past a blank line is still read as
   Markdown, unless it is an MDX comment, but a fence line inside it no longer
-  hides the headings after it.
+  hides the headings after it. This holds too where rustydocs cannot be sure
+  where the tag or expression ends, such as `{a}/2` in an attribute: the
+  import on the line after it is bound, and its own lines no longer start
+  import blocks or make the page look uncompilable.
 - An import line inside a JSX tag or expression that runs past a blank line,
   such as example code in ``<Code code={`…`} />``, is no longer bound: MDX
   reads it as text. Where rustydocs cannot be sure where the tag or
-  expression ends, it binds such a line as 0.9.0 did.
+  expression ends, such a line binds what 0.9.0 bound from it and nothing
+  more, as 0.9.0 read it: a blank line before it no longer decides, and
+  nothing inside a fenced block, an MDX comment or inline code binds.
 - A UTF-8 byte order mark no longer hides first-line frontmatter, imports or
   headings, or shifts the first line's reference columns.
 - `review --agent-context` reports edits that change which imports MDX

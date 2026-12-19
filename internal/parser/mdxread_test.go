@@ -488,3 +488,144 @@ func TestReadMDX_NoFenceInsideConstruct(t *testing.T) {
 		}
 	}
 }
+
+// A tag or expression whose "}" a "/" follows closes on a token the lexer
+// cannot classify for sure. Read strictly before the next blank line, it was
+// once text: its import lines started ESM blocks, the import after it was
+// lost, a duplicate name or prose inside it rejected the page, and a fence
+// line inside it hid the headings after it (round 7, finding 1). It is now
+// read leniently: certain readings are code, an uncertain one that closes
+// before the blank line is read past with no fence opening in it, and one
+// running past the blank line is read on to its close, tentatively.
+func TestReadMDX_UncertainCloseBeforeBlankLine(t *testing.T) {
+	for _, tc := range []struct {
+		name, page string
+		bindings   []string
+		tentative  []bool
+		sections   []string
+	}{
+		{"tag on one line", "<Card a={ {x: 1}/2 } />\nimport Alpha from './alpha.mdx'\n\n## H\n",
+			[]string{"Alpha"}, []bool{false}, []string{"(preamble)", "H"}},
+		{"tag over two lines", "<Card a={ {x: 1}/2 }\n  b=\"1\" />\nimport Alpha from './alpha.mdx'\n\n## H\n",
+			[]string{"Alpha"}, []bool{false}, []string{"(preamble)", "H"}},
+		{"expression", "{(() => { const o = {a: 1}/2; return o })()}\nimport Alpha from './alpha.mdx'\n\n## H\n",
+			[]string{"Alpha"}, []bool{false}, []string{"(preamble)", "H"}},
+		// Read on past the blank line: the import inside binds on its own,
+		// as v0.9.0 bound it, and the one after it is read.
+		{"import inside, import after", "<Card a={ {x: 1}/2 } b={`\n\nimport Gam from './gam.mdx'\n\n`} />\nimport Alpha from './alpha.mdx'\n\n## H\n",
+			[]string{"Gam", "Alpha"}, []bool{true, false}, []string{"(preamble)", "H"}},
+		// A name imported again inside it rejects nothing.
+		{"duplicate inside", "import Alpha from './alpha.mdx'\n\n<Card a={ {x: 1}/2 } b={`\n\nimport Alpha from './alpha.mdx'\n\n`} />\n\n## H\n",
+			[]string{"Alpha"}, []bool{false}, []string{"(preamble)", "H"}},
+		// Nor does prose after an import inside it.
+		{"prose inside", "import Alpha from './alpha.mdx'\n\n<Card a={ {x: 1}/2 } b={`\n\nimport Beta from './beta.mdx'\nSome words.\n\n`} />\n\n## H\n",
+			[]string{"Alpha", "Beta"}, []bool{false, true}, []string{"(preamble)", "H"}},
+		// A fence line in it opens nothing, before or past a blank line
+		// (the second shared with v0.9.0).
+		{"fence before the blank line", "<Card a={ {x: 1}/2 } b=\"\n```\n\" />\n\n## H\n",
+			nil, nil, []string{"(preamble)", "H"}},
+		{"fence past the blank line", "<Card a={ {x: 1}/2 } title=\"x\n\n```\n\n\" />\n\n## Real heading\n\ntext\n",
+			nil, nil, []string{"(preamble)", "Real heading"}},
+	} {
+		r := readMDX(tc.page)
+		var bound []string
+		var tentative []bool
+		for _, d := range r.decls {
+			bound = append(bound, d.bindings...)
+			tentative = append(tentative, d.tentative)
+		}
+		if !slices.Equal(bound, tc.bindings) || !slices.Equal(tentative, tc.tentative) {
+			t.Errorf("%s: bound %v (tentative %v), want %v (%v)", tc.name, bound, tentative, tc.bindings, tc.tentative)
+		}
+		var titles []string
+		for _, c := range ParseChunks(tc.page, blameEveryLine(tc.page, time.Now(), nil), false, mustImportMapRP(t)) {
+			titles = append(titles, c.Title)
+		}
+		if !slices.Equal(titles, tc.sections) {
+			t.Errorf("%s: sections %v, want %v", tc.name, titles, tc.sections)
+		}
+	}
+}
+
+// A tentative import binds whether or not a blank line comes before it: it
+// once bound only after one, so deleting the blank line flipped it (round 7,
+// finding 2). It binds what v0.9.0 bound there and nothing more (round 7,
+// finding 3): MDX reads no import in a tag's text, so an import v0.9.0 read
+// none of — in a fence opened inside the construct or before it, in an MDX
+// comment or inline code span, after another import on its line, or not
+// spelled as v0.9.0's pattern reads one — binds nothing. Section parsing is
+// unchanged: no fence opens in the construct.
+func TestReadMDX_TentativeImportsAsV090(t *testing.T) {
+	const open, close = "{(() => {\n\n  const o = {a: 1}/2\n  return `\n", "\n`\n})()}\n\n## After\n"
+	for _, tc := range []struct {
+		name, text string
+		bindings   []string
+	}{
+		{"blank line before", "\nimport Gam from './gam.mdx'\n", []string{"Gam"}},
+		{"no blank line before", "import Gam from './gam.mdx'\n", []string{"Gam"}},
+		{"text line before", "words\nimport Gam from './gam.mdx'\n", []string{"Gam"}},
+		{"tilde fence opened inside", "~~~\n\nimport Beta from './beta.mdx'\n", nil},
+		{"backtick fence opened inside", "\n````\n\nimport Beta from './beta.mdx'\n", nil},
+		{"fence closed inside", "~~~\nx\n~~~\nimport Beta from './beta.mdx'\n", []string{"Beta"}},
+		{"MDX comment", "\n{/*\n\nimport Beta from './beta.mdx'\n\n*/}\n", nil},
+		{"inline code", "\na `b\nimport Beta from './beta.mdx'\nc` d\n", nil},
+		{"second on its line", "\nimport Beta from './beta.mdx'; import Gam from './gam.mdx'\n", []string{"Beta"}},
+		{"no space after import", "\nimport{Beta}from'./beta.mdx'\n", nil},
+		{"named and default", "\nimport Gam, { Beta as B } from './beta.mdx'\n", []string{"Gam", "B"}},
+	} {
+		page := open + tc.text + close
+		r := readMDX(page)
+		var bound []string
+		for _, d := range r.decls {
+			if !d.tentative {
+				t.Errorf("%s: %v bound for sure, want tentatively", tc.name, d.bindings)
+			}
+			bound = append(bound, d.bindings...)
+		}
+		if !slices.Equal(bound, tc.bindings) {
+			t.Errorf("%s: bound %v, want %v", tc.name, bound, tc.bindings)
+		}
+		var titles []string
+		for _, c := range ParseChunks(page, blameEveryLine(page, time.Now(), nil), false, mustImportMapRP(t)) {
+			titles = append(titles, c.Title)
+		}
+		if !slices.Equal(titles, []string{"(preamble)", "After"}) {
+			t.Errorf("%s: sections %v, want the preamble and After", tc.name, titles)
+		}
+	}
+	// A fence a construct read for sure opens nothing for MDX, but v0.9.0
+	// read it open to the end of the page: the tentative import after it
+	// binds nothing.
+	page := "{<div>\n\n```\n</div>}\n\n<Card a={ {x: 1}/2 } b={`\n\nimport Beta from './beta.mdx'\n\n`} />\n\n## After\n"
+	if decls := readMDX(page).decls; len(decls) != 0 {
+		t.Errorf("fence in an earlier construct: bound %+v, want none", viewDecls(decls))
+	}
+}
+
+// legacyImports reads imports as v0.9.0 did, byte for byte: its pattern at
+// a line start, outside CommonMark fences read from the first byte (a byte
+// order mark makes the first line no fence and no frontmatter), inline code
+// paired within a paragraph and "{/*" to "*/}".
+func TestLegacyImports_AsV090(t *testing.T) {
+	for _, tc := range []struct {
+		name, page string
+		names      []string
+	}{
+		{"fence", "```\nimport A from './a.mdx'\n```\nimport B from './b.mdx'\n", []string{"B"}},
+		{"fence after a byte order mark", "\ufeff```\nimport A from './a.mdx'\n", []string{"A"}},
+		{"frontmatter after a byte order mark", "\ufeff---\nx: `\n---\nimport A from './a.mdx'\n`\n", nil},
+		{"inline code", "a `x\nimport A from './a.mdx'\ny` b\n\nimport B from './b.mdx'\n", []string{"B"}},
+		{"escaped backtick", "a \\`x\nimport A from './a.mdx'\n`\n", []string{"A"}},
+		{"comment", "{/* c\nimport A from './a.mdx'\n*/}\nimport B, { C as D } from './b.mdx'\n", []string{"D", "B"}},
+		{"unclosed comment", "{/* c\nimport A from './a.mdx'\n", nil},
+		{"spelling", "import{A}from'./a.mdx'\nimport A from './a.mdx'; import E from './e.mdx'\n  import * as N from './n.mdx'\n", []string{"A", "N"}},
+	} {
+		var names []string
+		for _, m := range legacyImports(tc.page) {
+			names = append(names, m.names...)
+		}
+		if !slices.Equal(names, tc.names) {
+			t.Errorf("%s: %v, want %v", tc.name, names, tc.names)
+		}
+	}
+}

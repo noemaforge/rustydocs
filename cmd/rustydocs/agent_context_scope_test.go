@@ -672,23 +672,32 @@ func TestAgentContextImportTrailingText(t *testing.T) {
 // binding MDX no longer reads alike are touched by import_changed. An edit
 // that leaves the declarations alike reports neither: a blank line added
 // between two examples whose template literals hold blank lines and exports
-// once made the import above them read differently.
+// once made the import above them read differently, and so did a blank line
+// deleted next to an import in an expression whose close the lexer is unsure
+// of.
 func TestAgentContextImportsReadDifferently(t *testing.T) {
 	pinReviewClock(t)
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
 	body := "\n## One\n\nUses <A />.\n\n## Two\n\nUses <B />.\n"
 	repo.Commit(agentOld, "base", map[string]string{
-		"docs.json":       `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
-		"snippets/a.mdx":  "A snippet\n",
-		"snippets/b.mdx":  "B snippet\n",
-		"docs/joined.mdx": "Intro text.\n\nimport A from '/snippets/a.mdx'\n" + body,
-		"docs/broken.mdx": "import A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
-		"docs/prose.mdx":  "Intro text.\n\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
-		"docs/code.mdx":   "import A from '/snippets/a.mdx'\n" + body + codeExamples("\n"),
+		"docs.json":          `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
+		"snippets/a.mdx":     "A snippet\n",
+		"snippets/b.mdx":     "B snippet\n",
+		"docs/joined.mdx":    "Intro text.\n\nimport A from '/snippets/a.mdx'\n" + body,
+		"docs/broken.mdx":    "import A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+		"docs/prose.mdx":     "Intro text.\n\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+		"docs/code.mdx":      "import A from '/snippets/a.mdx'\n" + body + codeExamples("\n"),
+		"docs/uncertain.mdx": "# Title\n\n<Card a={ {x: 1}/2 } b={`\n\nimport B from '/snippets/b.mdx'\n\n`} />\n\n## Body\n\nUses <B />.\n",
+		"docs/tentative.mdx": "# Title\n\n{(() => {\n\n  const o = {a: 1}/2\n  return `\n\nimport B from '/snippets/b.mdx'\n\n`\n})()}\n\nimport A from '/snippets/a.mdx'\n\n## Body\n\nUses <A /> and <B />.\n",
 	})
 	repo.Commit(agentRecent, "edits", map[string]string{
 		"docs/code.mdx": "import A from '/snippets/a.mdx'\n" + body + codeExamples("\n\n"),
+		// A blank line deleted after, or before, an import in an
+		// expression whose close the lexer is unsure of ("}" then "/"):
+		// it reads alike, as v0.9.0 read it.
+		"docs/uncertain.mdx": "# Title\n\n<Card a={ {x: 1}/2 } b={`\n\nimport B from '/snippets/b.mdx'\n`} />\n\n## Body\n\nUses <B />.\n",
+		"docs/tentative.mdx": "# Title\n\n{(() => {\n\n  const o = {a: 1}/2\n  return `\nimport B from '/snippets/b.mdx'\n\n`\n})()}\n\nimport A from '/snippets/a.mdx'\n\n## Body\n\nUses <A /> and <B />.\n",
 		// The blank line above the import deleted: it is the intro's text.
 		"docs/joined.mdx": "Intro text.\nimport A from '/snippets/a.mdx'\n" + body,
 		// JSX after the first import: acorn rejects the block, and MDX the
@@ -712,6 +721,8 @@ func TestAgentContextImportsReadDifferently(t *testing.T) {
 		{"docs/broken.mdx", true, []string{"(preamble)", "One", "Two"}, []string{"(preamble)", "One", "Two"}},
 		{"docs/prose.mdx", false, []string{"(preamble)"}, nil},
 		{"docs/code.mdx", false, []string{"Two"}, nil},
+		{"docs/uncertain.mdx", false, []string{"Title"}, nil},
+		{"docs/tentative.mdx", false, []string{"Title"}, nil},
 	} {
 		file := agentFile(t, run, tc.path)
 		if file.ImportsChanged != tc.imports || !slices.Equal(titles(file.TouchedSections), tc.touched) {
