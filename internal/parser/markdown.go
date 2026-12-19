@@ -130,14 +130,20 @@ func ParseReviewSections(content string, linesInfo []git.LineInfo, rp *ReusableP
 
 func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, review bool, rp *ReusablePatterns) (chunks []Chunk) {
 	original := strings.ReplaceAll(content, "\r\n", "\n")
-	defer func() { enrichChunks(chunks, original, rp) }()
+	// The page's declarations are read once, for masking here and for the
+	// sections' own text in enrichChunks.
+	var decls []importDeclaration
+	if rp != nil && rp.importMap {
+		decls = importDeclarations(original)
+	}
+	defer func() { enrichChunks(chunks, original, decls, rp) }()
 	// Normalize CRLF so Windows line endings don't leave a trailing \r in
 	// section titles or content. Line counts are unchanged (split is still on
 	// "\n"), so git-blame line-number alignment is preserved.
-	content = maskFencedLines(strings.ReplaceAll(content, "\r\n", "\n"))
+	content = maskFencedLines(original)
 	if rp != nil && rp.importMap {
 		var ignored map[int]bool
-		content, ignored = maskImportDeclarations(content, importDeclarations(original))
+		content, ignored = maskImportDeclarations(content, decls)
 		kept := make([]git.LineInfo, 0, len(linesInfo))
 		for _, line := range linesInfo {
 			if !ignored[line.LineNumber] {
@@ -145,11 +151,11 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 			}
 		}
 		linesInfo = kept
-		if strings.TrimSpace(content) == "" {
+		if strings.TrimSpace(strings.TrimPrefix(content, byteOrderMark(content))) == "" {
 			return nil
 		}
 	}
-	contentLines := strings.Split(content, "\n")
+	contentLines := pageLines(content)
 	if review && (content == "" || strings.HasSuffix(content, "\n")) {
 		// Split includes an empty element after the final line terminator.
 		contentLines = contentLines[:len(contentLines)-1]
@@ -272,13 +278,23 @@ func maskFencedLines(content string) string {
 // is never counted as lead.
 func LeadLines(content string, importMap bool) int {
 	original := strings.ReplaceAll(content, "\r\n", "\n")
-	content = maskFencedLines(original)
-	lines := strings.Split(content, "\n")
+	var decls []importDeclaration
+	if importMap {
+		decls = importDeclarations(original)
+	}
+	return leadLines(original, decls, importMap)
+}
+
+// leadLines is LeadLines for CRLF-normalized content whose declarations,
+// under an import map, have been read already.
+func leadLines(original string, decls []importDeclaration, importMap bool) int {
+	content := maskFencedLines(original)
+	lines := pageLines(content)
 	start := frontmatterLines(lines)
 	body := lines[start:]
 	if importMap {
-		masked, _ := maskImportDeclarations(content, importDeclarations(original))
-		body = strings.Split(masked, "\n")[start:]
+		masked, _ := maskImportDeclarations(content, decls)
+		body = pageLines(masked)[start:]
 	}
 	if !hasContent(body) {
 		return 0
@@ -316,17 +332,17 @@ type PageLeadInfo struct {
 
 // PageLead returns the review description of a page's top; see PageLeadInfo.
 func PageLead(content string, importMap bool) PageLeadInfo {
-	lead := PageLeadInfo{Lines: LeadLines(content, importMap)}
 	if !importMap {
-		return lead
+		return PageLeadInfo{Lines: LeadLines(content, false)}
 	}
 	content = strings.ReplaceAll(content, "\r\n", "\n")
 	decls := importDeclarations(content)
+	lead := PageLeadInfo{Lines: leadLines(content, decls, true)}
 	for _, d := range decls {
 		lead.Imports = append(lead.Imports, ImportDeclaration{StartLine: d.startLine, EndLine: d.endLine, Bindings: d.bindings})
 	}
 	masked, ignored := maskImportDeclarations(maskFencedLines(content), decls)
-	lines := strings.Split(masked, "\n")
+	lines := pageLines(masked)
 	physical := len(lines)
 	if strings.HasSuffix(masked, "\n") {
 		physical--
@@ -463,6 +479,16 @@ func parseHeaderless(contentLines []string, linesInfo []git.LineInfo, rp *Reusab
 	}}
 }
 
+// pageLines splits a page's "\n"-separated text into lines, without the
+// UTF-8 byte order mark an editor may have saved at its start: the mark is not
+// part of line 1, so a page saved with one keeps its first-line heading,
+// frontmatter or import. Only line text changes; line numbers do not.
+func pageLines(content string) []string {
+	lines := strings.Split(content, "\n")
+	lines[0] = strings.TrimPrefix(lines[0], byteOrderMark(lines[0]))
+	return lines
+}
+
 // frontmatterLines returns the number of leading lines taken up by a YAML
 // (`---`) or TOML (`+++`) frontmatter block, including both delimiters, or 0
 // when the file does not open with one.
@@ -470,12 +496,14 @@ func parseHeaderless(contentLines []string, linesInfo []git.LineInfo, rp *Reusab
 // The opening delimiter must be the very first line and the block must be
 // closed; an unterminated one is ordinary content — a lone `---` on line 1 is a
 // legal thematic break, and reading the rest of the file as metadata because of
-// it would be far worse than treating a genuinely broken block as prose.
+// it would be far worse than treating a genuinely broken block as prose. A byte
+// order mark before the opening delimiter is not part of it (see pageLines):
+// Hugo and the gray-matter readers MDX sites use both strip it.
 func frontmatterLines(contentLines []string) int {
 	if len(contentLines) == 0 {
 		return 0
 	}
-	delim := strings.TrimRight(contentLines[0], " \t")
+	delim := strings.TrimRight(strings.TrimPrefix(contentLines[0], "\ufeff"), " \t")
 	if delim != "---" && delim != "+++" {
 		return 0
 	}

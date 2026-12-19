@@ -44,12 +44,6 @@ func Fingerprint(content string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// maskImports masks the import declarations importDeclarations recognizes in
-// content; see maskImportDeclarations.
-func maskImports(content string) (string, map[int]bool) {
-	return maskImportDeclarations(content, importDeclarations(content))
-}
-
 // maskImportDeclarations blanks decls, which importDeclarations found in a
 // text of content's length and line structure, preserving line positions and
 // any rendered content around them. The returned set holds the masked line
@@ -72,11 +66,12 @@ func maskImportDeclarations(content string, decls []importDeclaration) (string, 
 }
 
 // enrichChunks attaches heading identities, own-content hashes and located references.
-func enrichChunks(chunks []Chunk, original string, rp *ReusablePatterns) {
+// decls are original's import declarations, read when rp has an import map.
+func enrichChunks(chunks []Chunk, original string, decls []importDeclaration, rp *ReusablePatterns) {
 	lines := strings.Split(original, "\n")
 	own := original
 	if rp != nil && rp.importMap {
-		own, _ = maskImports(original)
+		own, _ = maskImportDeclarations(original, decls)
 	}
 	ownLines := strings.Split(own, "\n")
 	referenceContent := own

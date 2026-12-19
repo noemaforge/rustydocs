@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -24,12 +25,14 @@ type importDeclaration struct {
 
 // importDeclarations is the one recognizer of MDX import declarations. The
 // import map (buildImportMap), import masking for section parsing
-// (maskImports, LeadLines) and review's import lines (PageLead) all read its
-// answer, so the lines a page's imports occupy and the names they bind cannot
-// disagree: a line is either a declaration everywhere or nowhere.
+// (parseChunks, enrichChunks, LeadLines) and review's import lines (PageLead)
+// all read its answer, so the lines a page's imports occupy and the names they
+// bind cannot disagree: a line is either a declaration everywhere or nowhere.
+// Each of those reads a page's declarations once.
 //
 // A declaration starts at the beginning of a line, after optional spaces or
-// tabs, with the keyword "import" followed by whitespace, and must parse as an
+// tabs, with the keyword "import" followed by whitespace (ECMAScript's
+// WhiteSpace or a newline, see skipSpace), and must parse as an
 // ECMAScript import declaration: a side-effect import (import "x"), or an
 // import clause — a default binding, a namespace import (* as NS), named
 // imports ({ A, B as C, "d-e" as D }), or a default binding followed by one of
@@ -57,35 +60,62 @@ type importDeclaration struct {
 // Markdown page's prose, swallowing rendered content or binding names.
 //
 // A declaration is also not recognized when it starts inside fenced code (an
-// example, not an import) or when its statement overlaps Markdown inline code
-// or an MDX {/* comment */}. Indentation before the keyword is tolerated as it
-// always was, although MDX itself starts ESM only at column one.
+// example, not an import) or inside Markdown inline code or an MDX
+// {/* comment */} that opened before it. Text inside a recognized declaration,
+// its comments included, is code rather than Markdown, so a backtick or "{/*"
+// there opens nothing that could hide a later declaration (proseScanner).
+// Indentation before the keyword is tolerated as it always was, although MDX
+// itself starts ESM only at column one.
+//
+// The scan starts after the frontmatter, by the rule section parsing uses
+// (frontmatterLines), so an indented YAML block scalar that reads like an
+// import binds nothing; and a byte order mark at offset 0 is not part of the
+// first line, so a page saved with one keeps its first-line import.
+//
+// The cost is linear in the page: the spans are read once, in step with the
+// lines, and block-comment ends are indexed once (jsText).
 func importDeclarations(src string) []importDeclaration {
 	fences := fencedSpans(src)
-	frontmatterEnd := frontmatterByteEnd(src)
-	inlineCode := markdownInlineCodeSpans(src, fences, frontmatterEnd)
-	comments := mdxCommentSpans(src, fences, inlineCode, frontmatterEnd)
+	body := frontmatterByteEnd(src)
+	text := &jsText{src: src}
+	prose := newProseScanner(src, fences, body)
 	var out []importDeclaration
-	line := 1
-	for pos := 0; pos < len(src); {
+	line := 1 + strings.Count(src[:body], "\n")
+	for pos := body; pos < len(src); {
 		next := lineEndAfter(src, pos)
 		start := pos
+		if start == 0 {
+			start = len(byteOrderMark(src))
+		}
 		for start < len(src) && (src[start] == ' ' || src[start] == '\t') {
 			start++
 		}
-		if decls, ok := importLine(src, start); ok && !inSpans(fences, start) && !chainHidden(decls, inlineCode, comments) {
-			for i := range decls {
-				d := &decls[i]
-				d.startLine = line + strings.Count(src[pos:d.start], "\n")
-				d.endLine = d.startLine + strings.Count(src[d.start:d.end], "\n")
+		if hasJSWord(src, start, "import") && !inSpans(fences, start) && !prose.hidden(start) {
+			if decls, ok := importLine(text, start); ok {
+				for i := range decls {
+					d := &decls[i]
+					d.startLine = line + strings.Count(src[pos:d.start], "\n")
+					d.endLine = d.startLine + strings.Count(src[d.start:d.end], "\n")
+				}
+				out = append(out, decls...)
+				last := decls[len(decls)-1].end
+				prose.skip(start, last)
+				next = lineEndAfter(src, last)
 			}
-			out = append(out, decls...)
-			next = lineEndAfter(src, decls[len(decls)-1].end)
 		}
 		line += strings.Count(src[pos:next], "\n")
 		pos = next
 	}
 	return out
+}
+
+// byteOrderMark returns the UTF-8 byte order mark s starts with, or "". Editors
+// on Windows save one; it is not part of the first line's text.
+func byteOrderMark(s string) string {
+	if strings.HasPrefix(s, "\ufeff") {
+		return "\ufeff"
+	}
+	return ""
 }
 
 // lineEndAfter returns the offset of the line following the one at i.
@@ -96,33 +126,54 @@ func lineEndAfter(src string, i int) int {
 	return len(src)
 }
 
-// chainHidden reports whether any statement of a chain lies in inline code or
-// an MDX comment, in which case none of it is a declaration.
-func chainHidden(decls []importDeclaration, inlineCode, comments [][2]int) bool {
-	for _, d := range decls {
-		if overlapsSpans(inlineCode, d.start, d.coreEnd) || overlapsSpans(comments, d.start, d.coreEnd) {
-			return true
+// jsText is the page as JavaScript tokens read it, with the offsets of every
+// "*/" indexed on first use: finding a block comment's end is then a binary
+// search, not a scan to the end of the page — a page of unterminated "/*" on
+// import-looking lines would otherwise cost time quadratic in its length.
+type jsText struct {
+	src     string
+	closes  []int
+	indexed bool
+}
+
+// blockCommentEnd returns the offset after the "*/" closing the block comment
+// opened at i, or false when it is never closed.
+func (t *jsText) blockCommentEnd(i int) (int, bool) {
+	if !t.indexed {
+		t.indexed = true
+		for j := 0; ; {
+			k := strings.Index(t.src[j:], "*/")
+			if k < 0 {
+				break
+			}
+			t.closes = append(t.closes, j+k)
+			j += k + 1
 		}
 	}
-	return false
+	n := sort.SearchInts(t.closes, i+2)
+	if n == len(t.closes) {
+		return i, false
+	}
+	return t.closes[n] + 2, true
 }
 
 // importLine recognizes the declarations starting at i under the trailing-text
 // rule importDeclarations documents.
-func importLine(src string, i int) ([]importDeclaration, bool) {
+func importLine(t *jsText, i int) ([]importDeclaration, bool) {
+	src := t.src
 	var decls []importDeclaration
 	for {
-		d, ok := parseImportStatement(src, i)
+		d, ok := parseImportStatement(t, i)
 		if !ok {
 			return nil, false
 		}
-		p, ok := skipJSSpace(src, d.coreEnd, false)
+		p, ok := t.skipSpace(d.coreEnd, false)
 		if !ok {
 			return nil, false
 		}
 		terminated := p < len(src) && src[p] == ';'
 		if terminated {
-			if p, ok = skipJSSpace(src, p+1, false); !ok {
+			if p, ok = t.skipSpace(p+1, false); !ok {
 				return nil, false
 			}
 		}
@@ -147,13 +198,13 @@ func importLine(src string, i int) ([]importDeclaration, bool) {
 
 // parseImportStatement parses one import declaration starting at the keyword
 // at i, up to its specifier or import attributes; d.end is left for the caller.
-func parseImportStatement(src string, i int) (importDeclaration, bool) {
+func parseImportStatement(t *jsText, i int) (importDeclaration, bool) {
 	d := importDeclaration{start: i}
-	if !hasJSWord(src, i, "import") {
+	if !hasJSWord(t.src, i, "import") {
 		return d, false
 	}
-	l := jsLexer{src: src, pos: i + len("import")}
-	if l.pos >= len(src) || !isJSSpace(src[l.pos]) {
+	l := jsLexer{text: t, src: t.src, pos: i + len("import")}
+	if l.pos >= len(l.src) || jsWhiteSpaceLen(l.src, l.pos) == 0 && l.src[l.pos] != '\n' && l.src[l.pos] != '\r' {
 		return d, false
 	}
 	c, ok := l.peek()
@@ -201,14 +252,15 @@ func parseImportStatement(src string, i int) (importDeclaration, bool) {
 // jsLexer reads the few JavaScript tokens an import declaration is made of.
 // Every read skips whitespace, newlines and comments first.
 type jsLexer struct {
-	src string
-	pos int
+	text *jsText
+	src  string
+	pos  int
 }
 
 // peek returns the next significant byte without consuming it; false at the
 // end of input or in an unterminated block comment.
 func (l *jsLexer) peek() (byte, bool) {
-	p, ok := skipJSSpace(l.src, l.pos, true)
+	p, ok := l.text.skipSpace(l.pos, true)
 	if !ok || p >= len(l.src) {
 		return 0, false
 	}
@@ -324,7 +376,7 @@ func (l *jsLexer) namedImports(bindings *[]string) bool {
 // malformed attribute list. The older assert form is not accepted: MDX's
 // parser, acorn, does not accept it either.
 func (l *jsLexer) importAttributes() bool {
-	p, ok := skipJSSpace(l.src, l.pos, false)
+	p, ok := l.text.skipSpace(l.pos, false)
 	if !ok || !hasJSWord(l.src, p, "with") {
 		return true
 	}
@@ -354,28 +406,47 @@ func (l *jsLexer) importAttributes() bool {
 	return true
 }
 
-// skipJSSpace skips whitespace and comments from i. A line comment runs to the
-// line end, a block comment may span lines; other newlines are crossed only
-// when multiline is set. It reports false for an unterminated block comment.
-func skipJSSpace(src string, i int, multiline bool) (int, bool) {
+// skipSpace skips whitespace, line terminators and comments from i. A line
+// comment runs to the next line terminator, a block comment may span lines;
+// a newline is crossed only when multiline is set. It reports false for an
+// unterminated block comment.
+//
+// Whitespace is exactly ECMAScript's WhiteSpace (jsWhiteSpaceLen). Its
+// LineTerminators U+2028 and U+2029 end a line for JavaScript but not for
+// Markdown, which splits lines on "\n" only, so they are read conservatively:
+// between the tokens of a statement (multiline) they separate tokens as
+// JavaScript says; after the statement, where the declaration must end with
+// its Markdown line, one stops the skip there, so the text after it cannot be
+// masked as part of the declaration and the line is left unrecognized. A lone
+// "\r" is skipped as before: the callers normalize CRLF first.
+func (t *jsText) skipSpace(i int, multiline bool) (int, bool) {
+	src := t.src
 	for i < len(src) {
-		switch c := src[i]; {
-		case c == '\n' && !multiline:
+		if n := jsWhiteSpaceLen(src, i); n > 0 {
+			i += n
+			continue
+		}
+		switch {
+		case src[i] == '\n' && !multiline:
 			return i, true
-		case isJSSpace(c):
+		case src[i] == '\n' || src[i] == '\r':
 			i++
-		case strings.HasPrefix(src[i:], "//"):
-			nl := strings.IndexByte(src[i:], '\n')
-			if nl < 0 {
-				return len(src), true
+		case jsUnicodeLineTerminator(src, i):
+			if !multiline {
+				return i, true
 			}
-			i += nl
+			i += len("\u2028")
+		case strings.HasPrefix(src[i:], "//"):
+			i += 2
+			for i < len(src) && src[i] != '\n' && !jsUnicodeLineTerminator(src, i) {
+				i++
+			}
 		case strings.HasPrefix(src[i:], "/*"):
-			end := strings.Index(src[i+2:], "*/")
-			if end < 0 {
+			end, ok := t.blockCommentEnd(i)
+			if !ok {
 				return i, false
 			}
-			i += 2 + end + 2
+			i = end
 		default:
 			return i, true
 		}
@@ -383,8 +454,26 @@ func skipJSSpace(src string, i int, multiline bool) (int, bool) {
 	return i, true
 }
 
-func isJSSpace(c byte) bool {
-	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f'
+// jsWhiteSpaceLen returns the byte length of the ECMAScript WhiteSpace code
+// point at i — tab, vertical tab, form feed, U+FEFF or any Unicode Space_Separator
+// (Zs: the space, U+00A0, U+3000, …) — or 0.
+func jsWhiteSpaceLen(src string, i int) int {
+	switch c := src[i]; {
+	case c == ' ' || c == '\t' || c == '\v' || c == '\f':
+		return 1
+	case c < utf8.RuneSelf:
+		return 0
+	}
+	r, size := utf8.DecodeRuneInString(src[i:])
+	if r == '\ufeff' || unicode.Is(unicode.Zs, r) {
+		return size
+	}
+	return 0
+}
+
+// jsUnicodeLineTerminator reports whether U+2028 or U+2029 starts at i.
+func jsUnicodeLineTerminator(src string, i int) bool {
+	return strings.HasPrefix(src[i:], "\u2028") || strings.HasPrefix(src[i:], "\u2029")
 }
 
 // hasJSWord reports whether the identifier word starts at i and ends there.

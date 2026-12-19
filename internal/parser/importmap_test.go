@@ -614,11 +614,8 @@ func TestBuildImportMap_CodeSpansDoNotStartMDXComments(t *testing.T) {
 			}
 			body := tc.prefix + comment + "\nimport Real from \"/snippets/shared.mdx\";\n"
 			wantSpans := [][2]int{{len(tc.prefix), len(tc.prefix) + len(comment)}}
-			fences := fencedSpans(body)
-			frontmatterEnd := frontmatterByteEnd(body)
-			inlineCode := markdownInlineCodeSpans(body, fences, frontmatterEnd)
-			if got := mdxCommentSpans(body, fences, inlineCode, frontmatterEnd); !reflect.DeepEqual(got, wantSpans) {
-				t.Fatalf("mdxCommentSpans = %v, want original offsets %v", got, wantSpans)
+			if _, got := proseSpans(body); !reflect.DeepEqual(got, wantSpans) {
+				t.Fatalf("MDX comment spans = %v, want original offsets %v", got, wantSpans)
 			}
 			page := ir.page(fmt.Sprintf("guides/code-span-%d.mdx", i), body)
 			m := ir.rp.buildImportMap(page)
@@ -873,4 +870,13 @@ func slicesContains(haystack []string, needle string) bool {
 		}
 	}
 	return false
+}
+
+// proseSpans reads every inline code and MDX comment span of a page that
+// recognizes no declarations, the way the scanner reads them for one.
+func proseSpans(src string) (code, comments [][2]int) {
+	s := newProseScanner(src, fencedSpans(src), frontmatterByteEnd(src))
+	s.inCode(len(src) + 1)
+	s.inComment(len(src) + 1)
+	return s.code, s.comments
 }

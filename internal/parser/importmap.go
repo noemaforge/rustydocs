@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -138,34 +139,49 @@ func (rp *ReusablePatterns) buildImportMap(sourceFile string) map[string]importT
 	return out
 }
 
-// mdxCommentSpans returns byte ranges for MDX JSX comments, excluding comment
-// openers inside fenced examples or matched Markdown inline code spans. The
-// source is not rewritten, so imports and provenance retain original offsets.
-func mdxCommentSpans(content string, fences, inlineCode [][2]int, frontmatterEnd int) [][2]int {
-	var spans [][2]int
-	for pos := frontmatterEnd; pos < len(content); {
-		if end, ok := spanEndAt(fences, pos); ok {
-			pos = end
-			continue
-		}
-		if end, ok := spanEndAt(inlineCode, pos); ok {
-			pos = end
-			continue
-		}
-		if !strings.HasPrefix(content[pos:], "{/*") {
-			pos++
-			continue
-		}
-
-		start, body := pos, pos+3
-		end := len(content)
-		if close := strings.Index(content[body:], "*/}"); close >= 0 {
-			end = body + close + len("*/}")
-		}
-		spans = append(spans, [2]int{start, end})
-		pos = end
-	}
-	return spans
+// proseScanner tells importDeclarations whether an import-looking line starts
+// inside Markdown inline code or an MDX {/* comment */}: then it is page text,
+// not a declaration. It is asked about increasing offsets and reads the page
+// once, in step with those questions, so recognizing a page's imports stays
+// linear in its length however many fences, code spans and comments it holds.
+//
+// Inline code follows CommonMark's pairing, as before: within each paragraph
+// of each stretch between fences (after the frontmatter), a backtick run opens
+// a span when a later run of the same length closes it, and a backslash
+// escapes a run's first backtick outside a span. An MDX comment opens at a
+// "{/*" outside fences and inline code and runs to the next "*/}", or to the
+// end of the page when there is none. The two are read independently of each
+// other, as they always were.
+//
+// What the scanner adds is the declarations: text inside a recognized one —
+// its specifier, its comments, the rest of its line — is JavaScript, not
+// Markdown, so a backtick or "{/*" there opens nothing. Without that, a
+// backtick in one import's // comment paired with one on the next import line
+// and hid that import, and a "{/*" in a // comment hid every import after it.
+// importDeclarations reports each recognized declaration (skip) before it
+// asks about any later offset, and only a span that opened before a candidate
+// can hide it; a span that would open inside the candidate is the
+// candidate's own text. Inline code or a comment in real prose still hides an
+// import-looking line, and fences still mask imports.
+//
+// The answers cannot depend on a later decision: a span opened before an
+// offset and closing after it hides every candidate in between, so no
+// recognized declaration ever lies between a span's delimiters, and the
+// pairing read from the unmodified text is the pairing of the text with every
+// declaration removed.
+type proseScanner struct {
+	src    string
+	fences [][2]int
+	// runs are the backtick runs outside fences after the frontmatter, in page
+	// order; closer[i] is the run that closes runs[i] as an opener, or -1.
+	runs   []backtickRun
+	closer []int
+	run    int      // the next run to read
+	code   [][2]int // inline code spans read so far, ascending
+	// open is the next "{/*" not yet read, or -1 when there is none.
+	open     int
+	comments [][2]int // MDX comment spans read so far, ascending
+	skips    [][2]int // recognized declarations, ascending
 }
 
 type backtickRun struct {
@@ -174,101 +190,152 @@ type backtickRun struct {
 	escapedFirst bool
 }
 
-// markdownInlineCodeSpans returns matched backtick-delimited inline code spans.
-// Each fence-separated region is paired independently; runs without a later
-// run of the same length remain literal. Delimiter and span offsets refer to
-// the original source, and line endings may occur inside a matched span.
-func markdownInlineCodeSpans(content string, fences [][2]int, start int) [][2]int {
-	var spans [][2]int
+func newProseScanner(src string, fences [][2]int, start int) *proseScanner {
+	s := &proseScanner{src: src, fences: fences}
 	cursor := start
 	for _, fence := range fences {
 		if fence[1] <= cursor {
 			continue
 		}
 		if fence[0] > cursor {
-			spans = append(spans, pairBacktickRuns(content, cursor, fence[0])...)
+			s.readParagraphs(cursor, fence[0])
 		}
 		cursor = fence[1]
 	}
-	if cursor < len(content) {
-		spans = append(spans, pairBacktickRuns(content, cursor, len(content))...)
+	if cursor < len(src) {
+		s.readParagraphs(cursor, len(src))
 	}
-	return spans
+	s.open = s.nextCommentOpener(start)
+	return s
 }
 
-func pairBacktickRuns(content string, start, end int) [][2]int {
-	var spans [][2]int
+// readParagraphs collects the backtick runs of each blank-line separated
+// paragraph in [start, end).
+func (s *proseScanner) readParagraphs(start, end int) {
 	paragraphStart := start
 	for pos := start; pos < end; {
 		lineEnd, nextLine := end, end
-		if newline := strings.IndexByte(content[pos:end], '\n'); newline >= 0 {
+		if newline := strings.IndexByte(s.src[pos:end], '\n'); newline >= 0 {
 			lineEnd = pos + newline
 			nextLine = lineEnd + 1
 		}
-		if strings.Trim(content[pos:lineEnd], " \t\r") == "" {
-			spans = append(spans, pairBacktickRunsInParagraph(content, paragraphStart, pos)...)
+		if strings.Trim(s.src[pos:lineEnd], " \t\r") == "" {
+			s.readParagraph(paragraphStart, pos)
 			paragraphStart = nextLine
 		}
 		pos = nextLine
 	}
-	spans = append(spans, pairBacktickRunsInParagraph(content, paragraphStart, end)...)
-	return spans
+	s.readParagraph(paragraphStart, end)
 }
 
-func pairBacktickRunsInParagraph(content string, start, end int) [][2]int {
-	// Closing runs are indexed by their raw length: inside an already-open
-	// code span, backslashes are literal and do not escape a closing delimiter.
-	var runs []backtickRun
+// readParagraph appends the backtick runs of one paragraph and pairs each with
+// the next run of its opening length. Closing runs are indexed by their raw
+// length: inside an already-open code span, backslashes are literal and do
+// not escape a closing delimiter.
+func (s *proseScanner) readParagraph(start, end int) {
+	first := len(s.runs)
 	for pos := start; pos < end; {
-		if content[pos] != '`' {
-			pos++
-			continue
+		next := strings.IndexByte(s.src[pos:end], '`')
+		if next < 0 {
+			break
 		}
+		pos += next
 		runEnd := pos + 1
-		for runEnd < end && content[runEnd] == '`' {
+		for runEnd < end && s.src[runEnd] == '`' {
 			runEnd++
 		}
 		backslashes := 0
-		for i := pos - 1; i >= start && content[i] == '\\'; i-- {
+		for i := pos - 1; i >= start && s.src[i] == '\\'; i-- {
 			backslashes++
 		}
-		runs = append(runs, backtickRun{start: pos, end: runEnd, escapedFirst: backslashes%2 == 1})
+		s.runs = append(s.runs, backtickRun{start: pos, end: runEnd, escapedFirst: backslashes%2 == 1})
 		pos = runEnd
 	}
-
-	nextClosingRun := make([]int, len(runs))
-	lastByLength := make(map[int]int, len(runs))
-	for i := len(runs) - 1; i >= 0; i-- {
-		openingLength := runs[i].end - runs[i].start
-		if runs[i].escapedFirst {
+	s.closer = append(s.closer, make([]int, len(s.runs)-first)...)
+	lastByLength := map[int]int{}
+	for i := len(s.runs) - 1; i >= first; i-- {
+		r := s.runs[i]
+		openingLength := r.end - r.start
+		if r.escapedFirst {
 			openingLength--
 		}
-		nextClosingRun[i] = -1
+		s.closer[i] = -1
 		if openingLength > 0 {
 			if next, ok := lastByLength[openingLength]; ok {
-				nextClosingRun[i] = next
+				s.closer[i] = next
 			}
 		}
-		lastByLength[runs[i].end-runs[i].start] = i
+		lastByLength[r.end-r.start] = i
 	}
+}
 
-	var spans [][2]int
-	for i := 0; i < len(runs); {
-		close := nextClosingRun[i]
-		if close < 0 {
-			i++
+func (s *proseScanner) nextCommentOpener(from int) int {
+	if i := strings.Index(s.src[from:], "{/*"); i >= 0 {
+		return from + i
+	}
+	return -1
+}
+
+// skip records a recognized declaration spanning [start, end). Nothing in it
+// opens inline code or a comment.
+func (s *proseScanner) skip(start, end int) {
+	s.skips = append(s.skips, [2]int{start, end})
+}
+
+// hidden reports whether offset p lies inside inline code or an MDX comment
+// that opened before it. Successive calls must not decrease p.
+func (s *proseScanner) hidden(p int) bool {
+	return s.inCode(p) || s.inComment(p)
+}
+
+func (s *proseScanner) inCode(p int) bool {
+	if n := len(s.code); n > 0 && s.code[n-1][1] > p {
+		return true
+	}
+	for s.run < len(s.runs) && s.runs[s.run].start < p {
+		r, close := s.runs[s.run], s.closer[s.run]
+		if close < 0 || inSpans(s.skips, r.start) {
+			s.run++
 			continue
 		}
-		spanStart := runs[i].start
-		if runs[i].escapedFirst {
+		spanStart := r.start
+		if r.escapedFirst {
 			// Outside a code span, the preceding backslash escapes the first
 			// tick; any remaining ticks can still open a shorter delimiter.
 			spanStart++
 		}
-		spans = append(spans, [2]int{spanStart, runs[close].end})
-		i = close + 1
+		s.code = append(s.code, [2]int{spanStart, s.runs[close].end})
+		s.run = close + 1
+		if s.runs[close].end > p {
+			return true
+		}
 	}
-	return spans
+	return false
+}
+
+// inComment must be asked only after inCode(p) reported false, so that every
+// code span opening before p has been read.
+func (s *proseScanner) inComment(p int) bool {
+	if n := len(s.comments); n > 0 && s.comments[n-1][1] > p {
+		return true
+	}
+	for s.open >= 0 && s.open < p {
+		q := s.open
+		if inSpans(s.fences, q) || inSpans(s.code, q) || inSpans(s.skips, q) {
+			s.open = s.nextCommentOpener(q + 1)
+			continue
+		}
+		end := len(s.src)
+		if close := strings.Index(s.src[q+3:], "*/}"); close >= 0 {
+			end = q + 3 + close + len("*/}")
+		}
+		s.comments = append(s.comments, [2]int{q, end})
+		s.open = s.nextCommentOpener(end)
+		if end > p {
+			return true
+		}
+	}
+	return false
 }
 
 // frontmatterByteEnd returns the original-source byte offset after a closed
@@ -290,18 +357,6 @@ func frontmatterByteEnd(content string) int {
 		offset += newline + 1
 	}
 	return offset
-}
-
-func overlapsSpans(spans [][2]int, start, end int) bool {
-	for _, span := range spans {
-		if span[0] >= end {
-			return false
-		}
-		if start < span[1] && span[0] < end {
-			return true
-		}
-	}
-	return false
 }
 
 // fenceLinePattern matches a fenced code-block delimiter: CommonMark allows up
@@ -431,7 +486,12 @@ func fencedSpans(content string) [][2]int {
 			lineEnd = pos + nl
 			next = lineEnd + 1
 		}
-		line := expandFenceTabs(content[pos:lineEnd])
+		text := content[pos:lineEnd]
+		if pos == 0 {
+			// A byte order mark is not part of the first line (pageLines).
+			text = strings.TrimPrefix(text, byteOrderMark(text))
+		}
+		line := expandFenceTabs(text)
 		if open || len(containers) > 0 {
 			var matched int
 			line, matched = continuedFenceLine(line, containers)
@@ -472,22 +532,10 @@ func fencedSpans(content string) [][2]int {
 }
 
 // inSpans reports whether offset falls inside any of the (ascending, disjoint)
-// ranges.
+// ranges. It is a binary search: callers ask once per match or per line.
 func inSpans(spans [][2]int, offset int) bool {
-	_, ok := spanEndAt(spans, offset)
-	return ok
-}
-
-func spanEndAt(spans [][2]int, offset int) (int, bool) {
-	for _, s := range spans {
-		if offset < s[0] {
-			return 0, false
-		}
-		if offset < s[1] {
-			return s[1], true
-		}
-	}
-	return 0, false
+	i := sort.Search(len(spans), func(i int) bool { return spans[i][1] > offset })
+	return i < len(spans) && spans[i][0] <= offset
 }
 
 // resolveImportPath turns one module path into a target. A leading "/" is

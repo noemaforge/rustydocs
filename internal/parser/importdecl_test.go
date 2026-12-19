@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/noemaforge/rustydocs/internal/git"
 )
 
 // declView is the part of an importDeclaration a test states.
@@ -158,6 +160,10 @@ func TestImportRecognizerAgreement(t *testing.T) {
 		"{/*\nimport C from '/snippets/other.mdx'\n*/}\nimport A from '/snippets/shared.mdx'\n\n# H\n",
 		"---\ntitle: x\n---\n\nimport {\n  A, // a\n  B as C,\n} from '/snippets/shared.mdx' // both\n\n# H\n<C />\n",
 		"```mdx\nimport D from '/snippets/other.mdx'\n```\n\nimport A from '/snippets/shared.mdx'\n",
+		"import '/snippets/s.css' // load `styles\nimport A from '/snippets/shared.mdx' // the ` other\n\n## One\n\n<A />\n",
+		"import A from '/snippets/shared.mdx' // {/* oops\nimport B from '/snippets/other.mdx'\n\n# H\n",
+		"\ufeffimport A from '/snippets/shared.mdx'\n\n## One\n\n<A />\n",
+		"\ufeff---\ndescription: |\n  import B from '/snippets/other.mdx'\n---\nimport A from '/snippets/shared.mdx'\u00a0// a\n\n# H\n",
 	}
 	for i, content := range pages {
 		decls := importDeclarations(content)
@@ -179,7 +185,7 @@ func TestImportRecognizerAgreement(t *testing.T) {
 		if !maps.Equal(gotNames, wantNames) {
 			t.Errorf("page %d: import map binds %v, declarations bind %v", i, slices.Sorted(maps.Keys(gotNames)), slices.Sorted(maps.Keys(wantNames)))
 		}
-		if _, masked := maskImports(content); !maps.Equal(masked, wantLines) {
+		if _, masked := maskImportDeclarations(content, importDeclarations(content)); !maps.Equal(masked, wantLines) {
 			t.Errorf("page %d: masked lines %v, declaration lines %v", i, masked, wantLines)
 		}
 		leadLines := map[int]bool{}
@@ -199,5 +205,196 @@ func TestImportRecognizerAgreement(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// chunkView is the part of a section a recognizer regression states.
+type chunkView struct {
+	title      string
+	start, end int
+}
+
+func viewChunks(chunks []Chunk) []chunkView {
+	var out []chunkView
+	for _, c := range chunks {
+		out = append(out, chunkView{c.Title, c.StartLine, c.EndLine})
+	}
+	return out
+}
+
+// TestImportDeclarations_DeclarationTextOpensNoProseSpan is the regression
+// test for Markdown spans opened inside a declaration: a backtick in one
+// import's // comment paired with one on the next import line, and a "{/*" in
+// a // comment opened an MDX comment to the end of the page, hiding the
+// imports after them. A declaration's text is JavaScript and opens nothing;
+// inline code and MDX comments in prose still hide, and fences still mask.
+func TestImportDeclarations_DeclarationTextOpensNoProseSpan(t *testing.T) {
+	se := declView{1, 1, nil, "/snippets/s.css"}
+	a := func(line int) declView { return declView{line, line, []string{"A"}, "/snippets/a.mdx"} }
+	b := func(line int) declView { return declView{line, line, []string{"B"}, "/snippets/b.mdx"} }
+	for _, tc := range []struct {
+		name, content string
+		want          []declView
+	}{
+		{"backticks in two line comments", "import '/snippets/s.css' // load `styles\nimport A from '/snippets/a.mdx' // the ` other\n\n## One\n\n<A />\n",
+			[]declView{se, a(2)}},
+		{"backticks in block comments", "import '/snippets/s.css' /* `x */\nimport A from '/snippets/a.mdx' /* ` */\n",
+			[]declView{se, a(2)}},
+		{"backtick in a specifier", "import '/snippets/s`.css'\nimport A from '/snippets/a.mdx' // `\n",
+			[]declView{{1, 1, nil, "/snippets/s`.css"}, a(2)}},
+		{"MDX comment opener in a line comment", "import A from '/snippets/a.mdx' // {/* oops\nimport B from '/snippets/b.mdx'\n\n# H\n",
+			[]declView{a(1), b(2)}},
+		{"MDX comment opener in a block comment", "import A from '/snippets/a.mdx' /* {/* */\nimport B from '/snippets/b.mdx'\n",
+			[]declView{a(1), b(2)}},
+		{"MDX comment opener after an export", "import A from '/snippets/a.mdx'; export const x = '{/*'\nimport B from '/snippets/b.mdx'\n",
+			[]declView{a(1), b(2)}},
+		{"inline code in prose still hides", "Use `x\nimport A from '/snippets/a.mdx' // y\n` here.\nimport B from '/snippets/b.mdx'\n",
+			[]declView{b(4)}},
+		{"prose span closing in a later import hides it", "Use `x\nimport A from '/snippets/a.mdx' // `\n\nimport B from '/snippets/b.mdx'\n",
+			[]declView{b(4)}},
+		{"MDX comment in prose still hides", "{/* note\nimport A from '/snippets/a.mdx'\n*/}\nimport B from '/snippets/b.mdx'\n",
+			[]declView{b(4)}},
+		{"unclosed MDX comment in prose hides the rest", "Text {/* never closed\n\nimport A from '/snippets/a.mdx'\n", nil},
+		{"prose spans after a declaration", "import A from '/snippets/a.mdx' // `\n\nUse `\nimport B from '/snippets/b.mdx'\n` here.\n",
+			[]declView{a(1)}},
+		{"fence after a declaration with a backtick", "import A from '/snippets/a.mdx' // `\n```mdx\nimport B from '/snippets/b.mdx'\n```\n",
+			[]declView{a(1)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := viewDecls(importDeclarations(tc.content)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("importDeclarations(%q)\n got %+v\nwant %+v", tc.content, got, tc.want)
+			}
+		})
+	}
+
+	// In a scan, the second import is masked and binds A: no "(preamble)".
+	rp, err := NewReusablePatternsFor(ReusableConfig{ImportMap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := "import '/snippets/s.css' // load `styles\nimport A from '/snippets/a.mdx' // the ` other\n\n## One\n\n<A />\n"
+	if got, want := viewChunks(ParseChunks(content, blameEveryLine(content, time.Now(), nil), false, rp)), []chunkView{{"One", 4, 7}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("sections = %+v, want %+v", got, want)
+	}
+}
+
+// TestImportDeclarations_ByteOrderMark is the regression test for a page
+// saved with a UTF-8 byte order mark: the mark is not part of line 1, so a
+// first-line import, frontmatter delimiter, heading or fence is recognized as
+// it is without one.
+func TestImportDeclarations_ByteOrderMark(t *testing.T) {
+	const bom = "\ufeff"
+	a := []declView{{1, 1, []string{"A"}, "/snippets/a.mdx"}}
+	for _, tc := range []struct {
+		name, content string
+		want          []declView
+	}{
+		{"first-line import", bom + "import A from '/snippets/a.mdx'\n\n## One\n\n<A />\n", a},
+		{"indented first-line import", bom + "  import A from '/snippets/a.mdx'\n", a},
+		{"frontmatter", bom + "---\ndescription: |\n  import B from '/snippets/b.mdx'\n---\nimport A from '/snippets/a.mdx'\n",
+			[]declView{{5, 5, []string{"A"}, "/snippets/a.mdx"}}},
+		{"fence", bom + "```mdx\nimport B from '/snippets/b.mdx'\n```\n", nil},
+		{"only at offset 0", "\n" + bom + "import A from '/snippets/a.mdx'\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := viewDecls(importDeclarations(tc.content)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("importDeclarations(%q)\n got %+v\nwant %+v", tc.content, got, tc.want)
+			}
+		})
+	}
+
+	rp, err := NewReusablePatternsFor(ReusableConfig{ImportMap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, content string
+		importMap     bool
+		want          []chunkView
+		lead          int
+	}{
+		{"import", bom + "import A from '/snippets/a.mdx'\n\n## One\n\n<A />\n", true, []chunkView{{"One", 3, 6}}, 0},
+		{"imports only", bom + "import A from '/snippets/a.mdx'\n", true, nil, 0},
+		{"frontmatter", bom + "---\ntitle: x\n# not a heading\n---\n\n# Title\n\nText.\n", false, []chunkView{{"Title", 6, 9}}, 5},
+		{"heading", bom + "# Title\n\nText.\n\n## Two\n", false, []chunkView{{"Title", 1, 4}, {"Two", 5, 6}}, 0},
+		{"headerless after frontmatter", bom + "---\ntitle: x\n---\n\nText.\n", false, []chunkView{{noHeaderTitle, 4, 6}}, 4},
+	} {
+		t.Run("sections/"+tc.name, func(t *testing.T) {
+			p := rp
+			if !tc.importMap {
+				p = nil
+			}
+			if got := viewChunks(ParseChunks(tc.content, blameEveryLine(tc.content, time.Now(), nil), false, p)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("sections = %+v, want %+v", got, tc.want)
+			}
+			if got := LeadLines(tc.content, tc.importMap); got != tc.lead {
+				t.Errorf("LeadLines = %d, want %d", got, tc.lead)
+			}
+		})
+	}
+	// An imports-only page has no body after its imports: the mark is no text.
+	if got := PageLead(bom+"import A from '/snippets/a.mdx'\n", true); !reflect.DeepEqual(got.ImportBlock, git.LineRange{Start: 1, End: 1}) {
+		t.Errorf("PageLead import block = %+v, want lines 1-1", got.ImportBlock)
+	}
+}
+
+// TestImportDeclarations_FrontmatterIsNotScanned is the regression test for
+// an import-looking line inside frontmatter, such as an indented YAML block
+// scalar: it is metadata, not a declaration, and binds nothing. The rule is
+// section parsing's: a closed block opening on line 1.
+func TestImportDeclarations_FrontmatterIsNotScanned(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		want          []declView
+	}{
+		{"YAML block scalar", "---\ndescription: |\n  import A from '/snippets/a.mdx'\n---\n# H\n", nil},
+		{"YAML column one", "---\nimport A from '/snippets/a.mdx'\n---\n", nil},
+		{"TOML", "+++\ndescription = '''\nimport A from '/snippets/a.mdx'\n'''\n+++\nimport B from '/snippets/b.mdx'\n",
+			[]declView{{6, 6, []string{"B"}, "/snippets/b.mdx"}}},
+		{"unterminated block is content", "---\nimport A from '/snippets/a.mdx'\n",
+			[]declView{{2, 2, []string{"A"}, "/snippets/a.mdx"}}},
+		{"crlf", "---\r\ndescription: |\r\n  import A from '/snippets/a.mdx'\r\n---\r\nimport B from '/snippets/b.mdx'\r\n",
+			[]declView{{5, 5, []string{"B"}, "/snippets/b.mdx"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := viewDecls(importDeclarations(tc.content)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("importDeclarations(%q)\n got %+v\nwant %+v", tc.content, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestImportDeclarations_ECMAScriptWhiteSpace is the regression test for
+// whitespace between and after tokens: exactly ECMAScript's WhiteSpace is
+// accepted (U+00A0, U+FEFF and every Space_Separator included). Its
+// LineTerminators U+2028 and U+2029 separate tokens inside a statement, but
+// after the statement — where JavaScript ends the line and Markdown does not —
+// they leave the line unrecognized rather than masking the text after them.
+func TestImportDeclarations_ECMAScriptWhiteSpace(t *testing.T) {
+	a := []declView{{1, 1, []string{"A"}, "./a.mdx"}}
+	for _, tc := range []struct {
+		name, content string
+		want          []declView
+	}{
+		{"no-break space before a comment", "import A from './a.mdx'\u00a0// nbsp\n", a},
+		{"no-break space after the keyword", "import\u00a0A from './a.mdx'\n", a},
+		{"ideographic space", "import\u3000A\u3000from\u3000'./a.mdx'\u3000\n", a},
+		{"thin and narrow no-break spaces", "import\u2009A\u202ffrom './a.mdx'\u205f\n", a},
+		{"byte order mark mid-line", "import A from './a.mdx'\ufeff;\n", a},
+		{"vertical tab and form feed", "import\vA\ffrom './a.mdx'\n", a},
+		{"line separator between tokens", "import A\u2028from './a.mdx'\n", a},
+		{"paragraph separator in named imports", "import {\u2029A } from './a.mdx'\n", a},
+
+		{"zero-width space is no whitespace", "import\u200bA from './a.mdx'\n", nil},
+		{"next line is no whitespace", "import A from './a.mdx'\u0085\n", nil},
+		{"line separator after the statement", "import A from './a.mdx'\u2028\n", nil},
+		{"paragraph separator before JSX", "import A from './a.mdx'\u2029<A />\n", nil},
+		{"line separator ends a line comment", "import A from './a.mdx' // note\u2028<A />\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := viewDecls(importDeclarations(tc.content)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("importDeclarations(%q)\n got %+v\nwant %+v", tc.content, got, tc.want)
+			}
+		})
 	}
 }
