@@ -23,14 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   errors elsewhere on a page are still not detected.
 - A fence line inside frontmatter no longer hides the headings below it. On
   MDX profiles, headings and fences inside MDX comments, export blocks and
-  multi-line JSX no longer start sections or hide the references after them.
+  JSX or expressions spanning lines no longer start sections or hide the
+  references after them; one running past a blank line is still read as
+  Markdown, unless it is an MDX comment.
 - A UTF-8 byte order mark no longer hides first-line frontmatter, imports or
   headings, or shifts the first line's reference columns.
 - `review --agent-context` reports edits that change which imports MDX
   reads even when no import line changed: `imports_changed` is set and the
   sections using an affected name are touched by `import_changed`.
 - Reading a page's imports takes time linear in the page. Deeply nested
-  lists and long pages with many fences took seconds.
+  lists, long pages with many fences and long export blocks took seconds.
 
 ## [0.9.0] - 2026-12-19
 

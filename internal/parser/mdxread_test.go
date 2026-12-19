@@ -241,3 +241,121 @@ func TestImportDeclarations_UnsureFailsOpen(t *testing.T) {
 		}
 	}
 }
+
+// An MDX expression's JSX is read as JSX: in an element's text and tags,
+// "//", "/*", quotes and backticks are text. Reading them as JavaScript once
+// made "//" in a link's text a comment that hid the expression's "}", so the
+// expression ran on, past blank lines, to a fenced line ending in "}": the
+// headings and imports between went missing and the fence's closing line
+// opened a fence to the end of the page. Each page compiles in MDX 3.1.1,
+// which reads the bindings, headings and code lines given here.
+func TestReadMDX_JSXTextInExpressions(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		page     string
+		bindings []string
+		sections []string
+		code     [][2]int
+	}{
+		{"URL in an element's text", "import A from './a.mdx'\n\n{true && <a href=\"https://example.com\">https://example.com</a>}\n\nimport C from './c.mdx'\n\n## Install\n\n<C />\n\n````js\n  return result;\n}\n````\n",
+			[]string{"A", "C"}, []string{"(preamble)", "Install"}, [][2]int{{1, 1}, {5, 5}}},
+		{"backtick in an element's text", "import A from './a.mdx'\n\n{true && <kbd>`</kbd>}\n\n# Real heading\n\nType `` ` `` to start.\n\n{1}\n\n## Second\n\n<A />\n\n{2}}\n",
+			[]string{"A"}, []string{"(preamble)", "Real heading", "Second"}, [][2]int{{1, 1}}},
+		{"fragment in an attribute", "import A from './a.mdx'\n\n<Tag x={<>see https://x</>} />\n\nimport C from './c.mdx'\n\n## Install\n\n```js\n  return 1;\n}\n```\n\n## After\n",
+			[]string{"A", "C"}, []string{"(preamble)", "Install", "After"}, [][2]int{{1, 1}, {5, 5}}},
+		{"apostrophe, comment and quote over lines", "import A from './a.mdx'\n\n{cond && (\n  <p title=\"a // b\">it's /* not a comment</p>\n)}\n\n# H\n\n```\n}\n```\n\nimport B from './b.mdx'\n",
+			[]string{"A", "B"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {3, 5}, {13, 13}}},
+	} {
+		r := readMDX(tc.page)
+		var bound []string
+		for _, d := range r.decls {
+			bound = append(bound, d.bindings...)
+		}
+		if !slices.Equal(bound, tc.bindings) {
+			t.Errorf("%s: bound %v, want %v", tc.name, bound, tc.bindings)
+		}
+		if !reflect.DeepEqual(r.code, tc.code) {
+			t.Errorf("%s: code lines %v, want %v", tc.name, r.code, tc.code)
+		}
+		var titles []string
+		for _, c := range ParseChunks(tc.page, blameEveryLine(tc.page, time.Now(), nil), false, mustImportMapRP(t)) {
+			titles = append(titles, c.Title)
+		}
+		if !slices.Equal(titles, tc.sections) {
+			t.Errorf("%s: sections %v, want %v", tc.name, titles, tc.sections)
+		}
+	}
+}
+
+// A JSX tag or expression hides the Markdown in it only when the reading is
+// certain: it closes before the next blank line, or it is an MDX comment,
+// which may hold blank lines. MDX may read one on past a blank line, but one
+// misread so would hide what follows, so its lines are read as Markdown;
+// the line after its end still starts fresh, as after any flow line, so an
+// import there binds. An ESM block starting inside one binds what it
+// declares, but never makes the page fail, never reads on past a blank line,
+// and never shadows another block's names. Each page compiles in MDX 3.1.1;
+// the last binds X too, as MDX does not, failing open.
+func TestReadMDX_BlankLinesInFlow(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		page     string
+		bindings []string
+		sections []string
+		code     [][2]int
+	}{
+		{"expression", "import A from './a.mdx'\n\n{x &&\n\n  <a href=\"https://x\">y</a>}\nimport B from './b.mdx'\n\n# H\n\n```\n}\n```\n\n# H2\n",
+			[]string{"A", "B"}, []string{"(preamble)", "H", "H2"}, [][2]int{{1, 1}, {6, 6}}},
+		{"tag", "import A from './a.mdx'\n\n<Card\n  title=\"x\"\n\n  icon=\"y\"\n/>\nimport B from './b.mdx'\n\n# H\n",
+			[]string{"A", "B"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {8, 8}}},
+		{"MDX comment", "import A from './a.mdx'\n\nText {a && <a href=\"https://x\">y</a>} more.\n\n{/* a\n\n# not a heading\n\n*/}\nimport B from './b.mdx'\n\n# Real\n",
+			[]string{"A", "B"}, []string{"(preamble)", "Real"}, [][2]int{{1, 1}, {5, 9}, {10, 10}}},
+		{"import in a template literal", "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n`}\n\n## H\n",
+			[]string{"A"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}}},
+		{"default export in a template literal", "import A from './a.mdx'\n\n{`\n\nexport default 1\n`}\n\nexport default function L() {}\n\n## H\n",
+			[]string{"A"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {5, 6}, {8, 8}}},
+		{"name imported again", "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n\n`}\n\nimport X from './x2.mdx'\n\n## H\n",
+			[]string{"A", "X"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {5, 5}, {9, 9}}},
+		{"import kept in a template literal", "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n\n`}\n\n## H\n",
+			[]string{"A", "X"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {5, 5}}},
+	} {
+		r := readMDX(tc.page)
+		var bound []string
+		for _, d := range r.decls {
+			bound = append(bound, d.bindings...)
+		}
+		if !slices.Equal(bound, tc.bindings) {
+			t.Errorf("%s: bound %v, want %v", tc.name, bound, tc.bindings)
+		}
+		if tc.name == "name imported again" && r.decls[1].specifier != "./x2.mdx" {
+			t.Errorf("%s: X imported from %q, want ./x2.mdx", tc.name, r.decls[1].specifier)
+		}
+		if !reflect.DeepEqual(r.code, tc.code) {
+			t.Errorf("%s: code lines %v, want %v", tc.name, r.code, tc.code)
+		}
+		var titles []string
+		for _, c := range ParseChunks(tc.page, blameEveryLine(tc.page, time.Now(), nil), false, mustImportMapRP(t)) {
+			titles = append(titles, c.Title)
+		}
+		if !slices.Equal(titles, tc.sections) {
+			t.Errorf("%s: sections %v, want %v", tc.name, titles, tc.sections)
+		}
+	}
+}
+
+// An expression that never closes does not stop the expressions after it
+// from being read: it once made every later one text for the rest of the
+// page, so their lines were read as Markdown. MDX does not compile the page.
+func TestReadMDX_UnclosedExpressionKeepsMasking(t *testing.T) {
+	page := "import A from './a.mdx'\n\n{a\n\n{\n# not a heading\n}\n\n# H\n"
+	if r := readMDX(page); !reflect.DeepEqual(r.code, [][2]int{{1, 1}, {5, 7}}) {
+		t.Errorf("code lines %v, want [[1 1] [5 7]]", r.code)
+	}
+	var titles []string
+	for _, c := range ParseChunks(page, blameEveryLine(page, time.Now(), nil), false, mustImportMapRP(t)) {
+		titles = append(titles, c.Title)
+	}
+	if !slices.Equal(titles, []string{"(preamble)", "H"}) {
+		t.Errorf("sections %v, want the preamble and H", titles)
+	}
+}

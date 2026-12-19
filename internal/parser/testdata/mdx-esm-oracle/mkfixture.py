@@ -1,6 +1,7 @@
 # mkfixture.py out [--append] dir:limit[:mode]... : pages MDX read, with the
 # imports MDX read. mode "ok" (the default) takes pages MDX compiled; "crlf"
-# takes compiled pages with CRLF line endings; "esm-error" takes pages whose
+# takes compiled pages with CRLF line endings; "headings" takes compiled pages
+# with the lines of the headings MDX read; "esm-error" takes pages whose
 # ESM MDX rejects, or that export two defaults ("compiles": false), on which
 # nothing may be bound. With
 # --append the pages are added to out's.
@@ -29,6 +30,8 @@ for arg in args:
                  "imports": [] if err else [{"line": x["line"], "end_line": x["endLine"], "specifier": x["spec"], "bindings": x["bindings"]} for x in m[f]["decls"]]}
         if err:
             entry["compiles"] = False
+        elif mode == "headings":
+            entry["headings"] = m[f]["headings"]
         out.append(entry)
 json.dump(out, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(len(out), "pages")

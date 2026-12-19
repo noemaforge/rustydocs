@@ -31292,5 +31292,2800 @@
 ]
 }
 ]
+},
+{
+"name": "jsx-text/probe-attrfrag",
+"page": "import A from './a.mdx'\n\n<Tag x={<>see https://x</>} />\n\nimport C from './c.mdx'\n\n## Install\n\n```js\n  return 1;\n}\n```\n\n## After\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./c.mdx",
+"bindings": [
+"C"
+]
+}
+],
+"headings": [
+7,
+14
+]
+},
+{
+"name": "jsx-text/probe-comment",
+"page": "import A from './a.mdx'\n\nText {a && <a href=\"https://x\">y</a>} more.\n\n{/* a\n\n# not heading\n\n*/}\nimport B from './b.mdx'\n\n# Real\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+12
+]
+},
+{
+"name": "jsx-text/probe-exprblank",
+"page": "import A from './a.mdx'\n\n{x &&\n\n  <a href=\"https://x\">y</a>}\nimport B from './b.mdx'\n\n# H\n\n```\n}\n```\n\n# H2\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+8,
+14
+]
+},
+{
+"name": "jsx-text/probe-jsxtext",
+"page": "import A from './a.mdx'\n\n<p>it's `</p>\n{1}\n\n# H\n\nimport B from './b.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+6
+]
+},
+{
+"name": "jsx-text/probe-tagblank",
+"page": "import A from './a.mdx'\n\n<Card\n  title=\"x\"\n\n  icon=\"y\"\n/>\nimport B from './b.mdx'\n\n# H\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "jsx-text/probe-tpldefault",
+"page": "import A from './a.mdx'\n\n{`\n\nexport default 1\n`}\n\nexport default function L() {}\n\n## H\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "jsx-text/probe-tpldup",
+"page": "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n\n`}\n\nimport X from './x2.mdx'\n\n## H\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./x2.mdx",
+"bindings": [
+"X"
+]
+}
+],
+"headings": [
+11
+]
+},
+{
+"name": "jsx-text/probe-tplimport",
+"page": "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n`}\n\n## H\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+}
+],
+"headings": [
+8
+]
+},
+{
+"name": "jsx-text/review-f2",
+"page": "import A from './a.mdx'\n\n{true && <kbd>`</kbd>}\n\n# Real heading\n\nType `` ` `` to start.\n\n{1}\n\n## Second\n\n<A />\n\n{2}}\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+}
+],
+"headings": [
+5,
+11
+]
+},
+{
+"name": "jsx-text/review-f5",
+"page": "import A from './a.mdx'\n\n{true && <a href=\"https://example.com\">https://example.com</a>}\n\n## Install\n\nAdd this to the end of your function:\n\n~~~js\n  return result;\n}\n~~~\n\n## Configure\n\n<A />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+}
+],
+"headings": [
+5,
+14
+]
+},
+{
+"name": "jsx-text/review-f6",
+"page": "import A from './a.mdx'\n\n{true && <a href=\"https://example.com\">https://example.com</a>}\n\n## Install\n\nAdd this to the end of your function:\n\n````js\n  return result;\n}\n````\n\n## Configure\n\n<A />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+}
+],
+"headings": [
+5,
+14
+]
+},
+{
+"name": "jsx-text/review-f7",
+"page": "import A from './a.mdx'\n\n{true && <a href=\"https://example.com\">https://example.com</a>}\n\nimport C from './c.mdx'\n\n## Install\n\n<C />\n\n````js\n  return result;\n}\n````\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./c.mdx",
+"bindings": [
+"C"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "jsx-text/s1-f00102",
+"page": "import C160 from './a.mdx'\n\n<Card\n  x={<>`</>}\n/>\n\n<Card>\npress `\n</Card>\n\n# Title\n\nimport C161 from './c.mdx'\nimport C162 from './c.mdx'\n\n## Configure\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C160"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./c.mdx",
+"bindings": [
+"C161"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./c.mdx",
+"bindings": [
+"C162"
+]
+}
+],
+"headings": [
+11,
+16
+]
+},
+{
+"name": "jsx-text/s1-f00134",
+"page": "import C215 from './a.mdx'\n\n<Card\n  x={<>`</>}\n/>\n\nSome prose with `code` and a } brace.\n\nimport C216 from './c.mdx'\n\n<Card x={'}'}>http://a.b/c?d=e#f</Card>\n\nSome prose with `code` and a } brace.\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C215"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./c.mdx",
+"bindings": [
+"C216"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s1-f00139",
+"page": "import C222 from './a.mdx'\n\n```\n}\n```\n\n## Install\n\nimport C223 from './a.mdx'\n\n{/* note */ <kbd title=\"a // b\">-- //</kbd>}\n\nimport C224 from './b.mdx'\n\n<Card x={a // c\n}>say 'hi'</Card>\n\nText with {(<span href=\"https://example.com\" x={<>`</>}>a */ b</span>)} inline.\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C222"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./a.mdx",
+"bindings": [
+"C223"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./b.mdx",
+"bindings": [
+"C224"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "jsx-text/s1-f00184",
+"page": "import C292 from './a.mdx'\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n<Card\n  x={<>see https://x</>}\n/>\n# Title\n\n{/* x} */}\n\n~~~\nif (a) {\n  b()\n}\n~~~\n{/*\ndon't stop\n\npress `\n*/}\n\nimport C293 from './b.mdx'\n\n<C28 />\n```js\nfunction f() {\n  return result;\n}\n```\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C292"
+]
+},
+{
+"line": 26,
+"end_line": 26,
+"specifier": "./b.mdx",
+"bindings": [
+"C293"
+]
+}
+],
+"headings": [
+11
+]
+},
+{
+"name": "jsx-text/s1-f00375",
+"page": "import C614 from './a.mdx'\n\n<Card\n\n  x={<>`</>}\n/>\n\nimport C615 from './a.mdx'\n\n# Title\n- item x}\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\nSome prose with `code` and a } brace.\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C614"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./a.mdx",
+"bindings": [
+"C615"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "jsx-text/s1-f00382",
+"page": "import C624 from './a.mdx'\n\n<Card\n\n  x={<>`</>}\n/>\n\nimport C625 from './a.mdx'\n\n<C178 />\n\nText with <Card>https://example.com/a</Card> inline.\n\nText with <kbd x={a // c\n}>https://example.com/a</kbd> inline.\n\nimport C626 from './b.mdx'\n\n<Card\n\n  x={/* c */ 1}\n/>\n\n<Card>\n``\n</Card>\n<C92 />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C624"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./a.mdx",
+"bindings": [
+"C625"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./b.mdx",
+"bindings": [
+"C626"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s1-f00383",
+"page": "import C627 from './a.mdx'\n\n~~~\nif (a) {\n  b()\n}\n~~~\n\nimport C628 from './c.mdx'\n\n<C229 />\n\n# Title\n\n- item a } b\n<C270 />\n{[<Card href=\"https://example.com\">a */ b <Card>a /* b</Card></Card>]}\nimport C629 from './b.mdx'\n\n- item a */ b\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C627"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./c.mdx",
+"bindings": [
+"C628"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "./b.mdx",
+"bindings": [
+"C629"
+]
+}
+],
+"headings": [
+13
+]
+},
+{
+"name": "jsx-text/s1-f00454",
+"page": "import C739 from './a.mdx'\n\n<Note title=\"a // b\">say 'hi' <p title='/* x'>a } b {`}`}</p></Note>\n\n# Title\n\nSome prose with `code` and a } brace.\n\n<Card>\na */ b\n</Card>\n\n<Card\n  x={<>`</>}\n/>\n{x.map(y => <Card x={'}'} data-x=\"`\">{'}'} {`}`}</Card>)}\n\n<C50 />\nimport C740 from './c.mdx'\n\n<C662 />\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C739"
+]
+},
+{
+"line": 19,
+"end_line": 19,
+"specifier": "./c.mdx",
+"bindings": [
+"C740"
+]
+}
+],
+"headings": [
+5
+]
+},
+{
+"name": "jsx-text/s1-f00663",
+"page": "import C1076 from './a.mdx'\n\n<Card\n\n  x={<>`</>}\n/>\nText with <Note>don't stop</Note> inline.\n\nimport C1077 from './a.mdx'\n\n# Title\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1076"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./a.mdx",
+"bindings": [
+"C1077"
+]
+}
+],
+"headings": [
+11
+]
+},
+{
+"name": "jsx-text/s1-f00734",
+"page": "import C1184 from './a.mdx'\n\nimport C1185 from './c.mdx'\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n<Card>\n``\n</Card>\n~~~\nif (a) {\n  b()\n}\n~~~\n## Configure\n\n<C179 />\n\n<Card x={<>`</>}>it's</Card>\n## Install\nimport C1186 from './a.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1184"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C1185"
+]
+},
+{
+"line": 24,
+"end_line": 24,
+"specifier": "./a.mdx",
+"bindings": [
+"C1186"
+]
+}
+],
+"headings": [
+18,
+23
+]
+},
+{
+"name": "jsx-text/s1-f00773",
+"page": "import C1239 from './a.mdx'\n\n<C242 />\n{cond && (\n\n  <kbd x={<>see https://x</>} x={<>`</>}>it's {1}</kbd>\n)}\n\nimport C1240 from './b.mdx'\n\n- item ``\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n<Card title=\"}\">x}</Card>\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1239"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./b.mdx",
+"bindings": [
+"C1240"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s1-f00909",
+"page": "import C1459 from './a.mdx'\n\n{a ? <Note title=\"a // b\">press ` {1}</Note> : null} <a title='/* x' href=\"https://example.com\">-- //</a>\n\n- item ``\n\n<a title=\"a // b\" x={<>`</>}>don't stop</a>\n\n- item say 'hi'\n\nimport C1460 from './b.mdx'\n\nSome prose with `code` and a } brace.\n\n<Card\n  title='/* x'\n/>\nimport C1461 from './b.mdx'\n\n# Title\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1459"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./b.mdx",
+"bindings": [
+"C1460"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "./b.mdx",
+"bindings": [
+"C1461"
+]
+}
+],
+"headings": [
+20
+]
+},
+{
+"name": "jsx-text/s1-f01028",
+"page": "import C1638 from './a.mdx'\n\n{x.map(y => <span>see https://x.io//y <b title=\"}\" title='/* x'>see https://x.io//y</b></span>)}\nimport C1639 from './b.mdx'\n\n{/* x} */}\n\nSome prose with `code` and a } brace.\n\nimport C1640 from './a.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1638"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"C1639"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./a.mdx",
+"bindings": [
+"C1640"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s1-f01041",
+"page": "import C1662 from './a.mdx'\n\n<span x={<>see https://x</>}>press ` <b title=\"a // b\">{'}'}</b></span>\n# Title\n\n<C398 />\n\n{\n\n'a'}\n## Usage\n{/*\n{'}'}\n\na } b\n*/}\n\nimport C1663 from './b.mdx'\n\n## Usage\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1662"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "./b.mdx",
+"bindings": [
+"C1663"
+]
+}
+],
+"headings": [
+4,
+11,
+20
+]
+},
+{
+"name": "jsx-text/s1-f01143",
+"page": "import C1823 from './a.mdx'\n\n## Install\n\n{/* note */ <span href=\"https://example.com\">' \" `</span>} <b title='/* x'>don't stop <p x={\"//\"} title=\"a // b\">https://example.com/a {1}</p></b>\n\n```\n}\n```\nimport C1824 from './a.mdx'\n\n```\n}\n```\n\nSome prose with `code` and a } brace.\n\n<C494 />\n\n<Card\n\n  title='a } b'\n/>\n\nSome prose with `code` and a } brace.\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1823"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./a.mdx",
+"bindings": [
+"C1824"
+]
+}
+],
+"headings": [
+3
+]
+},
+{
+"name": "jsx-text/s1-f01454",
+"page": "import C2311 from './a.mdx'\n\n<C555 />\n\n{\n\n1}\n\n```\n}\n```\n\nSome prose with `code` and a } brace.\n\n{/* note */ <span title='a } b'>a // b <a x={<b>it's</b>} x={<>`</>}>{`}`}</a> {'}'}</span>}\nimport C2312 from './b.mdx'\n\n{\n\n'a'}\n- item say 'hi'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2311"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./b.mdx",
+"bindings": [
+"C2312"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s1-f01527",
+"page": "import C2430 from './a.mdx'\n\n## Notes\n\n{true && <p x={<>see https://x</>} href=\"https://example.com\">a */ b {/* } */ 2}</p>}\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n- item {`}`}\n\n<Card\n\n  x={<>see https://x</>}\n/>\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n## Install\n\n<C1268 />\n\nimport C2431 from './a.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2430"
+]
+},
+{
+"line": 26,
+"end_line": 26,
+"specifier": "./a.mdx",
+"bindings": [
+"C2431"
+]
+}
+],
+"headings": [
+3,
+22
+]
+},
+{
+"name": "jsx-text/s1-f01563",
+"page": "import C2487 from './a.mdx'\n\n<Card\n\n  x={'}'}\n/>\n\n{x.map(y => <b href=\"https://example.com\">press ` <kbd>it's {/* } */ 2}</kbd></b>)}\n\n<C1057 />\n\n# Title\n{/*\n}\n\n' \" `\n*/}\n\n{\n\nx}\n\n## Notes\n\n<C1503 />\n\n- item a // b\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2487"
+]
+}
+],
+"headings": [
+12,
+23
+]
+},
+{
+"name": "jsx-text/s1-f01581",
+"page": "import C2512 from './a.mdx'\n\n{[<b x={'}'} x={<>`</>}>a // b <b x={<>see https://x</>} x={`}`}>a */ b</b></b>]}\n\nSome prose with `code` and a } brace.\nSome prose with `code` and a } brace.\n## Usage\n\n{\n\n'a'}\n```\n}\n```\n\n- item ' \" `\n\n~~~\nif (a) {\n  b()\n}\n~~~\nimport C2513 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2512"
+]
+},
+{
+"line": 23,
+"end_line": 23,
+"specifier": "./c.mdx",
+"bindings": [
+"C2513"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "jsx-text/s1-f01604",
+"page": "import C2548 from './a.mdx'\n\n<span title=\"a // b\" x={<>`</>}>http://a.b/c?d=e#f</span>\n\n# Title\nimport C2549 from './c.mdx'\n\n{<span href=\"https://example.com\">see https://x.io//y</span>}\n\nimport C2550 from './b.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2548"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./c.mdx",
+"bindings": [
+"C2549"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./b.mdx",
+"bindings": [
+"C2550"
+]
+}
+],
+"headings": [
+5
+]
+},
+{
+"name": "jsx-text/s1-f01618",
+"page": "import C2574 from './a.mdx'\n\n```js\nfunction f() {\n  return result;\n}\n```\n\n{true && <kbd x={<>see https://x</>}>`` {'}'}</kbd>}\n<p x={/* c */ 1}>see https://x.io//y</p>\n<span title=\"}\" x={<>see https://x</>}>https://example.com/a {`}`}</span>\n## Install\n\nimport C2575 from './c.mdx'\n\nSome prose with `code` and a } brace.\n\n- item {'}'}\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2574"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./c.mdx",
+"bindings": [
+"C2575"
+]
+}
+],
+"headings": [
+12
+]
+},
+{
+"name": "jsx-text/s1-f01804",
+"page": "import C2880 from './a.mdx'\n\n{/* note */ <a>press `</a>}\n\n# Title\nimport C2881 from './b.mdx'\n\n{/*\nhttp://a.b/c?d=e#f\n\nhttp://a.b/c?d=e#f\n*/}\nimport C2882 from './a.mdx'\nimport C2883 from './b.mdx'\n\n<C2068 />\n\nSome prose with `code` and a } brace.\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2880"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.mdx",
+"bindings": [
+"C2881"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./a.mdx",
+"bindings": [
+"C2882"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./b.mdx",
+"bindings": [
+"C2883"
+]
+}
+],
+"headings": [
+5
+]
+},
+{
+"name": "jsx-text/s1-f01920",
+"page": "import C3062 from './a.mdx'\n\n{cond &&\n  <Card x={<>`</>}>{`}`}</Card>}\n\n```\n}\n```\n\n## Notes\n\nimport C3063 from './c.mdx'\n\n- item a */ b\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3062"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "./c.mdx",
+"bindings": [
+"C3063"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "jsx-text/s1-f01992",
+"page": "import C3185 from './a.mdx'\n\n# Title\n\n{(<Card title=\"a // b\">a // b</Card>)} <p>-- // <span>}</span></p>\n\nimport C3186 from './b.mdx'\n\n<Card\n\n  x={<>`</>}\n/>\n## Usage\n<C1819 />\n\nimport C3187 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3185"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.mdx",
+"bindings": [
+"C3186"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./c.mdx",
+"bindings": [
+"C3187"
+]
+}
+],
+"headings": [
+3,
+13
+]
+},
+{
+"name": "jsx-text/s1-f02233",
+"page": "import C3562 from './a.mdx'\n\n- item ``\nSome prose with `code` and a } brace.\n\n````js\n  return result;\n}\n````\n\n<C1689 />\n\n<Card\n\n  x={<>`</>}\n/>\n\nimport C3563 from './a.mdx'\n\n<Card>\ndon't stop\n</Card>\n\n- item a } b\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3562"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "./a.mdx",
+"bindings": [
+"C3563"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s1-f02243",
+"page": "import C3578 from './a.mdx'\n\n# Title\n```\n}\n```\n\n## Install\n## Configure\n\n- item ' \" `\n\n{<b x={'}'}>it's <kbd>see https://x.io//y</kbd></b>}\nimport C3579 from './c.mdx'\n\n- item a // b\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3578"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./c.mdx",
+"bindings": [
+"C3579"
+]
+}
+],
+"headings": [
+3,
+8,
+9
+]
+},
+{
+"name": "jsx-text/s1-f02266",
+"page": "import C3607 from './a.mdx'\n\nText with <Card>say 'hi'</Card> inline.\n\n## Notes\n\n## Notes\n\n<C1210 />\n<C1783 />\n\n# Title\n{cond && (\n  <p title=\"}\">{'}'} <kbd x={<>see https://x</>}>see https://x.io//y</kbd></p>\n)}\n\nimport C3608 from './a.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3607"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./a.mdx",
+"bindings": [
+"C3608"
+]
+}
+],
+"headings": [
+5,
+7,
+12
+]
+},
+{
+"name": "jsx-text/s1-f02374",
+"page": "import C3787 from './a.mdx'\n\n<Card\n\n  x={<>`</>}\n/>\n\nSome prose with `code` and a } brace.\n\n- item https://example.com/a\n\n<kbd>-- // {`}`}</kbd>\n<a x={<b>it's</b>} data-x=\"`\">say 'hi' {`}`}</a>\nText with {/* note */ <p data-x=\"`\">see https://x.io//y</p>} inline.\n# Title\nSome prose with `code` and a } brace.\n\nimport C3788 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3787"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "./b.mdx",
+"bindings": [
+"C3788"
+]
+}
+],
+"headings": [
+15
+]
+},
+{
+"name": "jsx-text/s1-f02388",
+"page": "import C3811 from './a.mdx'\n\n<Card\n\n  x={<>`</>}\n/>\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n# Title\n\nSome prose with `code` and a } brace.\n\nimport C3812 from './a.mdx'\n\nSome prose with `code` and a } brace.\n{cond && (\n  <Card>press `</Card>\n)}\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3811"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./a.mdx",
+"bindings": [
+"C3812"
+]
+}
+],
+"headings": [
+12
+]
+},
+{
+"name": "jsx-text/s1-f02454",
+"page": "import C3913 from './a.mdx'\n\n{cond && (\n  <Card title=\"}\">press ` <span x={/* c */ 1}>press `</span></Card>\n)}\n\n## Configure\n<C2598 />\n\n{[<a>' \" `</a>]} <b title=\"}\" title='/* x'>a /* b</b>\n\n<Card x={`}`}>}</Card>\n\n# Title\n<Card title=\"a // b\">' \" `</Card>\n{x.map(y => <b title='/* x'>a // b <a>a */ b {`}`}</a></b>)}\n\n````js\n  return result;\n}\n````\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3913"
+]
+}
+],
+"headings": [
+7,
+14
+]
+},
+{
+"name": "jsx-text/s1-f02960",
+"page": "import C4740 from './a.mdx'\n\n{<kbd x={`}`} title=\"}\">a /* b <Note data-x=\"`\" x={<>`</>}>say 'hi'</Note></kbd>} <a href=\"https://example.com\" x={'}'}>don't stop</a>\n\n<Card>\nit's\n</Card>\n# Title\nSome prose with `code` and a } brace.\n\n{/* https://example.com/a */}\nSome prose with `code` and a } brace.\n\n<Card\n\n  title='a } b'\n/>\n\n## Usage\n<Card data-x=\"`\">{'}'}</Card>\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4740"
+]
+}
+],
+"headings": [
+8,
+19
+]
+},
+{
+"name": "jsx-text/s1-f02993",
+"page": "import C4797 from './a.mdx'\n\n{(<span>`` {1}</span>)} <Card x={<>see https://x</>} title='/* x'>a // b <a>see https://x.io//y</a></Card>\nimport C4798 from './a.mdx'\n\nimport C4799 from './c.mdx'\n\nimport C4800 from './c.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4797"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./c.mdx",
+"bindings": [
+"C4799"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./c.mdx",
+"bindings": [
+"C4800"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f00006",
+"page": "import C12 from './a.mdx'\n\n<Card\n  x={<>see https://x</>}\n/>\n\n<Card\n  x={'}'}\n/>\n\nimport C13 from './a.mdx'\n\nimport C14 from './b.mdx'\n\n<Card>\na /* b\n</Card>\n\nSome prose with `code` and a } brace.\n## Configure\n## Install\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C12"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./a.mdx",
+"bindings": [
+"C13"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./b.mdx",
+"bindings": [
+"C14"
+]
+}
+],
+"headings": [
+20,
+21
+]
+},
+{
+"name": "jsx-text/s2-f00007",
+"page": "import C15 from './a.mdx'\n\n{\n\nx}\n\n<Card x={<>see https://x</>}>say \"hi</Card>\n{/* http://a.b/c?d=e#f */}\n\nimport C16 from './c.mdx'\n\n- item see https://x.io//y\n\n{\n\nx}\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C15"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./c.mdx",
+"bindings": [
+"C16"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f00016",
+"page": "import C26 from './a.mdx'\n\n{/*\npress `\n\nhttp://a.b/c?d=e#f\n*/}\n```js\nfunction f() {\n  return result;\n}\n```\n\n## Usage\n\n# Title\n\n<Card\n  x={<>see https://x</>}\n/>\n\n# Title\nimport C27 from './a.mdx'\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C26"
+]
+},
+{
+"line": 23,
+"end_line": 23,
+"specifier": "./a.mdx",
+"bindings": [
+"C27"
+]
+}
+],
+"headings": [
+14,
+16,
+22
+]
+},
+{
+"name": "jsx-text/s2-f00045",
+"page": "import C70 from './a.mdx'\n\n- item say 'hi'\n<C60 />\n\n<C51 />\n\n{/* note */ <b x={a // c\n} title=\"a // b\">https://example.com/a</b>} <p>say \"hi</p>\n# Title\n\n```\n}\n```\nimport C71 from './c.mdx'\n\n# Title\n\n<C28 />\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C70"
+]
+},
+{
+"line": 15,
+"end_line": 15,
+"specifier": "./c.mdx",
+"bindings": [
+"C71"
+]
+}
+],
+"headings": [
+10,
+17
+]
+},
+{
+"name": "jsx-text/s2-f00121",
+"page": "import C193 from './a.mdx'\n\nimport C194 from './c.mdx'\n\n<Card\n  x={<>see https://x</>}\n/>\n```js\nfunction f() {\n  return result;\n}\n```\n\nimport C195 from './b.mdx'\n\n## Configure\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C193"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C194"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./b.mdx",
+"bindings": [
+"C195"
+]
+}
+],
+"headings": [
+16
+]
+},
+{
+"name": "jsx-text/s2-f00150",
+"page": "import C237 from './a.mdx'\n\n<Card\n  x={<>`</>}\n/>\n<C169 />\n\n<C110 />\n\nimport C238 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C237"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./b.mdx",
+"bindings": [
+"C238"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f00266",
+"page": "import C425 from './a.mdx'\n\n```js\nfunction f() {\n  return result;\n}\n```\n```js\nfunction f() {\n  return result;\n}\n```\n\n```js\nfunction f() {\n  return result;\n}\n```\n\n<Card x={<>`</>}>a } b</Card>\nSome prose with `code` and a } brace.\n\nimport C426 from './b.mdx'\n\n# Title\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C425"
+]
+},
+{
+"line": 23,
+"end_line": 23,
+"specifier": "./b.mdx",
+"bindings": [
+"C426"
+]
+}
+],
+"headings": [
+25
+]
+},
+{
+"name": "jsx-text/s2-f00388",
+"page": "import C621 from './a.mdx'\n\n{/* see https://x.io//y */}\n\n# Title\n\n<C111 />\n\n<Card\n\n  x={<>see https://x</>}\n/>\n\nimport C622 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C621"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./c.mdx",
+"bindings": [
+"C622"
+]
+}
+],
+"headings": [
+5
+]
+},
+{
+"name": "jsx-text/s2-f00494",
+"page": "import C789 from './a.mdx'\n\n{\n<Card>say 'hi' <a>http://a.b/c?d=e#f</a></Card>\n}\n<C699 />\n\n{a ? <Note x={\"//\"}>it's</Note> : null}\n\n{(<kbd x={<b>it's</b>} data-x=\"`\">see https://x.io//y <kbd>{'}'} {/* } */ 2}</kbd></kbd>)}\nimport C790 from './b.mdx'\n\n<C363 />\n\nText with <b>}</b> inline.\n\n{<>\n<span x={<>`</>} x={/* c */ 1}>a /* b</span>\n</>}\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C789"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./b.mdx",
+"bindings": [
+"C790"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f00861",
+"page": "import C1379 from './a.mdx'\n\n## Configure\n\n<Card x={<b>it's</b>}>say 'hi'</Card>\nimport C1380 from './c.mdx'\n\n<Note>https://example.com/a</Note>\n\n<Card\n\n  x={<b>it's</b>}\n/>\n\nimport C1381 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1379"
+]
+},
+{
+"line": 15,
+"end_line": 15,
+"specifier": "./b.mdx",
+"bindings": [
+"C1381"
+]
+}
+],
+"headings": [
+3
+]
+},
+{
+"name": "jsx-text/s2-f00927",
+"page": "import C1489 from './a.mdx'\n\n<Card\n  x={<>`</>}\n/>\n\n# Title\n\nSome prose with `code` and a } brace.\n\n{a ? <b x={\"//\"} href=\"https://example.com\">`` <b>don't stop {x // c\n}</b></b> : null} <b>see https://x.io//y <p title='a } b'>say \"hi</p> {1}</b>\n\n<Card\n\n  x={\"//\"}\n/>\n\nimport C1490 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1489"
+]
+},
+{
+"line": 19,
+"end_line": 19,
+"specifier": "./b.mdx",
+"bindings": [
+"C1490"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "jsx-text/s2-f00928",
+"page": "import C1491 from './a.mdx'\n\n<Card\n\n  title=\"}\"\n/>\n\nSome prose with `code` and a } brace.\n\n<Card\n  x={<>`</>}\n/>\nimport C1492 from './c.mdx'\n\n{/*\npress `\n\n-- //\n*/}\n```\n}\n```\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1491"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./c.mdx",
+"bindings": [
+"C1492"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f00995",
+"page": "import C1593 from './a.mdx'\n\n{\n\n1}\n\n{/* note */ <span>see https://x.io//y</span>}\n- item ``\n\n## Notes\n\nimport C1594 from './c.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1593"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "./c.mdx",
+"bindings": [
+"C1594"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "jsx-text/s2-f01171",
+"page": "import C1889 from './a.mdx'\n\n- item press `\n\n{cond &&\n  <b>' \" `</b>}\n\n<Card>\nit's\n</Card>\n\n```\n}\n```\n<Card>\npress `\n</Card>\n## Install\n\n<C1614 />\nText with <kbd x={`}`}>a /* b <b>don't stop</b></kbd> inline.\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1889"
+]
+}
+],
+"headings": [
+18
+]
+},
+{
+"name": "jsx-text/s2-f01343",
+"page": "import C2165 from './a.mdx'\n\n<kbd x={<>`</>} data-x=\"`\">press `</kbd>\n\n- item say \"hi\n\n# Title\n\n{\n\nx}\nimport C2166 from './b.mdx'\n\nSome prose with `code` and a } brace.\n\nText with <span href=\"https://example.com\" x={/* c */ 1}>it's {`}`}</span> inline.\n- item don't stop\n\n## Configure\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2165"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "./b.mdx",
+"bindings": [
+"C2166"
+]
+}
+],
+"headings": [
+7,
+19
+]
+},
+{
+"name": "jsx-text/s2-f01678",
+"page": "import C2704 from './a.mdx'\n\n# Title\n\nimport C2705 from './a.mdx'\n\n<C378 />\n\n{/* note */ <a data-x=\"`\" x={<>`</>}>a */ b</a>}\n\nimport C2706 from './b.mdx'\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2704"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./a.mdx",
+"bindings": [
+"C2705"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./b.mdx",
+"bindings": [
+"C2706"
+]
+}
+],
+"headings": [
+3
+]
+},
+{
+"name": "jsx-text/s2-f01759",
+"page": "import C2826 from './a.mdx'\n\n<C1933 />\n<Card\n\n  x={`}`}\n/>\n\n{(<kbd>http://a.b/c?d=e#f <kbd x={<b>it's</b>}>{`}`}</kbd></kbd>)}\nText with {true && <span x={<b>it's</b>} title=\"}\">a // b</span>} inline.\n\n## Usage\n\n<Card\n  x={<b>it's</b>}\n/>\n\nSome prose with `code` and a } brace.\n````js\n  return result;\n}\n````\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2826"
+]
+}
+],
+"headings": [
+12
+]
+},
+{
+"name": "jsx-text/s2-f01814",
+"page": "import C2918 from './a.mdx'\n\n<C2797 />\n\n<span x={<>see https://x</>}>{'}'} <Card data-x=\"`\" x={\"//\"}>http://a.b/c?d=e#f</Card></span>\n\n```js\nfunction f() {\n  return result;\n}\n```\n\nimport C2919 from './b.mdx'\n\n- item }\n\n- item a } b\n\n## Install\n\n## Notes\n\n# Title\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2918"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./b.mdx",
+"bindings": [
+"C2919"
+]
+}
+],
+"headings": [
+19,
+21,
+23
+]
+},
+{
+"name": "jsx-text/s2-f01862",
+"page": "import C2989 from './a.mdx'\n\n# Title\n<Card>\n}\n</Card>\n\n{x.map(y => <p>press ` <kbd x={\"//\"}>https://example.com/a</kbd></p>)}\n\nimport C2990 from './b.mdx'\nimport C2991 from './a.mdx'\n\n<Card\n\n  title=\"a // b\"\n/>\n\n## Notes\n\n{/* -- // */}\n<Card\n\n  x={<>`</>}\n/>\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2989"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./b.mdx",
+"bindings": [
+"C2990"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./a.mdx",
+"bindings": [
+"C2991"
+]
+}
+],
+"headings": [
+3,
+18
+]
+},
+{
+"name": "jsx-text/s2-f01973",
+"page": "import C3163 from './a.mdx'\n\n```js\nfunction f() {\n  return result;\n}\n```\n{/*\nsee https://x.io//y\n\npress `\n*/}\n\nSome prose with `code` and a } brace.\n## Usage\n<C1964 />\n\n{/* note */ <Card>see https://x.io//y</Card>} <Card>don't stop</Card>\n\nimport C3164 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3163"
+]
+},
+{
+"line": 20,
+"end_line": 20,
+"specifier": "./c.mdx",
+"bindings": [
+"C3164"
+]
+}
+],
+"headings": [
+15
+]
+},
+{
+"name": "jsx-text/s2-f02130",
+"page": "import C3405 from './a.mdx'\n\n<C257 />\n\n- item say 'hi'\n\n```\n}\n```\n\n{/* note */ <p x={<>`</>}>a */ b <Card>{'}'} {1}</Card></p>}\n\nimport C3406 from './b.mdx'\n\n````js\n  return result;\n}\n````\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3405"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./b.mdx",
+"bindings": [
+"C3406"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f02176",
+"page": "import C3472 from './a.mdx'\n\n# Title\n\n<Card\n  title='/* x'\n/>\n\n<Card title=\"a // b\">{`}`}</Card>\n\n<Card\n  title='a } b'\n/>\n\n<Card\n\n  x={<>`</>}\n/>\n\nSome prose with `code` and a } brace.\n\nimport C3473 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3472"
+]
+},
+{
+"line": 22,
+"end_line": 22,
+"specifier": "./c.mdx",
+"bindings": [
+"C3473"
+]
+}
+],
+"headings": [
+3
+]
+},
+{
+"name": "jsx-text/s2-f02190",
+"page": "import C3499 from './a.mdx'\n\nimport C3500 from './b.mdx'\n\nText with {<>\n<Note title='a } b' x={<>`</>}>say \"hi <Card x={<>see https://x</>} x={'}'}>say 'hi'</Card></Note>\n</>} inline.\nimport C3501 from './c.mdx'\n\nSome prose with `code` and a } brace.\n\n# Title\n\nimport C3502 from './c.mdx'\n\n<C1791 />\nimport C3503 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3499"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./b.mdx",
+"bindings": [
+"C3500"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./c.mdx",
+"bindings": [
+"C3502"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./c.mdx",
+"bindings": [
+"C3503"
+]
+}
+],
+"headings": [
+12
+]
+},
+{
+"name": "jsx-text/s2-f02191",
+"page": "import C3504 from './a.mdx'\n\n## Install\n\n{cond && (\n  <p title='/* x' title=\"a // b\">a /* b <span x={<>see https://x</>}>say 'hi' {/* } */ 2}</span></p>\n)}\nimport C3505 from './a.mdx'\n\n## Configure\nSome prose with `code` and a } brace.\n\n# Title\n\n{\n\nx}\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3504"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./a.mdx",
+"bindings": [
+"C3505"
+]
+}
+],
+"headings": [
+3,
+10,
+13
+]
+},
+{
+"name": "jsx-text/s2-f02207",
+"page": "import C3530 from './a.mdx'\n\n{a ? <b x={<>see https://x</>} data-x=\"`\">a */ b</b> : null} <Note>{'}'}</Note>\n````js\n  return result;\n}\n````\n\n# Title\n<Card data-x=\"`\">don't stop</Card>\n\n{\n\n1}\n\nSome prose with `code` and a } brace.\n\n{/*\na // b\n\na } b\n*/}\nimport C3531 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3530"
+]
+},
+{
+"line": 23,
+"end_line": 23,
+"specifier": "./c.mdx",
+"bindings": [
+"C3531"
+]
+}
+],
+"headings": [
+9
+]
+},
+{
+"name": "jsx-text/s2-f02244",
+"page": "import C3585 from './a.mdx'\n\n````js\n  return result;\n}\n````\n\n{x.map(y => <span>{'}'} <span x={<>`</>} x={<b>it's</b>}>http://a.b/c?d=e#f</span></span>)} <span x={a // c\n}>say 'hi' <a x={/* c */ 1} title='/* x'>say \"hi</a></span>\n## Notes\n{\n<Card x={<>see https://x</>}>{`}`}</Card>\n}\n\n{/*\n{'}'}\n\n' \" `\n*/}\n<C1823 />\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3585"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "jsx-text/s2-f02544",
+"page": "import C4066 from './a.mdx'\n\n<C3553 />\n<Card x={/* c */ 1}>say \"hi</Card>\nText with <p x={a // c\n} x={'}'}>-- // <p href=\"https://example.com\" x={a // c\n}>don't stop</p></p> inline.\n\n## Notes\n<a title=\"}\" x={<>see https://x</>}>-- // {'}'}</a>\n\n<C1907 />\n\nimport C4067 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4066"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./b.mdx",
+"bindings": [
+"C4067"
+]
+}
+],
+"headings": [
+9
+]
+},
+{
+"name": "jsx-text/s2-f02641",
+"page": "import C4238 from './a.mdx'\n\n<C1441 />\n\n{/* note */ <p data-x=\"`\">a /* b {x // c\n}</p>}\n- item say 'hi'\n# Title\n\n# Title\n\n<Card\n\n  x={/* c */ 1}\n/>\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4238"
+]
+}
+],
+"headings": [
+8,
+10
+]
+},
+{
+"name": "jsx-text/s2-f02765",
+"page": "import C4428 from './a.mdx'\n\n- item ``\n- item http://a.b/c?d=e#f\nimport C4429 from './c.mdx'\n{/* note */ <b x={\"//\"}>https://example.com/a</b>} <span x={<>`</>} title=\"a // b\">say \"hi <p>it's</p></span>\n\nimport C4430 from './a.mdx'\nimport C4431 from './c.mdx'\n\nSome prose with `code` and a } brace.\n\n# Title\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4428"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./a.mdx",
+"bindings": [
+"C4430"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./c.mdx",
+"bindings": [
+"C4431"
+]
+}
+],
+"headings": [
+13
+]
+},
+{
+"name": "jsx-text/s2-f02819",
+"page": "import C4525 from './a.mdx'\n\n~~~\nif (a) {\n  b()\n}\n~~~\n<Card>\n-- //\n</Card>\nimport C4526 from './c.mdx'\n\nSome prose with `code` and a } brace.\n\n<span x={<>`</>} title='a } b'>x} <kbd>don't stop</kbd></span>\n{/*\n}\n\nsee https://x.io//y\n*/}\nimport C4527 from './c.mdx'\n\n- item a } b\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4525"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./c.mdx",
+"bindings": [
+"C4526"
+]
+},
+{
+"line": 21,
+"end_line": 21,
+"specifier": "./c.mdx",
+"bindings": [
+"C4527"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f02865",
+"page": "import C4595 from './a.mdx'\n\n## Configure\n\nimport C4596 from './b.mdx'\n\n<Card x={<>`</>}>don't stop</Card>\n\nimport C4597 from './a.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4595"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"C4596"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./a.mdx",
+"bindings": [
+"C4597"
+]
+}
+],
+"headings": [
+3
+]
+},
+{
+"name": "jsx-text/s2-f02943",
+"page": "import C4727 from './a.mdx'\n\nSome prose with `code` and a } brace.\n\n{/* } */}\n\nimport C4728 from './b.mdx'\n\n<Card\n\n  x={\"//\"}\n/>\n\n{<Note x={<b>it's</b>} x={<>`</>}>https://example.com/a</Note>} <span>a } b {/* } */ 2}</span>\n\nSome prose with `code` and a } brace.\n\n<Card x={<>`</>}>a // b</Card>\n\nimport C4729 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4727"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.mdx",
+"bindings": [
+"C4728"
+]
+},
+{
+"line": 20,
+"end_line": 20,
+"specifier": "./c.mdx",
+"bindings": [
+"C4729"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f02970",
+"page": "import C4768 from './a.mdx'\n\n<Card x={<b>it's</b>}>don't stop</Card>\n\nimport C4769 from './a.mdx'\n\nimport C4770 from './b.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4768"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./a.mdx",
+"bindings": [
+"C4769"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.mdx",
+"bindings": [
+"C4770"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s2-f02981",
+"page": "import C4786 from './a.mdx'\n\n<C4238 />\n<Card>\n``\n</Card>\n<Card\n  x={<>`</>}\n/>\n\nSome prose with `code` and a } brace.\n\nText with <span href=\"https://example.com\" x={<>see https://x</>}>it's {x // c\n}</span> inline.\n- item it's\n\n## Install\n\nimport C4787 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4786"
+]
+},
+{
+"line": 19,
+"end_line": 19,
+"specifier": "./c.mdx",
+"bindings": [
+"C4787"
+]
+}
+],
+"headings": [
+17
+]
+},
+{
+"name": "jsx-text/s3-f00030",
+"page": "import C40 from './a.mdx'\n\nSome prose with `code` and a } brace.\n\n{/* note */ <Card>https://example.com/a</Card>} <b x={'}'}>say \"hi <a>' \" `</a></b>\n\nimport C41 from './a.mdx'\n\n## Configure\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n# Title\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C40"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./a.mdx",
+"bindings": [
+"C41"
+]
+}
+],
+"headings": [
+9,
+16
+]
+},
+{
+"name": "jsx-text/s3-f00142",
+"page": "import C226 from './a.mdx'\n\nText with <p x={`}`}>-- //</p> inline.\n\n{/* note */ <Card x={`}`} x={<>`</>}>{`}`}</Card>} <Note>{'}'} <Card x={/* c */ 1} data-x=\"`\">' \" `</Card></Note>\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\nimport C227 from './a.mdx'\n\n## Configure\n\n{\n\nx}\n- item }\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C226"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./a.mdx",
+"bindings": [
+"C227"
+]
+}
+],
+"headings": [
+13
+]
+},
+{
+"name": "jsx-text/s3-f00182",
+"page": "import C294 from './a.mdx'\n\n{/*\n{'}'}\n\na // b\n*/}\n\nSome prose with `code` and a } brace.\n\n{/* it's */}\n\n{/* } */}\n\n<C8 />\n\n<span x={<>`</>}>a /* b</span>\n\n<Card\n  title='/* x'\n/>\nimport C295 from './c.mdx'\n\n```\n}\n```\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C294"
+]
+},
+{
+"line": 22,
+"end_line": 22,
+"specifier": "./c.mdx",
+"bindings": [
+"C295"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f00212",
+"page": "import C337 from './a.mdx'\n\n<Card\n\n  title=\"a // b\"\n/>\n\n```jsx\n<a href=\"https://x\">y</a>\n{x}\n```\n\n<Card href=\"https://example.com\">``</Card>\n{<p>`` <b x={/* c */ 1} title=\"a // b\">press `</b></p>}\n\n# Title\n## Install\n```\n}\n```\n## Configure\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C337"
+]
+}
+],
+"headings": [
+16,
+17,
+21
+]
+},
+{
+"name": "jsx-text/s3-f00295",
+"page": "import C459 from './a.mdx'\n\n<Card\n  x={<>`</>}\n/>\n<Card\n  x={<>see https://x</>}\n/>\n\n```js\nfunction f() {\n  return result;\n}\n```\n\n<C327 />\n# Title\n\nimport C460 from './a.mdx'\n\nSome prose with `code` and a } brace.\n\n## Configure\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C459"
+]
+},
+{
+"line": 19,
+"end_line": 19,
+"specifier": "./a.mdx",
+"bindings": [
+"C460"
+]
+}
+],
+"headings": [
+17,
+23
+]
+},
+{
+"name": "jsx-text/s3-f00352",
+"page": "import C542 from './a.mdx'\n\n{/*\nsay 'hi'\n\n}\n*/}\n<kbd title=\"a // b\">say 'hi'</kbd>\n\n## Notes\n\n<Card\n\n  x={<>see https://x</>}\n/>\n\nimport C543 from './b.mdx'\n\n<Card\n  x={\"//\"}\n/>\n\nSome prose with `code` and a } brace.\n\n<C211 />\n- item a /* b\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C542"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./b.mdx",
+"bindings": [
+"C543"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "jsx-text/s3-f00432",
+"page": "import C672 from './a.mdx'\n\n{cond && (\n  <p href=\"https://example.com\" x={<>see https://x</>}>{'}'}</p>\n)}\n\nimport C673 from './c.mdx'\n\n## Configure\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C672"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./c.mdx",
+"bindings": [
+"C673"
+]
+}
+],
+"headings": [
+9
+]
+},
+{
+"name": "jsx-text/s3-f00454",
+"page": "import C710 from './a.mdx'\n\n<C387 />\n{cond && (\n\n  <kbd x={<>`</>} x={<>see https://x</>}>say \"hi</kbd>\n)} <a x={\"//\"} href=\"https://example.com\">{'}'}</a>\n\nimport C711 from './b.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C710"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./b.mdx",
+"bindings": [
+"C711"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f00535",
+"page": "import C841 from './a.mdx'\n\n<Card\n\n  x={<>`</>}\n/>\n\n{\n\n'a'}\n\nSome prose with `code` and a } brace.\n\n<C614 />\n\nimport C842 from './b.mdx'\n\n{true && <span title=\"}\">don't stop {`}`}</span>}\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C841"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./b.mdx",
+"bindings": [
+"C842"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f00907",
+"page": "import C1435 from './a.mdx'\n\n- item a */ b\n<Card href=\"https://example.com\">-- //</Card>\n\n<C111 />\n\n- item say 'hi'\n\n<C137 />\n\n````js\n  return result;\n}\n````\n\n<b x={<>`</>} x={<b>it's</b>}>' \" `</b>\n# Title\nimport C1436 from './a.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1435"
+]
+},
+{
+"line": 19,
+"end_line": 19,
+"specifier": "./a.mdx",
+"bindings": [
+"C1436"
+]
+}
+],
+"headings": [
+18
+]
+},
+{
+"name": "jsx-text/s3-f01069",
+"page": "import C1698 from './a.mdx'\n\n<Card x={<b>it's</b>}>it's</Card>\n\nimport C1699 from './c.mdx'\n\n<C350 />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1698"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./c.mdx",
+"bindings": [
+"C1699"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f01168",
+"page": "import C1856 from './a.mdx'\n\n<Card x={<>see https://x</>}>}</Card>\n\n# Title\n\nText with {/* note */ <span href=\"https://example.com\">press ` <Card>press `</Card></span>} inline.\n{/*\nsay \"hi\n\nit's\n*/}\nimport C1857 from './b.mdx'\n\n~~~\nif (a) {\n  b()\n}\n~~~\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1856"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./b.mdx",
+"bindings": [
+"C1857"
+]
+}
+],
+"headings": [
+5
+]
+},
+{
+"name": "jsx-text/s3-f01207",
+"page": "import C1919 from './a.mdx'\n\nText with {cond &&\n  <kbd x={<>see https://x</>}>-- //</kbd>} inline.\n\n<C1828 />\n<kbd x={a // c\n} x={<>`</>}>x}</kbd>\n<Note x={<>`</>}>a /* b {x // c\n}</Note>\n<Card\n  title='/* x'\n/>\n\n<Card\n\n  title=\"a // b\"\n/>\n\nimport C1920 from './a.mdx'\n\n<Card>\nsee https://x.io//y\n</Card>\nimport C1921 from './a.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1919"
+]
+},
+{
+"line": 20,
+"end_line": 20,
+"specifier": "./a.mdx",
+"bindings": [
+"C1920"
+]
+},
+{
+"line": 25,
+"end_line": 25,
+"specifier": "./a.mdx",
+"bindings": [
+"C1921"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f01218",
+"page": "import C1938 from './a.mdx'\n\n<b x={<b>it's</b>}>it's <b x={<b>it's</b>} x={<>see https://x</>}>{`}`}</b></b>\n````js\n  return result;\n}\n````\nimport C1939 from './c.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C1938"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./c.mdx",
+"bindings": [
+"C1939"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f01276",
+"page": "import C2023 from './a.mdx'\n\n- item https://example.com/a\n- item ``\n\n- item a // b\n\n## Usage\n\n<span x={<>`</>}>press `</span>\n\n- item https://example.com/a\n\n## Configure\n\nimport C2024 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2023"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./b.mdx",
+"bindings": [
+"C2024"
+]
+}
+],
+"headings": [
+8,
+14
+]
+},
+{
+"name": "jsx-text/s3-f01417",
+"page": "import C2258 from './a.mdx'\n\n{a ? <Card x={a // c\n}>say \"hi</Card> : null} <p x={\"//\"}>a // b</p>\n```js\nfunction f() {\n  return result;\n}\n```\n\n- item press `\n```\n}\n```\n\n- item press `\n\n<a>{'}'}</a>\n\n- item ``\n\n<C1078 />\n\n# Title\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2258"
+]
+}
+],
+"headings": [
+24
+]
+},
+{
+"name": "jsx-text/s3-f01722",
+"page": "import C2773 from './a.mdx'\n\n<Card>\n' \" `\n</Card>\n\nText with {/* note */ <Card x={<>`</>} title='a } b'>{'}'}</Card>} inline.\n\n<Card x={<>`</>}>say 'hi'</Card>\n\nimport C2774 from './a.mdx'\n\n{\n\n1}\n## Usage\n{/*\n' \" `\n\n{'}'}\n*/}\n{/* https://example.com/a */}\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2773"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./a.mdx",
+"bindings": [
+"C2774"
+]
+}
+],
+"headings": [
+16
+]
+},
+{
+"name": "jsx-text/s3-f01880",
+"page": "import C3027 from './a.mdx'\n\nimport C3028 from './a.mdx'\n\n~~~\nif (a) {\n  b()\n}\n~~~\n\n```js\nfunction f() {\n  return result;\n}\n```\n<Card x={<>see https://x</>}>``</Card>\n\n<Card>a /* b</Card>\n\n<Card\n  href=\"https://example.com\"\n/>\n# Title\n\nimport C3029 from './c.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3027"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./a.mdx",
+"bindings": [
+"C3028"
+]
+},
+{
+"line": 25,
+"end_line": 25,
+"specifier": "./c.mdx",
+"bindings": [
+"C3029"
+]
+}
+],
+"headings": [
+23
+]
+},
+{
+"name": "jsx-text/s3-f01894",
+"page": "import C3056 from './a.mdx'\n\n<Card>\nsee https://x.io//y\n</Card>\n\n<Card\n  x={<>`</>}\n/>\n\nimport C3057 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3056"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./b.mdx",
+"bindings": [
+"C3057"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f01957",
+"page": "import C3152 from './a.mdx'\n\n## Usage\n- item see https://x.io//y\n\nText with {cond &&\n  <Note x={<>`</>}>a /* b</Note>} inline.\n# Title\n\nimport C3153 from './a.mdx'\n\n- item a } b\n\n- item }\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3152"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./a.mdx",
+"bindings": [
+"C3153"
+]
+}
+],
+"headings": [
+3,
+8
+]
+},
+{
+"name": "jsx-text/s3-f02060",
+"page": "import C3309 from './a.mdx'\n\n# Title\nText with {cond &&\n  <a x={a // c\n} x={<>see https://x</>}>say \"hi</a>} inline.\n<Card>\nhttp://a.b/c?d=e#f\n</Card>\nimport C3310 from './c.mdx'\n\n## Notes\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3309"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./c.mdx",
+"bindings": [
+"C3310"
+]
+}
+],
+"headings": [
+3,
+12
+]
+},
+{
+"name": "jsx-text/s3-f02133",
+"page": "import C3418 from './a.mdx'\n\n- item a /* b\n\n<Card\n  x={<>see https://x</>}\n/>\n\nimport C3419 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3418"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./b.mdx",
+"bindings": [
+"C3419"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f02189",
+"page": "import C3511 from './a.mdx'\nimport C3512 from './c.mdx'\n\n<C1582 />\n{/*\nit's\n\n``\n*/}\n\n- item }\n\n<Card\n\n  x={<>`</>}\n/>\nimport C3513 from './a.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3511"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./c.mdx",
+"bindings": [
+"C3512"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./a.mdx",
+"bindings": [
+"C3513"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f02266",
+"page": "import C3639 from './a.mdx'\n\n<Card\n  x={<>`</>}\n/>\n\n# Title\n\n````js\n  return result;\n}\n````\n\nimport C3640 from './a.mdx'\n\nSome prose with `code` and a } brace.\n\n<Card>\nit's\n</Card>\n\n## Install\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3639"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./a.mdx",
+"bindings": [
+"C3640"
+]
+}
+],
+"headings": [
+7,
+22
+]
+},
+{
+"name": "jsx-text/s3-f02315",
+"page": "import C3718 from './a.mdx'\n\n<p>don't stop <b x={\"//\"} title='/* x'>a */ b</b> {1}</p>\n<Card x={<>see https://x</>}>a // b</Card>\n## Install\n<Card>\n``\n</Card>\n\nimport C3719 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3718"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./b.mdx",
+"bindings": [
+"C3719"
+]
+}
+],
+"headings": [
+5
+]
+},
+{
+"name": "jsx-text/s3-f02370",
+"page": "import C3809 from './a.mdx'\n\nSome prose with `code` and a } brace.\n\n````js\n  return result;\n}\n````\n<Card x={<>`</>}>a /* b</Card>\n{cond &&\n  <span x={a // c\n}>http://a.b/c?d=e#f <b>https://example.com/a</b></span>}\n\nText with <b>don't stop</b> inline.\nSome prose with `code` and a } brace.\n\nimport C3810 from './a.mdx'\n\nText with <span title='/* x'>' \" `</span> inline.\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C3809"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./a.mdx",
+"bindings": [
+"C3810"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f02618",
+"page": "import C4192 from './a.mdx'\n\n{a ? <a>it's</a> : null} <b x={<>`</>}>-- // <Note>don't stop</Note> {`}`}</b>\n\n- item a */ b\n\n# Title\n- item x}\n\n<C1048 />\n\n## Configure\n\n# Title\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4192"
+]
+}
+],
+"headings": [
+7,
+12,
+14
+]
+},
+{
+"name": "jsx-text/s3-f02660",
+"page": "import C4265 from './a.mdx'\n\nText with {true && <kbd x={<b>it's</b>}>http://a.b/c?d=e#f {`}`}</kbd>} inline.\n# Title\n\n~~~\nif (a) {\n  b()\n}\n~~~\n<Card\n  x={/* c */ 1}\n/>\n\n<C3977 />\n\n<Card\n  x={<>see https://x</>}\n/>\n## Configure\n\nimport C4266 from './c.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4265"
+]
+},
+{
+"line": 22,
+"end_line": 22,
+"specifier": "./c.mdx",
+"bindings": [
+"C4266"
+]
+}
+],
+"headings": [
+4,
+20
+]
+},
+{
+"name": "jsx-text/s3-f02763",
+"page": "import C4420 from './a.mdx'\n\n## Configure\n\n{cond &&\n  <b x={\"//\"} x={`}`}>' \" `</b>}\nimport C4421 from './b.mdx'\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4420"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.mdx",
+"bindings": [
+"C4421"
+]
+}
+],
+"headings": [
+3
+]
+},
+{
+"name": "jsx-text/s3-f02835",
+"page": "import C4530 from './a.mdx'\n\n<C71 />\n\n<Card>\nit's\n</Card>\n\n{/* a /* b */}\n\n{true && <p>' \" `</p>} <b>a // b</b>\n{a ? <Note title='a } b' x={\"//\"}>https://example.com/a <Note>http://a.b/c?d=e#f</Note></Note> : null}\n\nimport C4531 from './b.mdx'\n\n```js\nfunction f() {\n  return result;\n}\n```\n\n<Card>\na */ b\n</Card>\n\n```\n}\n```\n\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4530"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./b.mdx",
+"bindings": [
+"C4531"
+]
+}
+],
+"headings": []
+},
+{
+"name": "jsx-text/s3-f02883",
+"page": "import C4612 from './a.mdx'\n\n## Notes\n{[<Note x={'}'}>a /* b</Note>]}\n\n<Card\n  x={<>`</>}\n/>\n\n<Card\n  href=\"https://example.com\"\n/>\n\n# Title\n\n{/* see https://x.io//y */}\n## Notes\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C4612"
+]
+}
+],
+"headings": [
+3,
+14,
+17
+]
 }
 ]

@@ -111,7 +111,7 @@ func classifyFlowLineAt(src string, i, eol int, state flowState, indented bool, 
 		text := skipMarkdownSpace(src, i+1, eol)
 		return inContainer(classifyFlowLineAt(src, text, eol, inner, text > i+2, depth+1))
 	case c == '<' || c == '{':
-		if _, flow := mdxFlowEnd(src, i, eol); flow {
+		if _, _, flow := mdxFlowEnd(src, i, eol, nil); flow {
 			return flowStart
 		}
 	case c == '-' || c == '*' || c == '_' || c == '+' || c == '=':
@@ -197,10 +197,17 @@ func isThematicBreak(s string) bool {
 // mdxFlowEnd reads the JSX tags and expressions starting at i, as MDX reads a
 // line of them: tags and expressions separated by spaces or tabs, never two
 // expressions in a row, with nothing else before the line end. A tag or
-// expression may run over several lines. It returns where the reading
-// stopped — the line end when flow is true — and never reads past lim.
-func mdxFlowEnd(src string, i, lim int) (end int, flow bool) {
+// expression may run over several lines, but must end before lim, where the
+// caller puts the next blank line: whether MDX reads one on past a blank line
+// is not certain enough to hide the Markdown after it. The one exception is
+// an MDX comment, {/* … */}, holding nothing but block comments, which may
+// run on to the end of the page when comments is set (and never past lim
+// when it is nil). It returns where the reading stopped — the line end when
+// flow is true — and done, the offset after the last tag or expression read
+// whole.
+func mdxFlowEnd(src string, i, lim int, comments *jsText) (done, end int, flow bool) {
 	p := i
+	done = i
 	afterExpression := false
 	for {
 		var ok bool
@@ -209,20 +216,96 @@ func mdxFlowEnd(src string, i, lim int) (end int, flow bool) {
 			p, ok = jsxTagEnd(src, p, lim)
 			afterExpression = false
 		case src[p] == '{' && !afterExpression:
-			p, ok = mdxExpressionEnd(src, p, lim)
+			p, ok = mdxFlowExpressionEnd(src, p, lim, comments)
 			afterExpression = true
 		}
 		if !ok {
-			return p, false
+			return done, p, false
 		}
-		p = skipMarkdownSpace(src, p, lim)
-		if p == lim || src[p] == '\n' {
-			return p, true
+		done = p
+		p = skipMarkdownSpace(src, p, len(src))
+		if p == len(src) || src[p] == '\n' {
+			return done, p, true
 		}
-		if src[p] != '<' && src[p] != '{' {
-			return p, false
+		if p >= lim || src[p] != '<' && src[p] != '{' {
+			return done, p, false
 		}
 	}
+}
+
+// mdxFlowExpressionEnd is mdxExpressionEnd for an expression mdxFlowEnd
+// reads: one holding only block comments may run past lim (see mdxFlowEnd).
+func mdxFlowExpressionEnd(src string, i, lim int, comments *jsText) (int, bool) {
+	if comments != nil {
+		switch end, kind := mdxCommentEnd(src, i, comments); kind {
+		case commentClosed:
+			return end, true
+		case commentUnclosed:
+			return i, false
+		}
+	}
+	return mdxExpressionEnd(src, i, lim)
+}
+
+// mdxComment is what mdxCommentEnd finds in an expression.
+type mdxComment uint8
+
+const (
+	notComment      mdxComment = iota // something but block comments and whitespace
+	commentClosed                     // only block comments, then the closing "}"
+	commentUnclosed                   // a block comment that never closes
+)
+
+// mdxCommentEnd reads the expression whose "{" is at i when it holds only
+// whitespace and block comments, an MDX comment: MDX reads it whole,
+// whatever its lines look like, blank ones included. It returns the offset
+// after its "}" with commentClosed. comments finds each comment's end and
+// the whitespace after it, so asking about many comments, or from many lines
+// inside one, costs no rescan of the page.
+func mdxCommentEnd(src string, i int, comments *jsText) (int, mdxComment) {
+	saw := false
+	for p := skipJSXSpace(src, i+1, len(src)); ; {
+		switch {
+		case p < len(src) && src[p] == '}' && saw:
+			return p + 1, commentClosed
+		case strings.HasPrefix(src[p:], "/*"):
+			end, ok := comments.blockCommentEnd(p)
+			if !ok {
+				return len(src), commentUnclosed
+			}
+			p, saw = comments.spaceAfter(end), true
+		default:
+			return i, notComment
+		}
+	}
+}
+
+// blankLines finds, for a line, the first blank line after it: where a
+// multi-line JSX tag or expression must end (mdxFlowEnd). Asked about lines
+// in ascending order, as readers ask, it reads each line at most once.
+type blankLines struct {
+	src string
+	// from and at: no line after the one ending at from, up to the blank
+	// line starting at at, is blank.
+	from, at int
+}
+
+// after returns the offset of the first blank line (spaces, tabs and a
+// carriage return at most) after the line ending at eol, or len(src).
+func (b *blankLines) after(eol int) int {
+	if b.at > 0 && eol >= b.from && eol < b.at {
+		return b.at
+	}
+	b.from, b.at = eol, len(b.src)
+	for p := eol + 1; p < len(b.src); {
+		e := lineEnd(b.src, p)
+		if strings.Trim(b.src[p:e], " \t\r") == "" {
+			b.at = p
+			break
+		}
+		p = e + 1
+	}
+	return b.at
 }
 
 // skipJSXSpace skips the whitespace a JSX tag may hold between its parts,
@@ -336,75 +419,23 @@ func jsxTagEnd(src string, i, lim int) (int, bool) {
 }
 
 // mdxExpressionEnd returns the offset after the "}" closing the MDX expression
-// whose "{" is at i. The JavaScript inside is read as its tokens are, so a
-// brace in a string, a template literal or a comment does not count: an MDX
-// comment, {/* … */}, ends at the first "}" after its comment closes. ok is
-// false when the expression does not close before lim. A string must close on
-// its line, as it must in JavaScript, or its quote is taken for text, so a
-// stray quote cannot hide the page.
+// whose "{" is at i. The JavaScript inside is read by the esmLexer, a line at
+// a time, so a brace in a string, a template literal or a comment does not
+// count, and JSX is read as JSX: in an element's text and its tags, "//",
+// "/*", quotes and backticks are text, and only attribute values and the
+// expressions in braces are JavaScript. ok is false when the expression does
+// not close before lim, or the lexer met what it cannot read for sure: a
+// string left open at its line end, or a token it cannot classify.
 func mdxExpressionEnd(src string, i, lim int) (int, bool) {
-	depth := 0
-	var templates []int // the brace depth each open "${" returns to
-	inTemplate := false
-	// eol is the end of the line holding p, once found; unclosed[q] is
-	// where a string quoted by q last failed to close: no later q on that
-	// line closes either, so none is read to the line end again.
-	eol := -1
-	var unclosed ['\'' + 1]int
-	for p := i; p < lim; p++ {
-		c := src[p]
-		if inTemplate {
-			switch {
-			case c == '\\':
-				p++
-			case c == '`':
-				inTemplate = false
-			case c == '$' && p+1 < lim && src[p+1] == '{':
-				templates = append(templates, depth)
-				depth++
-				inTemplate = false
-				p++
-			}
-			continue
+	l := esmLexer{expression: true}
+	l.push(esmBrace)
+	for p := i + 1; p < lim; {
+		j := lineEnd(src[:lim], p)
+		end, _ := l.scan(src, p, j)
+		if l.closed {
+			return end, !l.invalid && !l.uncertain
 		}
-		switch c {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if n := len(templates); n > 0 && depth == templates[n-1] {
-				templates = templates[:n-1]
-				inTemplate = true
-			} else if depth == 0 {
-				return p + 1, true
-			}
-		case '`':
-			inTemplate = true
-		case '"', '\'':
-			// A quote whose string does not close on its line is not
-			// one: an apostrophe in JSX text, as in {a && <p>it's</p>}.
-			if p < eol && unclosed[c] == eol {
-				break
-			}
-			if p >= eol {
-				eol = lineEnd(src, p)
-			}
-			if end, st := jsStringEnd(src, p+1, min(lim, eol), c); st == stringClosed {
-				p = end - 1
-			} else {
-				unclosed[c] = eol
-			}
-		case '/':
-			if p+1 < lim && src[p+1] == '/' {
-				p = lineEnd(src[:lim], p)
-			} else if p+1 < lim && src[p+1] == '*' {
-				end := strings.Index(src[p+2:lim], "*/")
-				if end < 0 {
-					return lim, false
-				}
-				p += end + 3
-			}
-		}
+		p = j + 1
 	}
 	return lim, false
 }
@@ -491,12 +522,18 @@ type esmLexer struct {
 	exported   []string
 	clauseMark int
 	clauseNext bool
+	// exportedLow: the fewest entries exported held since esmNames last
+	// counted them.
+	exportedLow int
 	// exportNames holds the names the block exports, by default or by a
 	// clause, which may not repeat; clauseName is the one the current
 	// clause specifier exports, and clauseAs that "as" renames it next.
 	exportNames []string
 	clauseName  string
 	clauseAs    bool
+	// expression: the lexer reads an MDX expression, opened by the "{" it
+	// starts in, and stops after the "}" closing it, setting closed.
+	expression, closed bool
 }
 
 // esmBind is how a declaration binds its name: as a var, or lexically, as
@@ -831,6 +868,7 @@ func (l *esmLexer) scan(src string, i, j int) (int, bool) {
 			case l.stmt == stmtAfterDecl && l.export == exportClauseEnd && word == "from":
 				l.stmt, l.export = stmtIn, exportFrom
 				l.exported = l.exported[:l.clauseMark] // re-exported, not local
+				l.exportedLow = min(l.exportedLow, l.clauseMark)
 			case word == "import":
 				return p, true
 			case word == "export":
@@ -875,6 +913,10 @@ func (l *esmLexer) scan(src string, i, j int) (int, bool) {
 		case c == '}':
 			if ctx, ok := l.top(); ok && ctx == esmBrace {
 				l.pop()
+				if l.expression && len(l.contexts) == 0 {
+					l.closed = true
+					return p + 1, false
+				}
 				if l.atTopLevel() && l.stmt == stmtIn {
 					switch l.export {
 					case exportClause:

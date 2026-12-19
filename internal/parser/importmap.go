@@ -172,8 +172,10 @@ var (
 type fenceRules struct {
 	// mdxComments: no fence opens inside an MDX comment, {/* … */}, that
 	// starts a line (after any container prefix and indent) outside a fence.
-	// The comment runs to its closing brace (mdxExpressionEnd), or to the end
-	// of the page when it never closes. Set where the profile reads MDX
+	// The comment runs to its closing brace, blank lines included, or to the
+	// end of the page when it never closes; an expression starting with a
+	// comment and holding more counts only when it closes before the next
+	// blank line (fenceTracker.comment). Set where the profile reads MDX
 	// comments: under an import map.
 	mdxComments bool
 	// anyIndent: a fence line may be indented any amount, as in MDX. Only
@@ -334,6 +336,11 @@ type fenceTracker struct {
 	spanStart  int
 	containers []fenceContainer
 	spans      [][2]int
+	// comments and blanks read MDX comments (comment); broken is where the
+	// last expression read failed.
+	comments *jsText
+	blanks   blankLines
+	broken   int
 }
 
 func newFenceTracker(rules fenceRules) *fenceTracker {
@@ -373,10 +380,9 @@ func (f *fenceTracker) line(content string, pos, eol, next int) (resume int, fen
 		f.containers = append(f.containers, added...)
 	}
 	if !f.open && f.rules.mdxComments && strings.HasPrefix(strings.TrimLeft(line, " \t"), "{/*") {
-		// The comment's lines are its text, whatever they look like.
-		at := pos + strings.Index(content[pos:eol], "{/*")
-		end, _ := mdxExpressionEnd(content, at, len(content))
-		return lineEndAfter(content, max(end-1, at)), false
+		if resume, ok := f.comment(content, pos+strings.Index(content[pos:eol], "{/*"), eol); ok {
+			return resume, false
+		}
 	}
 	if m := f.pattern.FindStringSubmatch(line); m != nil {
 		char, length := m[1][0], len(m[1])
@@ -396,6 +402,34 @@ func (f *fenceTracker) line(content string, pos, eol, next int) (resume int, fen
 		}
 	}
 	return next, wasOpen
+}
+
+// comment reads the expression starting with a comment whose "{" is at at,
+// on a line ending at eol, and returns where reading resumes after it. An MDX
+// comment's lines are its text, whatever they look like, blank ones included;
+// one never closed runs to the end of the page, where MDX fails. An
+// expression holding more than comments is skipped only when it closes
+// before the next blank line (mdxFlowEnd); ok is false when it is read as
+// Markdown.
+func (f *fenceTracker) comment(content string, at, eol int) (resume int, ok bool) {
+	if f.comments == nil {
+		f.comments, f.blanks = &jsText{src: content}, blankLines{src: content}
+	}
+	if at < f.broken {
+		return 0, false
+	}
+	switch end, kind := mdxCommentEnd(content, at, f.comments); kind {
+	case commentClosed:
+		return lineEndAfter(content, end-1), true
+	case commentUnclosed:
+		return len(content), true
+	}
+	end, closed := mdxExpressionEnd(content, at, f.blanks.after(eol))
+	if !closed {
+		f.broken = end // no expression starting before it is read again
+		return 0, false
+	}
+	return lineEndAfter(content, end-1), true
 }
 
 // finish closes a fence still open at the end, and returns the spans.

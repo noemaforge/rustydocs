@@ -22,6 +22,8 @@ type importDeclaration struct {
 	startLine, endLine  int
 	bindings            []string
 	specifier           string
+	// tentative: read in a tentative ESM block (esmBlock.tentative).
+	tentative bool
 }
 
 // importDeclarations is the one recognizer of MDX import declarations. The
@@ -62,14 +64,26 @@ type importDeclaration struct {
 // binds what it declares, as v0.9.0 did. Errors outside ESM (a malformed JSX
 // tag or expression) are not detected and do not change what is bound.
 //
+// A JSX tag or expression is read as JSX is (mdxExpressionEnd): in an
+// element's text and tags, "//", "/*", quotes and backticks are text. Its
+// lines are code, where no heading, fence or import starts, only when the
+// reading is certain: it closes before the next blank line, or it is an MDX
+// comment, which may hold blank lines. MDX may read one on past a blank line,
+// but one misread so would hide the Markdown after it, so its lines are read
+// as Markdown and only the line after it starts fresh; an ESM block starting
+// in it is tentative (esmBlock.tentative).
+//
 // The scan starts after the frontmatter, by the rule section parsing uses
 // (frontmatterLines), and a byte order mark at offset 0 is not part of the
 // first line. Fences are read as MDX reads them (fenceRules): a fence line
 // may be indented any amount, and none opens on a line MDX reads as code.
 //
 // The cost is linear in the page: each line is read once, a construct that
-// spans lines is read once and skipped, container nesting is read to at most
-// maxFlowDepth levels, and block-comment ends are indexed once (jsText).
+// spans lines is read once and skipped, a tag or expression read on past a
+// blank line is not read again from inside it (readMDXBlocks' broken and
+// frontier), container nesting is read to at most maxFlowDepth levels,
+// block-comment ends are indexed once (jsText), and a block's names are
+// counted as they are read (esmNames).
 func importDeclarations(src string) []importDeclaration {
 	return readMDX(src).decls
 }
@@ -80,7 +94,8 @@ type mdxReading struct {
 	// code holds the one-based, inclusive line ranges, ascending and
 	// disjoint, that MDX reads as JavaScript or JSX rather than Markdown:
 	// each ESM block it accepts, and each line of JSX tags and expressions
-	// (an MDX comment included) that runs over several lines.
+	// that runs over several lines and closes before the next blank line,
+	// or is an MDX comment.
 	code [][2]int
 }
 
@@ -127,7 +142,16 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 		rejected   bool                // an ESM block MDX's parser rejects
 		imported   = map[string]bool{} // the names accepted blocks import
 		hasDefault bool                // an accepted block exports a default
-		exprBroken bool                // an expression MDX cannot read was met
+		// broken: a JSX tag or expression starting before it is read as
+		// text, as it lies in one read already, so no byte is read twice.
+		// frontier: where the last tag or expression read on past a blank
+		// line stopped; none starting before it is read so again.
+		broken, frontier int
+		// fresh: the offset of the line after a tag or expression that MDX
+		// reads on past a blank line, which starts fresh as the line after
+		// any flow line does.
+		fresh  = -1
+		blanks = blankLines{src: src}
 	)
 	line := 1 + strings.Count(src[:body], "\n")
 	for pos := body; pos < len(src); {
@@ -137,6 +161,9 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 			start = len(byteOrderMark(src))
 		}
 		eol := lineEnd(src, pos)
+		if pos == fresh && block == nil {
+			state = flowStart
+		}
 		// A line of an ESM block is JavaScript, never a fence; every other
 		// line MDX reads as Markdown goes to the fence tracker.
 		resume := next
@@ -151,13 +178,13 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 		}
 		switch {
 		case isMarkdownBlank(src[start:eol]):
-			if block != nil && readOn && block.lex.open() && !block.lex.uncertain {
+			if block != nil && readOn && !block.tentative && block.lex.open() && !block.lex.uncertain {
 				// MDX reads on while the JavaScript is unclosed.
 				block.readOn = true
 			} else if block != nil {
 				switch block.verdict(imported, false) {
 				case blockUndeclaredExport:
-					if readOn {
+					if readOn && !block.tentative {
 						block.readOn = true
 						break
 					}
@@ -165,13 +192,16 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 				case blockAccepted:
 					// One default export per page: MDX takes it for the
 					// page's layout.
-					rejected = rejected || hasDefault && block.exportsDefault()
-					hasDefault = hasDefault || block.exportsDefault()
-					block.accept(&out, imported)
+					if hasDefault && block.exportsDefault() {
+						rejected = rejected || !block.tentative
+					} else {
+						hasDefault = hasDefault || !block.tentative && block.exportsDefault()
+						block.accept(&out, imported)
+					}
 					block = nil
 				case blockRejected:
-					rejected = true
-					retry = retry || block.retry(imported)
+					rejected = rejected || !block.tentative
+					retry = retry || !block.tentative && block.retry(imported)
 					block = nil
 				}
 			}
@@ -181,23 +211,26 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 		case block != nil:
 			next = block.read(text, pos, start, eol, line)
 		case !state.inParagraph() && (strings.HasPrefix(src[start:], "import ") || strings.HasPrefix(src[start:], "export ")):
-			block = &esmBlock{startLine: line}
+			block = &esmBlock{startLine: line, tentative: pos < fresh}
 			next = block.read(text, pos, start, eol, line)
 		default:
 			i := skipMarkdownSpace(src, start, eol)
-			if c := src[i]; c == '<' || c == '{' && !exprBroken {
+			if c := src[i]; (c == '<' || c == '{') && i >= broken {
 				// JSX and expressions may span lines; what they hold is
-				// never a declaration. Either way the reading resumes after
-				// them, so no byte is read twice. An expression that never
-				// closes, or one a paragraph's blank line cuts off, fails
-				// MDX's compile; it is read as text here, binding what the
-				// page declares, since a misread quote can cause either.
-				// Later expressions are text too, so none is read to the
-				// end of the page again.
-				end, flow := mdxFlowEnd(src, i, len(src))
-				if c == '{' && !flow {
-					if exprEnd, closed := mdxExpressionEnd(src, i, len(src)); !closed || hasBlankLine(src[i:exprEnd]) {
-						end, exprBroken = eol, true
+				// never a declaration. Their lines are skipped, as code,
+				// only when all of them close before the next blank line,
+				// or are MDX comments. MDX may read one on past a blank
+				// line, but a tag or expression misread so would hide the
+				// Markdown after it: its lines are read as Markdown, and
+				// only the line after its end starts fresh, as after any
+				// flow line, so an import there is still read.
+				lim := blanks.after(eol)
+				done, end, flow := mdxFlowEnd(src, i, lim, text)
+				if !flow && end >= lim && lim < len(src) && i >= frontier {
+					if d, e, f := mdxFlowEnd(src, i, len(src), text); f {
+						frontier, broken, fresh = d, d, lineEndAfter(src, d-1)
+					} else {
+						frontier = max(e, lim)
 					}
 				}
 				switch {
@@ -208,10 +241,13 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 					// block quote or list item.
 					state = flowParagraph
 				}
-				if end > eol {
-					next = lineEndAfter(src, min(end, len(src)-1))
+				if !flow {
+					broken = max(broken, end)
+				}
+				if done > eol {
+					next = lineEndAfter(src, done-1)
 					if flow {
-						out.code = append(out.code, [2]int{line, line + strings.Count(src[pos:end], "\n")})
+						out.code = append(out.code, [2]int{line, line + strings.Count(src[pos:done], "\n")})
 					}
 				}
 			} else {
@@ -228,16 +264,17 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 		// but the lexer may have misread it: it binds what it declares.
 		if block.verdict(imported, true) == blockAccepted && !(hasDefault && block.exportsDefault()) {
 			block.accept(&out, imported)
-		} else {
+		} else if !block.tentative {
 			rejected = true
 		}
-		retry = retry || rejected && block.retry(imported) || block.readOn && block.lex.open()
+		retry = retry || !block.tentative && (rejected && block.retry(imported) || block.readOn && block.lex.open())
 	}
 	if rejected {
 		// MDX does not compile the page: nothing is bound, and every line
 		// is read as Markdown.
 		return mdxReading{}, retry
 	}
+	out.decls = dropShadowed(out.decls, imported)
 	return out, retry
 }
 
@@ -251,6 +288,14 @@ type esmBlock struct {
 	// lexer then found what acorn rejects, which may be Markdown the block
 	// was read on into by mistake.
 	readOn, suspect bool
+	// tentative: the block starts inside a JSX tag or expression MDX may
+	// read on past a blank line (readMDXBlocks), where MDX reads no ESM if
+	// the tag or expression was read right. It binds what it declares, but
+	// ends at its first blank line and changes nothing else: the page does
+	// not fail for it, and later blocks may declare its names and export a
+	// default.
+	tentative bool
+	names     esmNames
 }
 
 // read reads the block's line at pos, on line number line, its text running
@@ -332,53 +377,107 @@ func (b *esmBlock) verdict(imported map[string]bool, eof bool) blockVerdict {
 }
 
 // namesVerdict is verdict's judgement of the names the block declares and
-// exports.
+// exports. It counts only what was read since it was last asked (esmNames),
+// so a block MDX reads on past many blank lines is judged in time linear in
+// its length.
 func (b *esmBlock) namesVerdict(imported map[string]bool, eof bool) blockVerdict {
-	names := append([]esmBinding(nil), b.lex.names...)
-	for _, d := range b.decls {
-		for _, name := range d.bindings {
-			names = append(names, esmBinding{name: name, lexical: true})
-		}
-	}
-	// A name declared lexically may not be declared again, in the block or
-	// as an earlier block's import; a var may be redeclared as a var.
-	lexical, vars := map[string]bool{}, map[string]bool{}
-	for _, n := range names {
-		if lexical[n.name] || n.lexical && (vars[n.name] || imported[n.name]) {
+	n := &b.names
+	n.update(b, imported)
+	switch {
+	case n.duplicate:
+		return blockRejected
+	case n.undeclared > 0 && !b.lex.namesUnknown:
+		if eof {
 			return blockRejected
 		}
-		if n.lexical {
-			lexical[n.name] = true
-		} else {
-			vars[n.name] = true
-		}
-	}
-	// No name may be exported twice.
-	exports := map[string]bool{}
-	for _, name := range b.lex.exportNames {
-		if exports[name] {
-			return blockRejected
-		}
-		exports[name] = true
-	}
-	for _, n := range b.lex.names {
-		if !n.exported {
-			continue
-		}
-		if exports[n.name] {
-			return blockRejected
-		}
-		exports[n.name] = true
-	}
-	for _, name := range b.lex.exported {
-		if !b.lex.namesUnknown && !lexical[name] && !vars[name] && !imported[name] {
-			if eof {
-				return blockRejected
-			}
-			return blockUndeclaredExport
-		}
+		return blockUndeclaredExport
 	}
 	return blockAccepted
+}
+
+// esmNames is what namesVerdict has counted of a block's names: the names
+// declared, lexically or as vars, and exported; whether one was declared or
+// exported twice, as acorn rejects; and the locals an export clause names
+// that nothing declares yet. imported, the names the page's earlier blocks
+// import, does not change while a block is read.
+type esmNames struct {
+	// How many of the lexer's names and exportNames and of the block's
+	// declarations are counted; exported holds the export clause locals
+	// counted.
+	names, exportNames, decls int
+	exported                  []string
+	lexical, vars, exports    map[string]bool
+	duplicate                 bool
+	// pending counts, per name, the exported locals not declared; undeclared
+	// is their total.
+	pending    map[string]int
+	undeclared int
+}
+
+// update counts what the block read since the last update.
+func (n *esmNames) update(b *esmBlock, imported map[string]bool) {
+	if n.lexical == nil {
+		n.lexical, n.vars, n.exports, n.pending = map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]int{}
+	}
+	for _, x := range b.lex.names[n.names:] {
+		n.declare(x.name, x.lexical, imported)
+		if x.exported {
+			n.export(x.name)
+		}
+	}
+	n.names = len(b.lex.names)
+	for _, d := range b.decls[n.decls:] {
+		for _, name := range d.bindings {
+			n.declare(name, true, imported)
+		}
+	}
+	n.decls = len(b.decls)
+	for _, name := range b.lex.exportNames[n.exportNames:] {
+		n.export(name)
+	}
+	n.exportNames = len(b.lex.exportNames)
+	// "export { a } from 'm'" re-exports a: the lexer drops the clause's
+	// locals once it reads "from", perhaps after they were counted.
+	low := min(len(n.exported), b.lex.exportedLow)
+	for _, name := range n.exported[low:] {
+		if n.pending[name] > 0 {
+			n.pending[name]--
+			n.undeclared--
+		}
+	}
+	n.exported = n.exported[:low]
+	for _, name := range b.lex.exported[low:] {
+		n.exported = append(n.exported, name)
+		if !n.lexical[name] && !n.vars[name] && !imported[name] {
+			n.pending[name]++
+			n.undeclared++
+		}
+	}
+	b.lex.exportedLow = len(b.lex.exported)
+}
+
+// declare counts a declared name. A name declared lexically may not be
+// declared again, in the block or as an earlier block's import; a var may be
+// redeclared as a var.
+func (n *esmNames) declare(name string, lexical bool, imported map[string]bool) {
+	if n.lexical[name] || lexical && (n.vars[name] || imported[name]) {
+		n.duplicate = true
+	}
+	if lexical {
+		n.lexical[name] = true
+	} else {
+		n.vars[name] = true
+	}
+	n.undeclared -= n.pending[name]
+	delete(n.pending, name)
+}
+
+// export counts an exported name, which may not be exported twice.
+func (n *esmNames) export(name string) {
+	if n.exports[name] {
+		n.duplicate = true
+	}
+	n.exports[name] = true
 }
 
 // retry reports whether the rejected block should be read again ending at
@@ -388,25 +487,22 @@ func (b *esmBlock) retry(imported map[string]bool) bool {
 	return b.suspect && b.namesVerdict(imported, false) != blockRejected
 }
 
+// dropShadowed drops each tentative declaration binding a name imported,
+// the names the page's other blocks import: MDX reads only theirs, and the
+// first import of a name is the one the import map keeps.
+func dropShadowed(decls []importDeclaration, imported map[string]bool) []importDeclaration {
+	kept := decls[:0]
+	for _, d := range decls {
+		if !d.tentative || !slices.ContainsFunc(d.bindings, func(name string) bool { return imported[name] }) {
+			kept = append(kept, d)
+		}
+	}
+	return kept
+}
+
 // exportsDefault reports whether the block has a default export.
 func (b *esmBlock) exportsDefault() bool {
 	return slices.Contains(b.lex.exportNames, "default")
-}
-
-// hasBlankLine reports whether s holds a line of only spaces and tabs
-// between two line ends.
-func hasBlankLine(s string) bool {
-	for {
-		nl := strings.IndexByte(s, '\n')
-		if nl < 0 {
-			return false
-		}
-		s = s[nl+1:]
-		next := strings.IndexByte(s, '\n')
-		if next >= 0 && strings.Trim(s[:next], " \t\r") == "" {
-			return true
-		}
-	}
 }
 
 // accept adds the accepted block's declarations, names and lines to out and
@@ -414,10 +510,13 @@ func hasBlankLine(s string) bool {
 func (b *esmBlock) accept(out *mdxReading, imported map[string]bool) {
 	for _, d := range b.decls {
 		for _, name := range d.bindings {
-			imported[name] = true
+			imported[name] = imported[name] || !b.tentative
 		}
 	}
-	out.decls = append(out.decls, b.decls...)
+	for _, d := range b.decls {
+		d.tentative = b.tentative
+		out.decls = append(out.decls, d)
+	}
 	out.code = append(out.code, [2]int{b.startLine, b.lastLine})
 }
 
@@ -446,6 +545,19 @@ type jsText struct {
 	src     string
 	closes  []int
 	indexed bool
+	// spaceFrom and spaceTo: the whitespace after the comment end last
+	// asked about (spaceAfter).
+	spaceFrom, spaceTo int
+}
+
+// spaceAfter returns the end of the whitespace, line endings included, from
+// the comment end p. Readers starting inside one comment all ask about its
+// end, which is read once.
+func (t *jsText) spaceAfter(p int) int {
+	if p != t.spaceFrom || t.spaceTo == 0 {
+		t.spaceFrom, t.spaceTo = p, skipJSXSpace(t.src, p, len(t.src))
+	}
+	return t.spaceTo
 }
 
 // blockCommentEnd returns the offset after the "*/" closing the block comment

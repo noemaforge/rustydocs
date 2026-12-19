@@ -2,11 +2,13 @@ package parser
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +31,12 @@ import (
 // declared names (export const from), "export * as ns" taking "from" on the
 // next line, backslash-continued strings, a regular expression after
 // "if (…)", JSX text with quotes, async, class and function bodies, and blank
-// lines inside an export. It also holds pages whose ESM MDX rejects, or that export two
+// lines inside an export; jsx-text holds JSX whose text and attributes
+// hold URLs, "//", "/*", quotes, backticks and "}", in expressions over
+// lines and blank lines, before fenced lines ending in "}" (the review's
+// repros, and the gen-jsx.py pages, seeds 1 to 3, on which f56608c lost an
+// import or a heading), with the lines of the ATX headings MDX read, each of
+// which must start a section. It also holds pages whose ESM MDX rejects, or that export two
 // defaults ("compiles": false; from gen.py seed 1001, gen-blocks.py and the
 // review's repros), on which nothing may be bound. oracle.mjs produced the
 // answers, with frontmatter blanked as remark-frontmatter consumes it;
@@ -43,6 +50,7 @@ func TestImportDeclarations_AgreeWithMDX(t *testing.T) {
 		Name     string `json:"name"`
 		Page     string `json:"page"`
 		Compiles *bool  `json:"compiles"`
+		Headings []int  `json:"headings"`
 		Imports  []struct {
 			Line      int      `json:"line"`
 			EndLine   int      `json:"end_line"`
@@ -56,7 +64,8 @@ func TestImportDeclarations_AgreeWithMDX(t *testing.T) {
 	if len(pages) < 1000 {
 		t.Fatalf("oracle holds %d pages, want at least 1000", len(pages))
 	}
-	rejected, crlf := 0, 0
+	rp := mustImportMapRP(t)
+	rejected, crlf, headed := 0, 0, 0
 	for _, p := range pages {
 		// Every caller reads a page with "\n" line endings, as MDX does.
 		page := strings.ReplaceAll(p.Page, "\r\n", "\n")
@@ -93,6 +102,22 @@ func TestImportDeclarations_AgreeWithMDX(t *testing.T) {
 		if !reflect.DeepEqual(got, want) || short != nil {
 			t.Errorf("%s: importDeclarations(%q)\n got %+v\nwant %+v (MDX; ending early at %v)", p.Name, p.Page, got, want, short)
 		}
+		if p.Headings == nil {
+			continue
+		}
+		headed++
+		var heads []int
+		for _, c := range ParseChunks(page, nil, false, rp) {
+			if c.IsHeader {
+				heads = append(heads, c.StartLine)
+			}
+		}
+		if !slices.Equal(heads, p.Headings) {
+			t.Errorf("%s: sections start at %v, want MDX's headings %v: %q", p.Name, heads, p.Headings, p.Page)
+		}
+	}
+	if headed < 100 {
+		t.Errorf("oracle holds %d pages with headings, want at least 100", headed)
 	}
 	if rejected < 100 || crlf < 100 {
 		t.Errorf("oracle holds %d pages MDX rejects and %d CRLF pages, want at least 100 of each", rejected, crlf)
@@ -376,8 +401,24 @@ func TestMDXFlowEnd(t *testing.T) {
 		{"<A b={1", false, 7},
 		{"{/* open", false, 8},
 		{"{ a", false, 3},
+		// JSX in an expression is read as JSX: "//", "/*", quotes and
+		// backticks in its text are text, so they hide no "}".
+		{"{true && <a href=\"https://x\">https://x</a>}", true, -1},
+		{"{<kbd>`</kbd>}", true, -1},
+		{"{a && <p>it's /* not \"a comment</p>}", true, -1},
+		{"{<>see https://x</>}", true, -1},
+		{"<A b={<>see https://x</>} />", true, -1},
+		{"{cond && (\n  <p>a // b</p>\n)}", true, -1},
+		{"{a // c\n}", true, -1},
+		{"{/* a */ x}", true, -1},
+		// What the lexer cannot read for sure ends no expression: an
+		// unclosed string, a "/" after a "}".
+		{"{\"it's}", false, 7},
+		{"{ {} / 2 }", false, 10},
+		// Nothing but whitespace may follow on the line.
+		{"<A />\ntext", true, 5},
 	} {
-		end, flow := mdxFlowEnd(tc.src, 0, len(tc.src))
+		_, end, flow := mdxFlowEnd(tc.src, 0, len(tc.src), nil)
 		want := tc.end
 		if want < 0 {
 			want = len(tc.src)
@@ -431,6 +472,41 @@ var flowScalingCases = []struct {
 	{"open import comments", func(n int) string { return strings.Repeat("import A from './a.mdx' /*\n", n/27) }},
 	{"imports", func(n int) string { return strings.Repeat("import A from './a.mdx'\n", n/24) }},
 	{"headings and imports", func(n int) string { return strings.Repeat("# h\nimport A from './a.mdx'\n", n/28) }},
+	// An export of a name nothing declares reads the block on past each
+	// blank line; judging its names once rebuilt them at every one.
+	{"undeclared export then imports", func(n int) string {
+		var b strings.Builder
+		b.WriteString("export { zz }\n")
+		for i := range n / 24 {
+			fmt.Fprintf(&b, "\nimport a%d from 'x'\n", i)
+		}
+		return b.String()
+	}},
+	{"undeclared export then exports", func(n int) string {
+		var b strings.Builder
+		b.WriteString("export { zz }\n")
+		for i := range n / 24 {
+			fmt.Fprintf(&b, "\nexport const a%d = 1\n", i)
+		}
+		return b.String()
+	}},
+	{"re-exports read on", func(n int) string { return strings.Repeat("export { a }\n\nfrom './m.js'\n\n", n/28) }},
+	{"JSX URLs in expressions", func(n int) string {
+		return strings.Repeat("{true && <a href=\"https://x\">https://x</a>}\n\n", n/48)
+	}},
+	{"open braces over blank lines", func(n int) string { return strings.Repeat("{\n\n", n/3) }},
+	{"nested braces over blank lines", func(n int) string { return strings.Repeat("{\n\n", n/5) + strings.Repeat("}\n", n/5) }},
+	{"tags over blank lines", func(n int) string { return strings.Repeat("<a\n\n", n/4) }},
+	{"open attribute expressions", func(n int) string { return strings.Repeat("<a b={\n", n/7) }},
+	{"deep attribute expressions", func(n int) string {
+		return strings.Repeat("<a b={\n\n", n/10) + strings.Repeat("}\n", n/10) + "/>\n"
+	}},
+	{"comments over blank lines", func(n int) string { return strings.Repeat("{/*\n\n*/}\n", n/9) }},
+	{"open comments after tags", func(n int) string { return strings.Repeat("<A /> {/*\n\n", n/11) }},
+	{"expressions after comments", func(n int) string { return strings.Repeat("{/* a */\n\n", n/10) }},
+	{"expressions in one comment", func(n int) string {
+		return strings.Repeat("{/*\n\n", n/10) + "*/" + strings.Repeat("\n", n/2) + "x\n"
+	}},
 }
 
 // TestReadMDX_LinearTime guards against reading a page in time quadratic in
