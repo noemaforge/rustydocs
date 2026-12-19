@@ -306,8 +306,9 @@ func isMintlifyConfig(path string) (bool, error) {
 // introduced it (see Profile.ImportMap). The regex is the same either way, and
 // having one copy keeps the two from drifting (#68).
 //
-// The tail of the name matches the same characters parser.identifierPattern
-// accepts for an import binding, "_" and "$" included. It used to stop at
+// The tail of the name matches the ASCII characters an import binding may use
+// (the parser's import recognizer accepts any JavaScript identifier), "_" and
+// "$" included. It used to stop at
 // [a-zA-Z0-9], so "<Foo_Bar />" captured "Foo" — a symbol no import ever
 // introduced, which the import-map lookup missed and then classified on the
 // wrong branch. The first character stays [A-Z]: a lowercase tag is an HTML

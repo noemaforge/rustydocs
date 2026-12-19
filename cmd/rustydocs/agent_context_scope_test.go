@@ -599,3 +599,65 @@ func TestAgentContextImportEdits(t *testing.T) {
 		}
 	}
 }
+
+// An import declaration carrying trailing text MDX accepts — a comment, a
+// ";" then a comment, a second declaration — is still an import
+// declaration: retargeting it sets imports_changed and touches only the
+// sections using a binding it changed, by import_changed, and the line is
+// never a "(preamble)". The declaration also counts when it follows a
+// side-effect import with no semicolon between them.
+func TestAgentContextImportTrailingText(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	page := func(imports string) string {
+		return "---\ntitle: x\n---\n\n" + imports + "\n## One\n\nUses <A />.\n\n## Two\n\nUses <B />.\n"
+	}
+	base := map[string]string{
+		"docs.json":      `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
+		"snippets/a.mdx": "A snippet\n",
+		"snippets/b.mdx": "B snippet\n",
+		"snippets/c.mdx": "C snippet\n",
+		"snippets/s.css": "p {}\n",
+	}
+	head := map[string]string{}
+	for _, tc := range []struct{ path, before, after string }{
+		{"docs/comment.mdx",
+			"import A from '/snippets/a.mdx' // shared note\nimport B from '/snippets/b.mdx'\n",
+			"import A from '/snippets/c.mdx' // shared note\nimport B from '/snippets/b.mdx'\n"},
+		{"docs/semicolon-comment.mdx",
+			"import A from '/snippets/a.mdx'; /* shared */ // note\nimport B from '/snippets/b.mdx'\n",
+			"import A from '/snippets/c.mdx'; /* shared */ // note\nimport B from '/snippets/b.mdx'\n"},
+		{"docs/multi-line.mdx",
+			"import {\n  A, // the note\n} from '/snippets/a.mdx' // shared\nimport B from '/snippets/b.mdx'\n",
+			"import {\n  A, // the note\n} from '/snippets/c.mdx' // shared\nimport B from '/snippets/b.mdx'\n"},
+		{"docs/two-statements.mdx",
+			"import A from '/snippets/a.mdx'; import B from '/snippets/b.mdx' // both\n",
+			"import A from '/snippets/c.mdx'; import B from '/snippets/b.mdx' // both\n"},
+		{"docs/side-effect.mdx",
+			"import '/snippets/s.css'\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n",
+			"import '/snippets/s.css'\nimport A from '/snippets/c.mdx'\nimport B from '/snippets/b.mdx'\n"},
+	} {
+		base[tc.path] = page(tc.before)
+		head[tc.path] = page(tc.after)
+	}
+	repo.Commit(agentOld, "base", base)
+	repo.Commit(agentRecent, "retarget A", head)
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
+	if run.err != nil || run.doc.Selection.Profile != "mintlify" {
+		t.Fatalf("import trailing text: err=%v\n%s", run.err, run.stdout)
+	}
+	for path := range head {
+		file := agentFile(t, run, path)
+		if file.FrontmatterChanged || !file.ImportsChanged || !slices.Equal(titles(file.TouchedSections), []string{"One"}) {
+			t.Errorf("%s: frontmatter_changed=%v imports_changed=%v touched=%v", path, file.FrontmatterChanged, file.ImportsChanged, titles(file.TouchedSections))
+			continue
+		}
+		if by := file.TouchedSections[0].Touch.By; !slices.Equal(by, []string{"import_changed"}) {
+			t.Errorf("%s: touched by %v", path, by)
+		}
+		if untouched := titles(file.UntouchedSections); !slices.Equal(untouched, []string{"Two"}) {
+			t.Errorf("%s: untouched %v, want [Two] and no (preamble)", path, untouched)
+		}
+	}
+}

@@ -213,3 +213,81 @@ func TestAnalyze_ExtensionlessBrokenSnippetIsReported(t *testing.T) {
 			res.Files[0].Reusables)
 	}
 }
+
+// TestAnalyze_ImportAfterSideEffectImport is the full-scan regression test for
+// an import written after a side-effect import with no semicolon between them.
+// The named import used to be read as one statement starting at the
+// side-effect import, so its binding was never mapped: <Shared /> and <Gone />
+// were then out-of-scope components, the snippet's date never reached its
+// section and the broken import was never counted. Each statement is now
+// recognized on its own.
+func TestAnalyze_ImportAfterSideEffectImport(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	pinNow(t, now)
+	old := now.AddDate(0, 0, -300)
+	recent := now.AddDate(0, 0, -10)
+
+	repo := testutil.NewRepo(t)
+	repo.Commit(old, "docs", map[string]string{
+		"docs.json":           `{"name":"docs","navigation":[]}`,
+		"snippets/shared.mdx": "shared body\n",
+		"snippets/style.css":  "p {}\n",
+		"docs/page.mdx": `import '/snippets/style.css'
+import Shared from '/snippets/shared.mdx'
+import "/snippets/style.css"
+import Gone from "/snippets/missing.mdx"
+
+# Uses the snippet
+
+<Shared />
+
+# Uses the broken import
+
+<Gone />
+`,
+	})
+	repo.Commit(recent, "refresh the snippet", map[string]string{
+		"snippets/shared.mdx": "shared body, revised\n",
+	})
+
+	cfg := config.DefaultConfig()
+	cfg.ThresholdDays = 90
+	cfg.ContentDir = repo.Path("docs")
+	res, err := Analyze(cfg)
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if res.TotalFiles() != 1 {
+		t.Fatalf("TotalFiles = %d, want 1", res.TotalFiles())
+	}
+	file := res.Files[0]
+
+	var shared bool
+	for _, r := range file.Reusables {
+		if r.Name == "snippets/shared.mdx" {
+			shared = true
+			if r.LastUpdated == nil || !r.LastUpdated.Equal(recent) {
+				t.Errorf("snippet date = %v, want %s", r.LastUpdated, recent)
+			}
+		}
+	}
+	if !shared {
+		t.Errorf("reusables = %+v, want snippets/shared.mdx", file.Reusables)
+	}
+	if len(file.Sections) != 2 {
+		t.Fatalf("sections = %d, want 2", len(file.Sections))
+	}
+	staleTitles := make([]string, 0, len(file.StaleSections))
+	for _, s := range file.StaleSections {
+		staleTitles = append(staleTitles, s.Title)
+	}
+	if !reflect.DeepEqual(staleTitles, []string{"Uses the broken import"}) {
+		t.Errorf("stale sections = %v, want [Uses the broken import]: the snippet's date must fold into its section", staleTitles)
+	}
+	if got := res.UnresolvedReusableRefs(); !reflect.DeepEqual(got, []string{"Gone"}) {
+		t.Errorf("UnresolvedReusableRefs = %v, want [Gone]", got)
+	}
+	if res.UnresolvedReusables() != 1 {
+		t.Errorf("UnresolvedReusables = %d, want 1", res.UnresolvedReusables())
+	}
+}

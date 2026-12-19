@@ -5,8 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
-	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,56 +44,21 @@ func Fingerprint(content string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-var sideEffectImport = regexp.MustCompile(`(?m)^[ \t]*import[ \t]+["'][^"'\n]+["']`)
-
-// importDeclaration is one complete import declaration outside fenced code:
-// its byte span, without the line terminator, its one-based line span, and
-// the local names it binds (none for a side-effect import).
-type importDeclaration struct {
-	start, end         int
-	startLine, endLine int
-	bindings           []string
-}
-
-// importDeclarations returns the import declarations maskImports masks, in
-// page order. Fenced examples are documentation, not imports, and a match
-// followed by anything but trailing blanks, semicolons or the line end is
-// ambiguous syntax that stays visible rather than swallowing JSX or prose.
-func importDeclarations(content string) []importDeclaration {
-	fences := fencedSpans(content)
-	var out []importDeclaration
-	add := func(start, end int, bindings []string) {
-		if inSpans(fences, start) {
-			return
-		}
-		for end < len(content) && (content[end] == ' ' || content[end] == '\t' || content[end] == ';' || content[end] == '\r') {
-			end++
-		}
-		if end < len(content) && content[end] != '\n' {
-			return
-		}
-		line := 1 + strings.Count(content[:start], "\n")
-		out = append(out, importDeclaration{
-			start: start, end: end, startLine: line,
-			endLine: line + strings.Count(content[start:end], "\n"), bindings: bindings,
-		})
-	}
-	for _, m := range importStatementPattern.FindAllStringSubmatchIndex(content, -1) {
-		add(m[0], m[1], importedSymbols(content[m[2]:m[3]]))
-	}
-	for _, span := range sideEffectImport.FindAllStringIndex(content, -1) {
-		add(span[0], span[1], nil)
-	}
-	slices.SortFunc(out, func(a, b importDeclaration) int { return a.start - b.start })
-	return out
-}
-
-// Mask complete import declarations only; preserve line positions and rendered
-// content following them. The returned set holds the masked line numbers.
+// maskImports masks the import declarations importDeclarations recognizes in
+// content; see maskImportDeclarations.
 func maskImports(content string) (string, map[int]bool) {
+	return maskImportDeclarations(content, importDeclarations(content))
+}
+
+// maskImportDeclarations blanks decls, which importDeclarations found in a
+// text of content's length and line structure, preserving line positions and
+// any rendered content around them. The returned set holds the masked line
+// numbers. Callers that mask fenced lines first pass the declarations of the
+// unmasked text, so every caller judges the same text.
+func maskImportDeclarations(content string, decls []importDeclaration) (string, map[int]bool) {
 	ignored := map[int]bool{}
 	masked := []byte(content)
-	for _, d := range importDeclarations(content) {
+	for _, d := range decls {
 		for line := d.startLine; line <= d.endLine; line++ {
 			ignored[line] = true
 		}

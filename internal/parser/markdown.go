@@ -137,7 +137,7 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 	content = maskFencedLines(strings.ReplaceAll(content, "\r\n", "\n"))
 	if rp != nil && rp.importMap {
 		var ignored map[int]bool
-		content, ignored = maskImports(content)
+		content, ignored = maskImportDeclarations(content, importDeclarations(original))
 		kept := make([]git.LineInfo, 0, len(linesInfo))
 		for _, line := range linesInfo {
 			if !ignored[line.LineNumber] {
@@ -271,12 +271,13 @@ func maskFencedLines(content string) string {
 // at the first nonblank line, an import declaration included, so a body line
 // is never counted as lead.
 func LeadLines(content string, importMap bool) int {
-	content = maskFencedLines(strings.ReplaceAll(content, "\r\n", "\n"))
+	original := strings.ReplaceAll(content, "\r\n", "\n")
+	content = maskFencedLines(original)
 	lines := strings.Split(content, "\n")
 	start := frontmatterLines(lines)
 	body := lines[start:]
 	if importMap {
-		masked, _ := maskImports(content)
+		masked, _ := maskImportDeclarations(content, importDeclarations(original))
 		body = strings.Split(masked, "\n")[start:]
 	}
 	if !hasContent(body) {
@@ -320,10 +321,11 @@ func PageLead(content string, importMap bool) PageLeadInfo {
 		return lead
 	}
 	content = strings.ReplaceAll(content, "\r\n", "\n")
-	for _, d := range importDeclarations(content) {
+	decls := importDeclarations(content)
+	for _, d := range decls {
 		lead.Imports = append(lead.Imports, ImportDeclaration{StartLine: d.startLine, EndLine: d.endLine, Bindings: d.bindings})
 	}
-	masked, ignored := maskImports(maskFencedLines(content))
+	masked, ignored := maskImportDeclarations(maskFencedLines(content), decls)
 	lines := strings.Split(masked, "\n")
 	physical := len(lines)
 	if strings.HasSuffix(masked, "\n") {

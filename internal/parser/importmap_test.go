@@ -14,36 +14,50 @@ import (
 	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
-// TestImportedSymbols covers the clause parser: which local bindings each
-// import form introduces, and that unrecognised junk binds nothing rather than
-// being guessed at.
+// TestImportedSymbols covers the bindings each import clause form introduces,
+// and that a malformed clause is no declaration rather than a guess.
 func TestImportedSymbols(t *testing.T) {
 	tests := []struct {
 		name   string
 		clause string
 		want   []string
+		ok     bool
 	}{
-		{"default", "Button", []string{"Button"}},
-		{"named one", "{ Alpha }", []string{"Alpha"}},
-		{"named several", "{ Alpha, Beta, Gamma }", []string{"Alpha", "Beta", "Gamma"}},
-		{"named with alias", "{ Alpha as A, Beta }", []string{"A", "Beta"}},
-		{"default plus named", "Default, { Alpha }", []string{"Alpha", "Default"}},
-		{"namespace alias", "* as NS", []string{"NS"}},
-		{"named multiline", "{\n\tAlpha,\n\tBeta,\n}", []string{"Alpha", "Beta"}},
-		{"trailing comma", "{ Alpha, }", []string{"Alpha"}},
-		{"empty braces", "{}", nil},
-		{"bare star binds nothing", "*", nil},
-		{"junk", "{ 1nvalid, ok }", []string{"ok"}},
-		{"empty", "", nil},
+		{"default", "Button", []string{"Button"}, true},
+		{"named one", "{ Alpha }", []string{"Alpha"}, true},
+		{"named several", "{ Alpha, Beta, Gamma }", []string{"Alpha", "Beta", "Gamma"}, true},
+		{"named with alias", "{ Alpha as A, Beta }", []string{"A", "Beta"}, true},
+		{"default plus named", "Default, { Alpha }", []string{"Alpha", "Default"}, true},
+		{"default plus namespace", "Default, * as NS", []string{"Default", "NS"}, true},
+		{"namespace alias", "* as NS", []string{"NS"}, true},
+		{"named multiline", "{\n\tAlpha,\n\tBeta,\n}", []string{"Alpha", "Beta"}, true},
+		{"trailing comma", "{ Alpha, }", []string{"Alpha"}, true},
+		{"string import name", "{ \"a-b\" as AB }", []string{"AB"}, true},
+		{"comments between tokens", "/* c */ { Alpha, // first\n Beta /* b */ }", []string{"Alpha", "Beta"}, true},
+		{"unicode identifier", "{ Ünïcode }", []string{"Ünïcode"}, true},
+		{"empty braces", "{}", nil, true},
+		{"bare star", "*", nil, false},
+		{"junk", "{ 1nvalid, ok }", nil, false},
+		{"string name without alias", "{ \"a-b\" }", nil, false},
+		{"two defaults", "A, B", nil, false},
+		{"prose", "the thing", nil, false},
+		{"empty", "", nil, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := importedSymbols(tt.clause)
+			decls := importDeclarations("import " + tt.clause + " from './x.mdx'\n")
+			if (len(decls) == 1) != tt.ok {
+				t.Fatalf("declarations = %+v, want recognized %v", decls, tt.ok)
+			}
+			var got []string
+			if tt.ok {
+				got = append(got, decls[0].bindings...)
+			}
 			sort.Strings(got)
 			want := append([]string(nil), tt.want...)
 			sort.Strings(want)
 			if !reflect.DeepEqual(got, want) {
-				t.Errorf("importedSymbols(%q) = %v, want %v", tt.clause, got, want)
+				t.Errorf("bindings of %q = %v, want %v", tt.clause, got, want)
 			}
 		})
 	}

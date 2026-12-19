@@ -7,22 +7,6 @@ import (
 	"strings"
 )
 
-// importStatementPattern captures an ES-module import at the top of an MDX
-// page: group 1 is the import clause (everything between "import" and "from"),
-// group 2 the module path.
-//
-// The clause excludes ";", "<" and ">" so a malformed or unterminated import
-// cannot run away across the page and swallow the JSX below it, but it does
-// allow newlines, because a named import listing several symbols is routinely
-// written over several lines. Side-effect imports (`import "./x.css"`) have no
-// "from" and no bindings, so they correctly do not match.
-var importStatementPattern = regexp.MustCompile(
-	`(?m)^[ \t]*import[ \t\r\n]+([^;<>]*?)[ \t\r\n]+from[ \t\r\n]*["']([^"']+)["']`)
-
-// identifierPattern matches a JavaScript binding name, so that junk between the
-// commas of a malformed import never becomes a symbol.
-var identifierPattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
-
 // importContentExtensions are the imports the map follows: documentation, whose
 // commit date legitimately belongs to the section that includes it.
 //
@@ -138,17 +122,14 @@ func (rp *ReusablePatterns) buildImportMap(sourceFile string) map[string]importT
 	if err != nil {
 		return out
 	}
-	src := string(data)
-	fences := fencedSpans(src)
-	frontmatterEnd := frontmatterByteEnd(src)
-	inlineCode := markdownInlineCodeSpans(src, fences, frontmatterEnd)
-	comments := mdxCommentSpans(src, fences, inlineCode, frontmatterEnd)
-	for _, m := range importStatementPattern.FindAllStringSubmatchIndex(src, -1) {
-		if inSpans(fences, m[0]) || overlapsSpans(inlineCode, m[0], m[1]) || overlapsSpans(comments, m[0], m[1]) {
+	// The same text section parsing and review read: CRLF normalized.
+	src := strings.ReplaceAll(string(data), "\r\n", "\n")
+	for _, d := range importDeclarations(src) {
+		if len(d.bindings) == 0 {
 			continue
 		}
-		target := rp.resolveImportPath(src[m[4]:m[5]], sourceFile)
-		for _, sym := range importedSymbols(src[m[2]:m[3]]) {
+		target := rp.resolveImportPath(d.specifier, sourceFile)
+		for _, sym := range d.bindings {
 			if _, exists := out[sym]; !exists {
 				out[sym] = target
 			}
@@ -548,57 +529,4 @@ func (rp *ReusablePatterns) namedImportPath(ref, sourceFile string) string {
 		return ""
 	}
 	return filepath.Join(filepath.Dir(sourceFile), filepath.FromSlash(ref))
-}
-
-// importedSymbols returns the local names an import clause binds: the default
-// binding, each named specifier, and a namespace alias. "as" renames are
-// resolved to the local name, because that is what the page writes as a tag.
-//
-//	Button                  -> [Button]
-//	{ A, B as C }           -> [A, C]
-//	Default, { A }          -> [A, Default]
-//	* as NS                 -> [NS]
-func importedSymbols(clause string) []string {
-	var syms []string
-	rest := clause
-	if i := strings.Index(clause, "{"); i >= 0 {
-		if j := strings.LastIndex(clause, "}"); j > i {
-			for _, spec := range strings.Split(clause[i+1:j], ",") {
-				if s := localBinding(spec); s != "" {
-					syms = append(syms, s)
-				}
-			}
-			rest = clause[:i] + clause[j+1:]
-		}
-	}
-	for _, spec := range strings.Split(rest, ",") {
-		if s := localBinding(spec); s != "" {
-			syms = append(syms, s)
-		}
-	}
-	return syms
-}
-
-// localBinding returns the name one specifier introduces into the page's scope,
-// or "" when the specifier is not a shape this understands. Anything
-// unrecognised is dropped rather than guessed at: a wrong symbol would silently
-// attribute one file's freshness to another.
-func localBinding(spec string) string {
-	fields := strings.Fields(strings.TrimSpace(spec))
-	switch len(fields) {
-	case 1:
-		// "Button", or a bare "*" with no alias, which binds nothing usable.
-	case 3:
-		// "A as B", "* as NS".
-		if fields[1] != "as" {
-			return ""
-		}
-	default:
-		return ""
-	}
-	name := fields[len(fields)-1]
-	if !identifierPattern.MatchString(name) {
-		return ""
-	}
-	return name
 }
