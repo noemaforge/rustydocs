@@ -26,8 +26,9 @@ func viewDecls(decls []importDeclaration) []declView {
 
 // TestImportDeclarations_TrailingText pins the rule for what may follow an
 // import declaration on its last line: what MDX accepts there (blanks, one
-// ";", comments, a further declaration after the ";") keeps the line a
-// declaration; anything else leaves the whole line unrecognized.
+// ";", comments, a further import declaration after the ";") keeps the line a
+// declaration, as does an export declaration after the ";"; anything else
+// leaves the whole line unrecognized.
 func TestImportDeclarations_TrailingText(t *testing.T) {
 	a := func(start, end int) declView { return declView{start, end, []string{"A"}, "/snippets/a.mdx"} }
 	for _, tc := range []struct {
@@ -53,18 +54,30 @@ func TestImportDeclarations_TrailingText(t *testing.T) {
 			[]declView{{1, 1, nil, "/snippets/s.css"}, a(1, 1)}},
 		{"import attributes", "import data from './d.json' with { type: 'json' } // data\n",
 			[]declView{{1, 1, []string{"data"}, "./d.json"}}},
+		{"attributes over lines", "import data from './d.json' with {\n  \"type\": 'json',\n};\n",
+			[]declView{{1, 3, []string{"data"}, "./d.json"}}},
+		{"empty attributes", "import '/s.css' with {}\n", []declView{{1, 1, nil, "/s.css"}}},
+		{"escaped quote in specifier", "import A from './a\\'b.mdx'\n", []declView{{1, 1, []string{"A"}, "./a\\'b.mdx"}}},
 		{"indented", "  import A from '/snippets/a.mdx'\n", []declView{a(1, 1)}},
+		{"export after semicolon", "import A from '/snippets/a.mdx'; export const meta = { a: 1 } // m\n", []declView{a(1, 1)}},
+		{"export after a chain", "import '/s.css'; import A from '/snippets/a.mdx'; export { A }\n",
+			[]declView{{1, 1, nil, "/s.css"}, a(1, 1)}},
 
 		{"jsx after semicolon", "import A from '/snippets/a.mdx'; <A />\n", nil},
 		{"prose after semicolon", "import A from '/snippets/a.mdx'; then read on\n", nil},
 		{"prose without semicolon", "import A from '/snippets/a.mdx' and more\n", nil},
 		{"two semicolons", "import A from '/snippets/a.mdx';;\n", nil},
-		{"export on the same line", "import A from '/snippets/a.mdx'; export const x = 1\n", nil},
+		{"export without a semicolon", "import A from '/snippets/a.mdx' export const x = 1\n", nil},
+		{"assert attributes", "import data from './d.json' assert { type: 'json' }\n", nil},
 		{"two statements without a semicolon", "import A from '/snippets/a.mdx' import B from '/snippets/b.mdx'\n", nil},
 		{"incomplete second statement", "import A from '/snippets/a.mdx'; import B\n", nil},
 		{"text after a multi-line block comment", "import A from '/snippets/a.mdx' /* a\n b */ text\n", nil},
 		{"unterminated block comment", "import A from '/snippets/a.mdx' /* never closed\n", nil},
 		{"malformed attributes", "import A from '/snippets/a.mdx' with care\n", nil},
+		{"attribute without a value", "import A from '/snippets/a.mdx' with { type }\n", nil},
+		{"attribute value not a string", "import A from '/snippets/a.mdx' with { type: json }\n", nil},
+		{"attribute key not a name", "import A from '/snippets/a.mdx' with { 1: 'json' }\n", nil},
+		{"unclosed attributes", "import A from '/snippets/a.mdx' with { type: 'json'\n", nil},
 		{"not the keyword", "imports A from '/snippets/a.mdx'\nimportA from '/snippets/a.mdx'\n", nil},
 		{"no whitespace after the keyword", "import{A} from '/snippets/a.mdx'\n", nil},
 		{"empty specifier", "import A from ''\n", nil},
@@ -141,6 +154,7 @@ func TestImportRecognizerAgreement(t *testing.T) {
 		"import A from '/snippets/shared.mdx'; <A />\n\n# H\n",
 		"import A from '/snippets/shared.mdx'; import B from '/snippets/other.mdx' /* x\n */\n\n# H\n<A /><B />\n",
 		"import A from '/snippets/shared.mdx' and prose\nimport B from '/snippets/other.mdx';;\n\n# H\n",
+		"import A from '/snippets/shared.mdx'; export const meta = {\n  title: 'x',\n}\n\n# H\n<A />\n",
 		"{/*\nimport C from '/snippets/other.mdx'\n*/}\nimport A from '/snippets/shared.mdx'\n\n# H\n",
 		"---\ntitle: x\n---\n\nimport {\n  A, // a\n  B as C,\n} from '/snippets/shared.mdx' // both\n\n# H\n<C />\n",
 		"```mdx\nimport D from '/snippets/other.mdx'\n```\n\nimport A from '/snippets/shared.mdx'\n",

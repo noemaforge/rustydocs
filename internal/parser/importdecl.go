@@ -34,25 +34,27 @@ type importDeclaration struct {
 // import clause — a default binding, a namespace import (* as NS), named
 // imports ({ A, B as C, "d-e" as D }), or a default binding followed by one of
 // the latter two — then "from" and a quoted module specifier, optionally
-// followed by import attributes (with { type: "json" }, or the older assert
-// form) starting on the specifier's line. Whitespace, newlines and JavaScript
-// comments may appear between tokens, so a statement may span lines.
+// followed by import attributes (with { type: "json" }) starting on the
+// specifier's line. Whitespace, newlines and JavaScript comments may appear
+// between tokens, so a statement may span lines.
 //
 // The text after the statement on its last line is held to what MDX itself
-// accepts there. MDX parses a line that starts with "import" as JavaScript and
-// rejects the page unless that JavaScript is nothing but import and export
-// declarations; anything else on the line is a compile error. Allowed, in this
-// order: spaces, tabs and /* block */ comments (which may continue onto later
-// lines; the declaration then ends on the comment's closing line), at most one
-// ";" terminating the statement, more blanks and block comments, then either
-// the line end, a // line comment running to the line end, or — after the
-// ";" only, since without one two statements on a line are a syntax error —
-// another import declaration, held to the same rule. Every declaration of such
-// a chain is recognized, or none is. Everything else (prose, JSX, a second
-// ";", which is an empty statement MDX rejects, or an export declaration
-// sharing the line) leaves the line unrecognized: it stays visible section
-// text and binds nothing, rather than an ambiguous line swallowing rendered
-// content or binding names the page may not import.
+// accepts there (micromark-extension-mdxjs-esm): a line that starts with
+// "import " opens an ESM block that acorn parses, and the page fails to compile
+// unless every statement in it is an import or export declaration. Allowed, in
+// this order: spaces, tabs and /* block */ comments (which may continue onto
+// later lines; the declaration then ends on the comment's closing line), at
+// most one ";" terminating the statement, more blanks and block comments, then
+// either the line end, a // line comment running to the line end, or — after
+// the ";" only, since without one two statements on a line are a syntax error
+// — another import declaration held to the same rule, or an export
+// declaration. Every declaration of such a chain is recognized, or none is. An
+// export is not parsed: the rest of its line is masked with the import, and
+// any later line it continues onto stays text, as a standalone export always
+// does. Everything else — prose, JSX, a second ";" (an empty statement, which
+// MDX rejects) — leaves the line unrecognized: it stays visible section text
+// and binds nothing, rather than a line MDX would not compile, or a plain
+// Markdown page's prose, swallowing rendered content or binding names.
 //
 // A declaration is also not recognized when it starts inside fenced code (an
 // example, not an import) or when its statement overlaps Markdown inline code
@@ -126,6 +128,12 @@ func importLine(src string, i int) ([]importDeclaration, bool) {
 		}
 		if p == len(src) || src[p] == '\n' {
 			d.end = p
+			return append(decls, d), true
+		}
+		if terminated && hasJSWord(src, p, "export") {
+			// An export declaration is ESM too and renders nothing; it is not
+			// parsed, so the rest of the line is taken as its text.
+			d.end = p + strings.IndexByte(src[p:]+"\n", '\n')
 			return append(decls, d), true
 		}
 		if !terminated || !hasJSWord(src, p, "import") {
@@ -311,12 +319,13 @@ func (l *jsLexer) namedImports(bindings *[]string) bool {
 	return true
 }
 
-// importAttributes consumes import attributes — with { type: "json" }, or the
-// older assert form — when their keyword is on the specifier's line. It
-// reports false only for a malformed attribute list.
+// importAttributes consumes import attributes, with { type: "json" }, when
+// their keyword is on the specifier's line. It reports false only for a
+// malformed attribute list. The older assert form is not accepted: MDX's
+// parser, acorn, does not accept it either.
 func (l *jsLexer) importAttributes() bool {
 	p, ok := skipJSSpace(l.src, l.pos, false)
-	if !ok || (!hasJSWord(l.src, p, "with") && !hasJSWord(l.src, p, "assert")) {
+	if !ok || !hasJSWord(l.src, p, "with") {
 		return true
 	}
 	l.pos = p

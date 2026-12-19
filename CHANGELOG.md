@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `review --agent-context` missed MDX import edits when the import line
+  carried a comment, such as `import A from '/snippets/a.mdx' // shared note`,
+  or held a second import after a `;`. Retargeting such an import now sets
+  `imports_changed` and touches the sections that use the binding by
+  `import_changed`. Before, the line was read as `(preamble)` text and those
+  sections were reported untouched. Scans, `review.json` and
+  `comparison.json` no longer report such a line as a `(preamble)` section.
+  The import map and import masking now share one recognizer, so they agree
+  on which lines are imports. After a declaration, the line may hold what MDX
+  accepts there: blanks, block comments, one `;`, a line comment and, after
+  the `;`, another import or an `export`. Any other text, such as JSX, prose
+  or a second `;`, makes the line ordinary page text that binds nothing.
+  Imports inside MDX comments and inline code are page text too.
+- An MDX import on the line after a side-effect import with no semicolon, such
+  as `import '/snippets/s.css'` followed by `import A from '/snippets/a.mdx'`,
+  was ignored, so `<A />` was treated as an unimported component. It is now
+  recognized: the snippet's date folds into the section that uses it, and a
+  missing target counts as an unresolved reference. This affected scans and
+  `review` since the import map was added in 0.5.0 (#68).
+
 ## [0.9.0] - 2026-12-19
 
 ### Added

@@ -186,7 +186,13 @@ One entry per selected page.
   and an import removal never touches a section by `removed_lines`. The
   sections the edit reaches are touched by `import_changed` instead, and an
   edit that reaches none, such as one on a page of only imports, is reported
-  here alone.
+  here alone. An import declaration is a line that starts with `import` and
+  parses as one, possibly continuing over several lines. After the
+  declaration, its last line may hold only what MDX accepts there: blanks,
+  `/* … */` comments, one `;`, a `//` comment and, after the `;`, another
+  import declaration or an `export`. A line with anything else after the
+  import, such as JSX or prose, is page text and binds nothing, as is an
+  import inside fenced code, inline code or an MDX `{/* … */}` comment.
 - `touched_sections`: head sections the change reached.
 - `untouched_sections`: the other head sections of the same page. They are
   included because an edit in one section often leaves older text elsewhere

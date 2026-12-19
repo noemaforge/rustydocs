@@ -601,7 +601,7 @@ func TestAgentContextImportEdits(t *testing.T) {
 }
 
 // An import declaration carrying trailing text MDX accepts — a comment, a
-// ";" then a comment, a second declaration — is still an import
+// ";" then a comment, a second declaration, an export — is still an import
 // declaration: retargeting it sets imports_changed and touches only the
 // sections using a binding it changed, by import_changed, and the line is
 // never a "(preamble)". The declaration also counts when it follows a
@@ -634,6 +634,9 @@ func TestAgentContextImportTrailingText(t *testing.T) {
 		{"docs/two-statements.mdx",
 			"import A from '/snippets/a.mdx'; import B from '/snippets/b.mdx' // both\n",
 			"import A from '/snippets/c.mdx'; import B from '/snippets/b.mdx' // both\n"},
+		{"docs/export.mdx",
+			"import A from '/snippets/a.mdx'; export const meta = { shared: true }\nimport B from '/snippets/b.mdx'\n",
+			"import A from '/snippets/c.mdx'; export const meta = { shared: true }\nimport B from '/snippets/b.mdx'\n"},
 		{"docs/side-effect.mdx",
 			"import '/snippets/s.css'\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n",
 			"import '/snippets/s.css'\nimport A from '/snippets/c.mdx'\nimport B from '/snippets/b.mdx'\n"},
