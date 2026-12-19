@@ -66,18 +66,22 @@ func maskImportDeclarations(content string, decls []importDeclaration) (string, 
 }
 
 // enrichChunks attaches heading identities, own-content hashes and located references.
-// decls are original's import declarations, read when rp has an import map.
-func enrichChunks(chunks []Chunk, original string, decls []importDeclaration, rp *ReusablePatterns) {
+// page is original as MDX reads it, read when rp has an import map.
+//
+// Fences are read once, on the whole page: a chunk read alone loses the
+// frontmatter, MDX comments and code lines around it, so a fence a comment
+// opens could hide the references after it.
+func enrichChunks(chunks []Chunk, original string, page mdxReading, rp *ReusablePatterns) {
 	lines := strings.Split(original, "\n")
 	own := original
 	if rp != nil && rp.importMap {
-		own, _ = maskImportDeclarations(original, decls)
+		own, _ = maskImportDeclarations(original, page.decls)
 	}
 	ownLines := strings.Split(own, "\n")
 	referenceContent := own
 	if rp != nil && (rp.capabilities.MaskFencedChunking || rp.capabilities.SkipFencedCaptures) {
 		masked := []byte(referenceContent)
-		for _, span := range fencedSpansFor(referenceContent, fenceRules{mdxComments: rp.importMap}) {
+		for _, span := range fencedSpansFor(referenceContent, page.fenceRules(rp.importMap)) {
 			for i := span[0]; i < span[1]; i++ {
 				if masked[i] != '\n' {
 					masked[i] = ' '
@@ -121,20 +125,28 @@ func enrichChunks(chunks []Chunk, original string, decls []importDeclaration, rp
 			continue
 		}
 		c.Fingerprint = Fingerprint(strings.Join(ownLines[start:end], "\n"))
-		c.Dependencies = FindDependencies(strings.Join(referenceLines[start:end], "\n"), c.StartLine, rp)
-		// Retain preexisting capture semantics while chunking always masks fences.
-		c.Reusables = FindReusables(strings.Join(referenceLines[start:end], "\n"), rp)
+		// The text is masked already; reading its fences again, without
+		// the page around it, would only lose context.
+		c.Dependencies = findDependencies(strings.Join(referenceLines[start:end], "\n"), c.StartLine, rp, false)
+		c.Reusables = findReusables(strings.Join(referenceLines[start:end], "\n"), rp, false)
 	}
 }
 
 // FindDependencies locates rendered reference captures while retaining their original spelling.
+// content is read on its own: a fence in it hides what follows.
 func FindDependencies(content string, startLine int, rp *ReusablePatterns) []Dependency {
+	return findDependencies(content, startLine, rp, true)
+}
+
+// findDependencies is FindDependencies; readFences false means content's
+// fences are masked already.
+func findDependencies(content string, startLine int, rp *ReusablePatterns, readFences bool) []Dependency {
 	out := []Dependency{}
 	if rp == nil {
 		rp = DefaultReusablePatterns()
 	}
 	var fences [][2]int
-	if rp.capabilities.SkipFencedCaptures {
+	if readFences && rp.capabilities.SkipFencedCaptures {
 		fences = fencedSpansFor(content, fenceRules{mdxComments: rp.importMap})
 	}
 	seen := map[string]bool{}
@@ -157,6 +169,9 @@ func FindDependencies(content string, startLine int, rp *ReusablePatterns) []Dep
 			seen[key] = true
 			before := content[:m[2]]
 			col := m[2] - strings.LastIndex(before, "\n")
+			if startLine == 1 && !strings.Contains(before, "\n") && strings.HasPrefix(content, "\ufeff") {
+				col -= len("\ufeff") // a byte order mark is no part of the line's text
+			}
 			out = append(out, Dependency{Reference: ref, Line: startLine + strings.Count(before, "\n"), Column: col, Files: []DependencyFile{}})
 		}
 	}

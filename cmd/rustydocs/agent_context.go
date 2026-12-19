@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"flag"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -184,33 +185,78 @@ func agentReview(in agentContextInput) (*git.Review, error) {
 // on, how many lines at its top are frontmatter or the blank lines after it,
 // so the agent context can tell a frontmatter edit from a body edit, and,
 // under an import map, which lines are import declarations and which names
-// the changed declarations bind. Only those sides are read.
+// the changed declarations bind. Under an import map a changed page's two
+// sides are both read, since an edit outside the declarations can still
+// change what MDX reads as one (importDeclarationsDiffer); otherwise only
+// the sides the diff changed or removed lines on are.
 func setLeadLines(review *git.Review, f *git.ReviewFile, importMap bool) error {
 	bindings := map[string]bool{}
-	if len(f.RemovedLines) > 0 {
+	changed := len(f.RemovedLines) > 0 || len(f.ChangedLines) > 0
+	var baseLead, headLead parser.PageLeadInfo
+	if len(f.RemovedLines) > 0 || importMap && changed {
 		base, err := review.BaseContent(f)
 		if err != nil {
 			return err
 		}
-		lead := parser.PageLead(string(base), importMap)
-		f.BaseLeadLines = lead.Lines
-		f.BaseImportLines = importLines(lead, f.RemovedLines, bindings)
+		baseLead = parser.PageLead(string(base), importMap)
+		if len(f.RemovedLines) > 0 {
+			f.BaseLeadLines = baseLead.Lines
+			f.BaseImportLines = importLines(baseLead, f.RemovedLines, bindings)
+		}
 	}
-	if len(f.ChangedLines) > 0 {
+	if len(f.ChangedLines) > 0 || importMap && changed {
 		head, err := review.HeadContent(f)
 		if err != nil {
 			return err
 		}
-		lead := parser.PageLead(string(head), importMap)
-		f.HeadLeadLines = lead.Lines
-		f.HeadImportLines = importLines(lead, f.ChangedLines, bindings)
+		headLead = parser.PageLead(string(head), importMap)
+		if len(f.ChangedLines) > 0 {
+			f.HeadLeadLines = headLead.Lines
+			f.HeadImportLines = importLines(headLead, f.ChangedLines, bindings)
+		}
 	}
+	f.ImportDeclarationsChanged = importMap && changed && importDeclarationsDiffer(baseLead.Imports, headLead.Imports, bindings)
 	f.ImportBindingsChanged = nil
 	for name := range bindings {
 		f.ImportBindingsChanged = append(f.ImportBindingsChanged, name)
 	}
 	slices.Sort(f.ImportBindingsChanged)
 	return nil
+}
+
+// importDeclarationsDiffer compares the import declarations MDX reads at the
+// merge base and at head, adds to bindings every name bound differently —
+// bound on one side only, or to another module — and reports whether the
+// two sides' declarations differ at all, a side-effect import included. A
+// change to the lines around a declaration can make MDX read it differently
+// without touching it: deleting the blank line above "import A …" makes it
+// a paragraph's text. Moving or reformatting a declaration changes nothing.
+func importDeclarationsDiffer(base, head []parser.ImportDeclaration, bindings map[string]bool) bool {
+	bound := func(decls []parser.ImportDeclaration) (map[string]string, map[string]int) {
+		names, signatures := map[string]string{}, map[string]int{}
+		for _, d := range decls {
+			for _, name := range d.Bindings {
+				if _, ok := names[name]; !ok {
+					names[name] = d.Specifier
+				}
+			}
+			signatures[d.Specifier+"\x00"+strings.Join(d.Bindings, "\x00")]++
+		}
+		return names, signatures
+	}
+	baseNames, baseSignatures := bound(base)
+	headNames, headSignatures := bound(head)
+	for name, spec := range baseNames {
+		if headSpec, ok := headNames[name]; !ok || headSpec != spec {
+			bindings[name] = true
+		}
+	}
+	for name := range headNames {
+		if _, ok := baseNames[name]; !ok {
+			bindings[name] = true
+		}
+	}
+	return !maps.Equal(baseSignatures, headSignatures)
 }
 
 // importLines returns the sorted, merged line ranges of lead's import

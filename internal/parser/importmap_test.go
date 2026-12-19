@@ -698,15 +698,15 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 		},
 		{
 			name: "even backslashes do not escape delimiter",
-			body: "Literal \\\\`{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\\\`{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "backslash does not escape closer inside code span",
-			body: "Literal `{/* inline \\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal `{/* inline \\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "escaped multi-run leaves remaining delimiter",
-			body: "Literal \\``{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\``{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 	}
 	for i, tc := range tests {
@@ -761,24 +761,27 @@ func TestCalculateSectionStaleness_FencedImportDoesNotRefresh(t *testing.T) {
 	}
 }
 
-// TestImportMap_FirstImportWins pins the tie-break the map documents. A page
-// that binds one name twice is invalid JavaScript, but the rule still has to be
-// deterministic — and "last wins" would let a trailing example or a stray
-// duplicate silently retarget a symbol.
-func TestImportMap_FirstImportWins(t *testing.T) {
+// TestImportMap_DuplicateBindingBindsNothing pins what a page that binds one
+// name twice gets: MDX's parser rejects the second declaration, so the page
+// does not compile and nothing on it is bound — no import can fold a date,
+// whichever came first. It used to keep the first import.
+func TestImportMap_DuplicateBindingBindsNothing(t *testing.T) {
 	ir := newImportRepo(t)
-	page := ir.page("guides/dup.mdx", `import Dup from "/snippets/shared.mdx";
-import Dup from "/snippets/other.mdx";
-
-<Dup />
-`)
-	info, res := ResolveReusable("Dup", page, ir.rp)
-	if res != ResolutionResolved || info == nil {
-		t.Fatalf("ResolveReusable(Dup) = %v %+v", res, info)
+	for i, body := range []string{
+		"import Dup from \"/snippets/shared.mdx\";\nimport Dup from \"/snippets/other.mdx\";\n\n<Dup />\n",
+		"import Dup from \"/snippets/shared.mdx\";\n\nimport { x as Dup } from \"/snippets/other.mdx\";\n\n<Dup />\n",
+		"import Dup from \"/snippets/shared.mdx\";\nexport const Dup = 1\n\n<Dup />\n",
+	} {
+		page := ir.page(fmt.Sprintf("guides/dup-%d.mdx", i), body)
+		if info, res := ResolveReusable("Dup", page, ir.rp); res != ResolutionSkipped {
+			t.Errorf("%q: ResolveReusable(Dup) = %v %+v, want skipped: MDX does not compile the page", body, res, info)
+		}
 	}
-	if !info.LastModified.Equal(ir.snippetDate) {
-		t.Errorf("Dup resolved to the date %s, want the first import's %s "+
-			"(the second import's is %s)", info.LastModified, ir.snippetDate, ir.otherDate)
+	// An export var may redeclare an earlier block's import, which MDX
+	// declares as a var.
+	page := ir.page("guides/dup-var.mdx", "import Dup from \"/snippets/shared.mdx\"\n\nexport var Dup = 1\n\n<Dup />\n")
+	if _, res := ResolveReusable("Dup", page, ir.rp); res != ResolutionResolved {
+		t.Errorf("ResolveReusable(Dup) = %v, want resolved", res)
 	}
 }
 

@@ -179,25 +179,25 @@ One entry per selected page.
   a frontmatter edit, even above the first section.
 - `imports_changed`: `true` when the diff changed or removed an MDX import
   declaration, at head or at the merge base, under a profile that maps
-  imports (Mintlify, Starlight, Docusaurus). The blank lines between the lead
-  and the first heading of a page whose only content there is imports count
-  as import lines too: no section covers them. An import line is never a
-  section's own text, so it is left out of every section's `changed_lines`
-  and an import removal never touches a section by `removed_lines`. The
-  sections the edit reaches are touched by `import_changed` instead, and an
-  edit that reaches none, such as one on a page of only imports, is reported
-  here alone. An import declaration is where MDX reads one: a line below the
-  frontmatter that starts at its first column with `import` and a space,
-  does not continue a paragraph, and parses as a declaration, possibly
-  continuing over several lines; later lines of the same import or export
-  block may be indented. After the declaration, its last line may hold only
-  what MDX accepts there: blanks, `/* … */` comments, one `;`, a `//`
-  comment and, after the `;`, another import declaration or an `export`.
-  Anything else after the import, such as JSX or prose, import attributes
-  (`with { … }`), or an import line MDX renders as text — indented, inside a
-  list item, block quote, JSX element or MDX `{/* … */}` comment, directly
-  under a paragraph line, or in fenced code — is page text and binds
-  nothing.
+  imports (Mintlify, Starlight, Docusaurus), or when an edit elsewhere on the
+  page changed which declarations MDX reads: deleting the blank line above
+  an import makes it paragraph text, and text that MDX cannot compile in an
+  import block unbinds every import on the page. Moving or reformatting a
+  declaration without changing what it binds sets nothing by itself. The
+  blank lines between the lead and the first heading of a page whose only
+  content there is imports count as import lines too: no section covers
+  them. An import line is never a section's own text, so it is left out of
+  every section's `changed_lines` and an import removal never touches a
+  section by `removed_lines`. The sections the edit reaches are touched by
+  `import_changed` instead, and an edit that reaches none, such as one on a
+  page of only imports, is reported here alone. An import declaration is
+  where MDX reads one, approximately: a line below the frontmatter that
+  starts at its first column with `import` and a space and does not continue
+  a paragraph, list item, block quote, JSX element or MDX comment, or a
+  later statement of the same import or export block, which runs to a blank
+  line. A page whose import or export blocks MDX rejects — JSX or prose run
+  into the block, import attributes (`with { … }`), a name declared or
+  exported twice, two default exports — binds nothing at all.
 - `touched_sections`: head sections the change reached.
 - `untouched_sections`: the other head sections of the same page. They are
   included because an edit in one section often leaves older text elsewhere
@@ -236,7 +236,8 @@ Each touched or untouched section has these fields.
       `frontmatter_changed` or `imports_changed` and touches no section.
     - `import_changed`: the section uses a name, such as `A` in `<A />`,
       bound by an import declaration the diff changed at head or removed at
-      the merge base, and its comparison does not show its dependencies
+      the merge base, or bound differently at the two sides, and its
+      comparison does not show its dependencies
       unchanged (it is not a `matched` or `renamed` comparison with
       `unchanged` or `direct`). Without a comparison, using the name is
       enough. Retargeting `import A from "/snippets/a.mdx"` touches the

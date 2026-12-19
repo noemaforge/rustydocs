@@ -254,8 +254,12 @@ func TestImportDeclarations_DeclarationTextOpensNoProseSpan(t *testing.T) {
 			[]declView{a(2), b(3)}},
 		{"prose spans after a declaration", "import A from '/snippets/a.mdx' // `\n\nUse `\nimport B from '/snippets/b.mdx'\n` here.\n",
 			[]declView{a(1)}},
-		{"fence after a declaration with a backtick", "import A from '/snippets/a.mdx' // `\n```mdx\nimport B from '/snippets/b.mdx'\n```\n",
+		{"fence after a declaration with a backtick", "import A from '/snippets/a.mdx' // `\n\n```mdx\nimport B from '/snippets/b.mdx'\n```\n",
 			[]declView{a(1)}},
+		// With no blank line, the fence is in the ESM block: MDX does not
+		// compile the page, and nothing is bound.
+		{"fence in a declaration's block", "import A from '/snippets/a.mdx' // `\n```mdx\nimport B from '/snippets/b.mdx'\n```\n",
+			nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := viewDecls(importDeclarations(tc.content)); !reflect.DeepEqual(got, tc.want) {

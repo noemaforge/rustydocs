@@ -130,20 +130,23 @@ func ParseReviewSections(content string, linesInfo []git.LineInfo, rp *ReusableP
 
 func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, review bool, rp *ReusablePatterns) (chunks []Chunk) {
 	original := strings.ReplaceAll(content, "\r\n", "\n")
-	// The page's declarations are read once, for masking here and for the
-	// sections' own text in enrichChunks.
-	var decls []importDeclaration
-	if rp != nil && rp.importMap {
-		decls = importDeclarations(original)
+	// Under an import map the page is read once as MDX reads it: its
+	// declarations, masked here and in the sections' own text in
+	// enrichChunks, and the lines MDX reads as code, where no fence or
+	// heading starts.
+	var page mdxReading
+	importMap := rp != nil && rp.importMap
+	if importMap {
+		page = readMDX(original)
 	}
-	defer func() { enrichChunks(chunks, original, decls, rp) }()
+	defer func() { enrichChunks(chunks, original, page, rp) }()
 	// Normalize CRLF so Windows line endings don't leave a trailing \r in
 	// section titles or content. Line counts are unchanged (split is still on
 	// "\n"), so git-blame line-number alignment is preserved.
-	content = maskFencedLines(original, rp != nil && rp.importMap)
-	if rp != nil && rp.importMap {
+	content = maskFencedLines(original, page.fenceRules(importMap))
+	if importMap {
 		var ignored map[int]bool
-		content, ignored = maskImportDeclarations(content, decls)
+		content, ignored = maskImportDeclarations(content, page.decls)
 		kept := make([]git.LineInfo, 0, len(linesInfo))
 		for _, line := range linesInfo {
 			if !ignored[line.LineNumber] {
@@ -170,6 +173,9 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 	var headers []header
 
 	for i := frontmatterLines(contentLines); i < len(contentLines); i++ {
+		if page.isCode(i + 1) {
+			continue // JavaScript or JSX: "# x" there is no heading
+		}
 		if match := headerPattern.FindStringSubmatch(contentLines[i]); match != nil {
 			level := len(match[1])
 			title := strings.TrimSpace(match[2])
@@ -225,7 +231,7 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 
 			// Find reusables in this section
 			sectionContent := strings.Join(contentLines[h.lineNum-1:endLine], "\n")
-			reusables := FindReusables(sectionContent, rp)
+			reusables := findReusables(sectionContent, rp, false)
 
 			chunks = append(chunks, Chunk{
 				Title:     h.title,
@@ -244,15 +250,15 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 
 // maskFencedLines hides headings and references inside fenced code while
 // keeping nonblank fenced lines nonblank, so paragraph chunks retain their
-// blame history. content must already use "\n" line endings. Under an import
-// map (mdx), no fence opens inside an MDX comment.
+// blame history. content must already use "\n" line endings. Fences are read
+// by rules (mdxReading.fenceRules).
 //
 // Fences start after the frontmatter, so masking never changes a frontmatter
 // line: frontmatterLines reads the same block on the masked text as on the
 // original, which is what lets section parsing read it from either.
-func maskFencedLines(content string, mdx bool) string {
+func maskFencedLines(content string, rules fenceRules) string {
 	masked := []byte(content)
-	for _, span := range fencedSpansFor(content, fenceRules{mdxComments: mdx}) {
+	for _, span := range fencedSpansFor(content, rules) {
 		lineHasContent := false
 		for i := span[0]; i < span[1]; i++ {
 			if masked[i] == '\n' {
@@ -283,22 +289,22 @@ func maskFencedLines(content string, mdx bool) string {
 // is never counted as lead.
 func LeadLines(content string, importMap bool) int {
 	original := strings.ReplaceAll(content, "\r\n", "\n")
-	var decls []importDeclaration
+	var page mdxReading
 	if importMap {
-		decls = importDeclarations(original)
+		page = readMDX(original)
 	}
-	return leadLines(original, decls, importMap)
+	return leadLines(original, page, importMap)
 }
 
-// leadLines is LeadLines for CRLF-normalized content whose declarations,
-// under an import map, have been read already.
-func leadLines(original string, decls []importDeclaration, importMap bool) int {
-	content := maskFencedLines(original, importMap)
+// leadLines is LeadLines for CRLF-normalized content that, under an import
+// map, has been read already.
+func leadLines(original string, page mdxReading, importMap bool) int {
+	content := maskFencedLines(original, page.fenceRules(importMap))
 	lines := pageLines(content)
 	start := frontmatterLines(lines)
 	body := lines[start:]
 	if importMap {
-		masked, _ := maskImportDeclarations(content, decls)
+		masked, _ := maskImportDeclarations(content, page.decls)
 		body = pageLines(masked)[start:]
 	}
 	if !hasContent(body) {
@@ -319,6 +325,8 @@ func leadLines(original string, decls []importDeclaration, importMap bool) int {
 type ImportDeclaration struct {
 	StartLine, EndLine int
 	Bindings           []string
+	// Specifier is the module specifier, as written between the quotes.
+	Specifier string
 }
 
 // PageLeadInfo describes the top of a page for review. Lines is LeadLines.
@@ -341,12 +349,12 @@ func PageLead(content string, importMap bool) PageLeadInfo {
 		return PageLeadInfo{Lines: LeadLines(content, false)}
 	}
 	content = strings.ReplaceAll(content, "\r\n", "\n")
-	decls := importDeclarations(content)
-	lead := PageLeadInfo{Lines: leadLines(content, decls, true)}
-	for _, d := range decls {
-		lead.Imports = append(lead.Imports, ImportDeclaration{StartLine: d.startLine, EndLine: d.endLine, Bindings: d.bindings})
+	page := readMDX(content)
+	lead := PageLeadInfo{Lines: leadLines(content, page, true)}
+	for _, d := range page.decls {
+		lead.Imports = append(lead.Imports, ImportDeclaration{StartLine: d.startLine, EndLine: d.endLine, Bindings: d.bindings, Specifier: d.specifier})
 	}
-	masked, ignored := maskImportDeclarations(maskFencedLines(content, true), decls)
+	masked, ignored := maskImportDeclarations(maskFencedLines(content, page.fenceRules(true)), page.decls)
 	lines := pageLines(masked)
 	physical := len(lines)
 	if strings.HasSuffix(masked, "\n") {
@@ -357,7 +365,7 @@ func PageLead(content string, importMap bool) PageLeadInfo {
 	for stop < physical && strings.TrimSpace(lines[stop]) == "" {
 		stop++
 	}
-	if stop < physical && !headerPattern.MatchString(lines[stop]) {
+	if stop < physical && (!headerPattern.MatchString(lines[stop]) || page.isCode(stop+1)) {
 		return lead
 	}
 	for line := start + 1; line <= stop; line++ {
@@ -437,7 +445,7 @@ func parsePreamble(contentLines []string, linesInfo []git.LineInfo, firstHeaderL
 		StartLine: startLine,
 		EndLine:   end,
 		Lines:     chunkLines,
-		Reusables: FindReusables(strings.Join(preambleLines, "\n"), rp),
+		Reusables: findReusables(strings.Join(preambleLines, "\n"), rp, false),
 		IsHeader:  false,
 	}}
 }
@@ -479,7 +487,7 @@ func parseHeaderless(contentLines []string, linesInfo []git.LineInfo, rp *Reusab
 		StartLine: startLine,
 		EndLine:   endLine,
 		Lines:     chunkLines,
-		Reusables: FindReusables(strings.Join(contentLines[sliceStart:endLine], "\n"), rp),
+		Reusables: findReusables(strings.Join(contentLines[sliceStart:endLine], "\n"), rp, false),
 		IsHeader:  false,
 	}}
 }
@@ -611,7 +619,7 @@ func parseParagraphs(contentLines []string, linesInfo []git.LineInfo, parentTitl
 			StartLine: startLine,
 			EndLine:   endLine,
 			Lines:     chunkLines,
-			Reusables: FindReusables(strings.Join(contentLines, "\n"), rp),
+			Reusables: findReusables(strings.Join(contentLines, "\n"), rp, false),
 		})
 	}
 
@@ -633,7 +641,7 @@ func createParagraphChunk(contentLines []string, linesInfo []git.LineInfo, start
 	}
 
 	chunkContent := strings.Join(contentLines[start:end+1], "\n")
-	reusables := FindReusables(chunkContent, rp)
+	reusables := findReusables(chunkContent, rp, false)
 
 	// Check if this paragraph starts with a header
 	title := fmt.Sprintf("%s (L%d)", parentTitle, startLine)

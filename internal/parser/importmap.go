@@ -111,9 +111,8 @@ func (rp *ReusablePatterns) importsFor(sourceFile string) map[string]importTarge
 // on the page is out of scope, which is the same answer as a page with no
 // imports.
 //
-// The first import of a symbol wins, mirroring how the analyzer keys reusables
-// by their first occurrence; a page that binds the same name twice is invalid
-// JavaScript anyway.
+// A page that binds one name twice does not compile, and binds nothing
+// (importDeclarations); the first import of a symbol is kept regardless.
 func (rp *ReusablePatterns) buildImportMap(sourceFile string) map[string]importTarget {
 	out := make(map[string]importTarget)
 	if sourceFile == "" {
@@ -180,6 +179,11 @@ type fenceRules struct {
 	// anyIndent: a fence line may be indented any amount, as in MDX. Only
 	// import recognition sets it; section parsing keeps CommonMark's limit.
 	anyIndent bool
+	// code holds line ranges MDX reads as JavaScript or JSX (mdxReading's
+	// code): no fence opens or closes on a range's later lines. Its first
+	// line is read, as import recognition reads it, before it is known to
+	// start code.
+	code [][2]int
 }
 
 // A container prefix is consumed on the opening line and then required on
@@ -300,10 +304,20 @@ func fencedSpans(content string) [][2]int {
 
 func fencedSpansFor(content string, rules fenceRules) [][2]int {
 	ft := newFenceTracker(rules)
-	for pos := frontmatterByteEnd(content); pos < len(content); {
+	body := frontmatterByteEnd(content)
+	line, code := 1+strings.Count(content[:body], "\n"), rules.code
+	for pos := body; pos < len(content); {
+		for len(code) > 0 && code[0][1] < line {
+			code = code[1:]
+		}
 		eol := lineEnd(content, pos)
 		next := min(eol+1, len(content))
-		pos, _ = ft.line(content, pos, eol, next)
+		resume := next
+		if len(code) == 0 || line <= code[0][0] || line > code[0][1] {
+			resume, _ = ft.line(content, pos, eol, next)
+		}
+		line += strings.Count(content[pos:resume], "\n")
+		pos = resume
 	}
 	return ft.finish(len(content))
 }

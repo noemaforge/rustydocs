@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -28,84 +29,84 @@ type importDeclaration struct {
 // (parseChunks, enrichChunks, LeadLines) and review's import lines (PageLead)
 // all read its answer, so the lines a page's imports occupy and the names they
 // bind cannot disagree: a line is either a declaration everywhere or nowhere.
-// Each of those reads a page's declarations once.
+// Each of those reads a page once (readMDX).
 //
-// A declaration is recognized where MDX (micromark-extension-mdxjs-esm, as in
-// @mdx-js/mdx 3.1.1) reads ESM. An ESM block starts with a line that begins
-// at column one with "import " or "export " — the keyword and a space — and
-// runs to the next blank line, or past it while its JavaScript is still open
-// (esmLexer). It starts only where the line before leaves nothing to continue
-// (flowState): ESM cannot interrupt a paragraph, so an import line after a
-// paragraph line is text, as is one inside a block quote or list item (not at
-// column one, or continuing the item's paragraph), inside a JSX tag or an MDX
-// expression such as a {/* comment */}, inside fenced code, or indented. A
-// heading, fence, thematic break, empty block quote or list item, or a line
-// holding only JSX tags and expressions leaves the next line free to start
-// one. Within a block, a later line that begins, after whitespace, with
-// "import" and any ECMAScript whitespace or a newline is a declaration as
-// well, as JavaScript reads it.
+// It follows how MDX (micromark-extension-mdxjs-esm with acorn, as in
+// @mdx-js/mdx 3.1.1) reads ESM, approximately and failing closed. An ESM block
+// starts with a line that begins at column one with "import " or "export "
+// where the line before leaves nothing to continue (flowState): not inside a
+// paragraph, block quote or list item, fenced code, a JSX tag or expression
+// spanning lines, or an MDX comment. It runs to the next blank line, or past
+// it while its JavaScript is still open (esmLexer) or exports a name nothing
+// declared yet. Every statement in the block must be an import or export
+// declaration; a declaration must parse as an ECMAScript import (a
+// side-effect import, or a default, namespace or named import clause, then
+// "from" and a quoted specifier; whitespace, newlines and comments may sit
+// between tokens; import attributes are rejected, as acorn at ecmaVersion
+// 2024 rejects them), and an import may follow other statements on its line.
 //
-// The declaration must parse as an ECMAScript import declaration: a
-// side-effect import (import "x"), or an import clause — a default binding, a
-// namespace import (* as NS), named imports ({ A, B as C, "d-e" as D }), or a
-// default binding followed by one of the latter two — then "from" and a quoted
-// module specifier. Whitespace, newlines and JavaScript comments may appear
-// between tokens, so a statement may span lines. Import attributes
-// (with { type: "json" }) are not accepted: MDX's parser, acorn at ecmaVersion
-// 2024, rejects them.
-//
-// The text after the statement on its last line is held to what MDX accepts
-// there, since every statement of an ESM block must be an import or export
-// declaration. Allowed, in this order: spaces, tabs and /* block */ comments
-// (which may continue onto later lines; the declaration then ends on the
-// comment's closing line), at most one ";" terminating the statement, more
-// blanks and block comments, then either the line end, a // line comment
-// running to the line end, or — after the ";", or after a U+2028 or U+2029
-// that ends the statement as a JavaScript line terminator — another import
-// declaration held to the same rule, or an export declaration. Every
-// declaration of such a chain is recognized, or none is. An export is not
-// parsed: the rest of its line is masked with the import, and any later line
-// it continues onto stays text, as a standalone export always does.
-// Everything else — prose, JSX, a second ";" (an empty statement, which MDX
-// rejects) — leaves the line unrecognized: it stays visible section text and
-// binds nothing, rather than a line MDX would not compile swallowing rendered
-// content or binding names.
+// The block is read by a token-level JavaScript lexer, not a parser. When it
+// finds what acorn would reject — prose or JSX after a declaration, a
+// statement that is neither import nor export, an empty statement, a
+// duplicate binding, an exported name nothing declares, an unclosed literal —
+// MDX would not compile the page, so the page binds nothing at all and none
+// of its lines is read as code: a declaration above the line that breaks the
+// block is not trusted either. The lexer cannot catch every error acorn
+// raises; where it misses one, the page binds what it declares, as a page
+// that compiled would. Errors outside ESM (a malformed JSX tag or
+// expression) are not detected and do not change what is bound.
 //
 // The scan starts after the frontmatter, by the rule section parsing uses
-// (frontmatterLines), so an indented YAML block scalar that reads like an
-// import binds nothing; and a byte order mark at offset 0 is not part of the
-// first line, so a page saved with one keeps its first-line import. Fences are
-// read as MDX reads them (fenceRules): a fence line may be indented any
-// amount, and none opens inside an MDX comment, an ESM block or a JSX tag
-// spanning lines, whose lines are never given to the fenceTracker.
+// (frontmatterLines), and a byte order mark at offset 0 is not part of the
+// first line. Fences are read as MDX reads them (fenceRules): a fence line
+// may be indented any amount, and none opens on a line MDX reads as code.
 //
 // The cost is linear in the page: each line is read once, a construct that
-// spans lines is read once and skipped, and block-comment ends are indexed
-// once (jsText).
+// spans lines is read once and skipped, container nesting is read to at most
+// maxFlowDepth levels, and block-comment ends are indexed once (jsText).
 func importDeclarations(src string) []importDeclaration {
+	return readMDX(src).decls
+}
+
+// mdxReading is what readMDX reads of a page.
+type mdxReading struct {
+	decls []importDeclaration
+	// code holds the one-based, inclusive line ranges, ascending and
+	// disjoint, that MDX reads as JavaScript or JSX rather than Markdown:
+	// each ESM block it accepts, and each line of JSX tags and expressions
+	// (an MDX comment included) that runs over several lines.
+	code [][2]int
+}
+
+// isCode reports whether the one-based line is one MDX reads as code: a line
+// of an ESM block, or of JSX or an expression spanning lines.
+func (r mdxReading) isCode(line int) bool {
+	i := sort.Search(len(r.code), func(i int) bool { return r.code[i][1] >= line })
+	return i < len(r.code) && r.code[i][0] <= line
+}
+
+// fenceRules returns the rules section parsing reads fences by: under an
+// import map, none opens inside an MDX comment or on a line MDX reads as
+// code.
+func (r mdxReading) fenceRules(importMap bool) fenceRules {
+	return fenceRules{mdxComments: importMap, code: r.code}
+}
+
+// readMDX reads src's import declarations and code lines; see
+// importDeclarations.
+func readMDX(src string) mdxReading {
 	fences := newFenceTracker(fenceRules{mdxComments: true, anyIndent: true})
 	body := frontmatterByteEnd(src)
 	text := &jsText{src: src}
 	var (
-		out   []importDeclaration
-		state = flowStart
-		esm   esmLexer
+		out        mdxReading
+		state      = flowStart
+		block      *esmBlock
+		rejected   bool                // an ESM block MDX's parser rejects
+		imported   = map[string]bool{} // the names accepted blocks import
+		hasDefault bool                // an accepted block exports a default
 	)
 	line := 1 + strings.Count(src[:body], "\n")
-	// record adds a recognized chain and returns the offset of the line after it.
-	record := func(decls []importDeclaration, pos int) int {
-		for i := range decls {
-			d := &decls[i]
-			d.startLine = line + strings.Count(src[pos:d.start], "\n")
-			d.endLine = d.startLine + strings.Count(src[d.start:d.end], "\n")
-		}
-		out = append(out, decls...)
-		last := decls[len(decls)-1]
-		// An export ending the chain may open a bracket the block reads on.
-		esm.operand = false // a statement starts
-		esm.scan(src, last.coreEnd, last.end)
-		return lineEndAfter(src, last.end)
-	}
 	for pos := body; pos < len(src); {
 		next := lineEndAfter(src, pos)
 		start := pos
@@ -116,7 +117,7 @@ func importDeclarations(src string) []importDeclaration {
 		// A line of an ESM block is JavaScript, never a fence; every other
 		// line MDX reads as Markdown goes to the fence tracker.
 		resume := next
-		if state != flowESM {
+		if block == nil {
 			var fenced bool
 			if resume, fenced = fences.line(src, pos, eol, next); fenced {
 				state = flowStart
@@ -127,43 +128,61 @@ func importDeclarations(src string) []importDeclaration {
 		}
 		switch {
 		case isMarkdownBlank(src[start:eol]):
-			if state != flowESM || !esm.open() {
-				state, esm = flowStart, esmLexer{}
-			}
-		case state == flowESM:
-			// A line of the block: an import here is JavaScript's to read.
-			if p, ok := text.skipSpace(start, false); ok && esm.atTop() && hasJSWord(src, p, "import") {
-				if decls, ok := importLine(text, p); ok {
-					next = record(decls, pos)
-					break
+			if block != nil && !block.lex.open() {
+				switch block.verdict(imported, false) {
+				case blockAccepted:
+					// One default export per page: MDX takes it for the
+					// page's layout.
+					rejected = rejected || hasDefault && block.exportsDefault()
+					hasDefault = hasDefault || block.exportsDefault()
+					block.accept(&out, imported)
+					block = nil
+				case blockRejected:
+					rejected, block = true, nil
 				}
 			}
-			esm.scan(src, start, eol)
-		case !state.inParagraph() && strings.HasPrefix(src[start:], "import "):
-			if decls, ok := importLine(text, start); ok {
-				state, esm = flowESM, esmLexer{}
-				next = record(decls, pos)
-			} else {
-				// Not a declaration this recognizer reads: MDX could not
-				// compile the line, and it is kept as text.
-				state = flowParagraph
+			if block == nil {
+				state = flowStart
 			}
-		case !state.inParagraph() && strings.HasPrefix(src[start:], "export "):
-			state, esm = flowESM, esmLexer{}
-			esm.scan(src, start, eol)
+		case block != nil:
+			next = block.read(text, pos, start, eol, line)
+		case !state.inParagraph() && (strings.HasPrefix(src[start:], "import ") || strings.HasPrefix(src[start:], "export ")):
+			block = &esmBlock{startLine: line}
+			next = block.read(text, pos, start, eol, line)
 		default:
 			i := skipMarkdownSpace(src, start, eol)
+			exprEnd, closed := len(src), true
+			if src[i] == '{' {
+				if exprEnd, closed = mdxExpressionEnd(src, i, len(src)); !closed {
+					// An expression that never closes: MDX does not
+					// compile the page.
+					return mdxReading{}
+				}
+			}
 			if c := src[i]; c == '<' || c == '{' {
 				// JSX and expressions may span lines; what they hold is
 				// never a declaration. Either way the reading resumes after
 				// them, so no byte is read twice.
 				end, flow := mdxFlowEnd(src, i, len(src))
-				state = flowParagraph
-				if flow {
+				if c == '{' && !flow && hasBlankLine(src[i:exprEnd]) {
+					// Text after the expression makes it a paragraph's, and
+					// a paragraph ends at a blank line: the expression is
+					// cut off, and MDX does not compile the page.
+					return mdxReading{}
+				}
+				switch {
+				case flow:
 					state = flowStart
+				case state != flowContainerParagraph:
+					// Text: a paragraph, or a lazy line of one in a
+					// block quote or list item.
+					state = flowParagraph
 				}
 				if end > eol {
 					next = lineEndAfter(src, min(end, len(src)-1))
+					if flow {
+						out.code = append(out.code, [2]int{line, line + strings.Count(src[pos:end], "\n")})
+					}
 				}
 			} else {
 				state = classifyFlowLine(src, i, eol, state, i > start)
@@ -174,7 +193,176 @@ func importDeclarations(src string) []importDeclaration {
 		line += strings.Count(src[pos:next], "\n")
 		pos = next
 	}
+	if block != nil {
+		if block.verdict(imported, true) == blockAccepted && !(hasDefault && block.exportsDefault()) {
+			block.accept(&out, imported)
+		} else {
+			rejected = true
+		}
+	}
+	if rejected {
+		// MDX does not compile the page: nothing is bound, and every line
+		// is read as Markdown.
+		return mdxReading{}
+	}
 	return out
+}
+
+// esmBlock is an ESM block being read: its declarations are kept only if MDX
+// accepts the whole block.
+type esmBlock struct {
+	lex                 esmLexer
+	decls               []importDeclaration
+	startLine, lastLine int
+}
+
+// read reads the block's line at pos, on line number line, its text running
+// from start to eol, and returns the offset of the line after it — after the
+// last line of a declaration that spans lines.
+func (b *esmBlock) read(t *jsText, pos, start, eol, line int) int {
+	src := t.src
+	b.lex.lineStart = true
+	for p := start; ; {
+		b.lex.semicolon = -1
+		at, isImport := b.lex.scan(src, p, eol)
+		if b.lex.semicolon >= 0 && len(b.decls) > 0 {
+			// "import A from 'a' // note" then ";" on a later line: the
+			// ";" ends the declaration, which runs to it.
+			if d := &b.decls[len(b.decls)-1]; b.lex.semicolon >= d.end {
+				d.end = b.lex.semicolon + 1
+				d.endLine = line + strings.Count(src[pos:d.end], "\n")
+			}
+		}
+		if !isImport {
+			break
+		}
+		decls, ok := importLine(t, at)
+		if !ok {
+			// acorn rejects it: an import call or import.meta as a
+			// statement, attributes, or text after the declaration.
+			b.lex.invalid = true
+			b.lex.stmt, b.lex.export = stmtIn, exportExpression
+			p = at + len("import")
+			continue
+		}
+		for i := range decls {
+			d := &decls[i]
+			d.startLine = line + strings.Count(src[pos:d.start], "\n")
+			d.endLine = d.startLine + strings.Count(src[d.start:d.end], "\n")
+		}
+		b.decls = append(b.decls, decls...)
+		last := decls[len(decls)-1]
+		b.lex.endDeclaration()
+		b.lex.importEnd = true
+		// What follows the declaration on its line — a ";", comments, an
+		// export — is read as code; a comment may carry it to a later line.
+		p, eol = last.coreEnd, max(eol, lineEnd(src, last.end))
+	}
+	b.lastLine = line + strings.Count(src[pos:eol], "\n")
+	return lineEndAfter(src, eol)
+}
+
+// blockVerdict is what acorn makes of an ESM block that ends at a blank line
+// or at the end of the page.
+type blockVerdict uint8
+
+const (
+	blockAccepted blockVerdict = iota
+	blockRejected
+	// blockUndeclaredExport: acorn fails at the end of the input, on a local
+	// an export clause names and nothing declares, so MDX reads on past the
+	// blank line, whose later lines may declare it.
+	blockUndeclaredExport
+)
+
+// verdict judges the block: MDX accepts it if nothing in it is rejected, it
+// does not end open, where acorn fails at the end of the input, it declares
+// and exports no name twice and every local an export clause names is
+// declared. imported
+// holds the names the page's earlier blocks imported, which MDX declares to
+// acorn as vars.
+func (b *esmBlock) verdict(imported map[string]bool, eof bool) blockVerdict {
+	if b.lex.invalid || eof && b.lex.open() {
+		return blockRejected
+	}
+	names := append([]esmBinding(nil), b.lex.names...)
+	for _, d := range b.decls {
+		for _, name := range d.bindings {
+			names = append(names, esmBinding{name: name, lexical: true})
+		}
+	}
+	// A name declared lexically may not be declared again, in the block or
+	// as an earlier block's import; a var may be redeclared as a var.
+	lexical, vars := map[string]bool{}, map[string]bool{}
+	for _, n := range names {
+		if lexical[n.name] || n.lexical && (vars[n.name] || imported[n.name]) {
+			return blockRejected
+		}
+		if n.lexical {
+			lexical[n.name] = true
+		} else {
+			vars[n.name] = true
+		}
+	}
+	// No name may be exported twice.
+	exports := map[string]bool{}
+	for _, name := range b.lex.exportNames {
+		if exports[name] {
+			return blockRejected
+		}
+		exports[name] = true
+	}
+	for _, n := range b.lex.names {
+		if !n.exported {
+			continue
+		}
+		if exports[n.name] {
+			return blockRejected
+		}
+		exports[n.name] = true
+	}
+	for _, name := range b.lex.exported {
+		if !b.lex.namesUnknown && !lexical[name] && !vars[name] && !imported[name] {
+			if eof {
+				return blockRejected
+			}
+			return blockUndeclaredExport
+		}
+	}
+	return blockAccepted
+}
+
+// exportsDefault reports whether the block has a default export.
+func (b *esmBlock) exportsDefault() bool {
+	return slices.Contains(b.lex.exportNames, "default")
+}
+
+// hasBlankLine reports whether s holds a line of only spaces and tabs
+// between two line ends.
+func hasBlankLine(s string) bool {
+	for {
+		nl := strings.IndexByte(s, '\n')
+		if nl < 0 {
+			return false
+		}
+		s = s[nl+1:]
+		next := strings.IndexByte(s, '\n')
+		if next >= 0 && strings.Trim(s[:next], " \t\r") == "" {
+			return true
+		}
+	}
+}
+
+// accept adds the accepted block's declarations, names and lines to out and
+// imported.
+func (b *esmBlock) accept(out *mdxReading, imported map[string]bool) {
+	for _, d := range b.decls {
+		for _, name := range d.bindings {
+			imported[name] = true
+		}
+	}
+	out.decls = append(out.decls, b.decls...)
+	out.code = append(out.code, [2]int{b.startLine, b.lastLine})
 }
 
 // byteOrderMark returns the UTF-8 byte order mark s starts with, or "". Editors

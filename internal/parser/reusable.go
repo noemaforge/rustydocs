@@ -230,14 +230,21 @@ func DefaultReusablePatterns() *ReusablePatterns {
 }
 
 // FindReusables finds all reusable references in content using the given patterns.
+// content is read on its own: a fence in it hides what follows.
 func FindReusables(content string, rp *ReusablePatterns) []string {
+	return findReusables(content, rp, true)
+}
+
+// findReusables is FindReusables; readFences false means content's fences
+// are masked already.
+func findReusables(content string, rp *ReusablePatterns, readFences bool) []string {
 	if rp == nil {
 		rp = DefaultReusablePatterns()
 	}
 	var reusables []string
 	seen := make(map[string]bool)
 	var fences [][2]int
-	if rp.capabilities.SkipFencedCaptures {
+	if readFences && rp.capabilities.SkipFencedCaptures {
 		// Fenced content does not render, so references shown *as examples*
 		// must not be captured: for GitBook a fenced include is the shape of
 		// its documented examples, and for Starlight a fenced {% partial %}

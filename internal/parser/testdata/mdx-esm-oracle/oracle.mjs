@@ -1,8 +1,9 @@
 // oracle.mjs dir: reads every .mdx page in dir with @mdx-js/mdx 3.1.1 and writes
-// dir/mdx.json, the import declarations MDX read. Frontmatter (a closed ---/+++
+// dir/mdx.json, the import declarations MDX read, or the error that stopped
+// MDX parsing or compiling the page. Frontmatter (a closed ---/+++
 // block opening on line 1, rustydocs' rule) is blanked first, as remark-frontmatter
 // would consume it. Run with @mdx-js/mdx 3.1.1 and unist-util-visit installed.
-import {createProcessor} from '@mdx-js/mdx'
+import {compile, createProcessor} from '@mdx-js/mdx'
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs'
 import {visit} from 'unist-util-visit'
 const dir = process.argv[2]
@@ -31,6 +32,8 @@ for (const f of readdirSync(dir).filter(f => f.endsWith('.mdx')).sort()) {
       decls.push({line: s.loc.start.line, endLine: s.loc.end.line, spec: s.source.value, bindings: s.specifiers.map(x => x.local.name)})
     }
   })
+  // A page that parses may still not compile: two default exports, say.
+  try { await compile(text) } catch (e) { out[f] = {err: 'compile: ' + String(e.message).split('\n')[0]}; continue }
   out[f] = {decls}
 }
 writeFileSync(dir + '/mdx.json', JSON.stringify(out))

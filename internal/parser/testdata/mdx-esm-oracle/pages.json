@@ -11818,5 +11818,5419 @@
 ]
 }
 ]
+},
+{
+"name": "blocks/d00009",
+"page": "﻿{`\n# x\n`}\n",
+"imports": []
+},
+{
+"name": "blocks/d00020",
+"page": "export const n = 1\n- list\n- items\nexport const meta = {\n  title: 'x',\n}\n> quote\n",
+"imports": []
+},
+{
+"name": "blocks/d00022",
+"page": "~~~\n# fenced\n```\n  \nimport { C52 } from \"./b.mdx\"\nimport C53 from '@pkg/c' // c\n---\nimport * as C54 from './b.jsx'\n  \nexport var q = 1\n\nimport { C55 } from \"@pkg/c\"; /* c */\n> two words\n",
+"imports": []
+},
+{
+"name": "blocks/d00023",
+"page": "import C56 from '/snippets/b.mdx'\nimport { C57 } from \"./b.jsx\"; /* c */\n\nimport { C58 } from \"/snippets/a.mdx\"\nimport * as C59 from './a.jsx'\nimport { C60 } from \"/snippets/c.mdx\"; /* c */\n  \nexport function f(a) {\n  return a\n}\n  \nimport C61 from '/snippets/b.mdx' // c\nimport { C62 } from \"@pkg/c\"; /* c */\nimport {\n  C63,\n} from './a.mdx'; /* c */\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C56"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./b.jsx",
+"bindings": [
+"C57"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C58"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./a.jsx",
+"bindings": [
+"C59"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C60"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C61"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "@pkg/c",
+"bindings": [
+"C62"
+]
+},
+{
+"line": 14,
+"end_line": 16,
+"specifier": "./a.mdx",
+"bindings": [
+"C63"
+]
+}
+]
+},
+{
+"name": "blocks/d00024",
+"page": "import * as C64 from './a.mdx'\nimport C65 from './c.mdx';\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C64"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./c.mdx",
+"bindings": [
+"C65"
+]
+}
+]
+},
+{
+"name": "blocks/d00031",
+"page": "Some text.\n\nexport const t = `\n# Not a heading\n~~~\n`\n",
+"imports": []
+},
+{
+"name": "blocks/d00035",
+"page": "{`\n# x\n`}\nimport {\n  C93,\n} from '@pkg/b'\nimport * as C94 from './a.mdx'\nimport { C95 } from \"./c.mdx\";\n\nexport let v = 1; export let w = 2\n  \nexport const z95 = 1; import C96 from '/snippets/c.mdx'\n",
+"imports": [
+{
+"line": 4,
+"end_line": 6,
+"specifier": "@pkg/b",
+"bindings": [
+"C93"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./a.mdx",
+"bindings": [
+"C94"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./c.mdx",
+"bindings": [
+"C95"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C96"
+]
+}
+]
+},
+{
+"name": "blocks/d00040",
+"page": "---\ntitle: T\n---\n  \nSome text.\n",
+"imports": []
+},
+{
+"name": "blocks/d00047",
+"page": "﻿import { C122 } from \"@pkg/c\" // c\nimport C123 from '@pkg/c';\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/c",
+"bindings": [
+"C122"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/c",
+"bindings": [
+"C123"
+]
+}
+]
+},
+{
+"name": "blocks/d00057",
+"page": "~~~\n# fenced\n```\n  \n{/*\n## Commented heading\n```js\n*/}\nexport const t = `\n# Not a heading\n~~~\n`\n",
+"imports": []
+},
+{
+"name": "blocks/d00059",
+"page": "﻿import {\n  C153,\n} from './b.jsx'\n\nexport * from './mod.js'\n\nimport * as C154 from '/snippets/a.mdx' // c\nimport {\n  C155,\n} from './c.mdx';\nimport * as C156 from '/snippets/a.mdx'; /* c */\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./b.jsx",
+"bindings": [
+"C153"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C154"
+]
+},
+{
+"line": 8,
+"end_line": 10,
+"specifier": "./c.mdx",
+"bindings": [
+"C155"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C156"
+]
+}
+]
+},
+{
+"name": "blocks/d00066",
+"page": "> q\nexport let y177 = 2; import C178 from '@pkg/c'; import C179 from '/snippets/a.mdx';\nimport C180 from './c.mdx';\n",
+"imports": []
+},
+{
+"name": "blocks/d00068",
+"page": "+++\ntitle = 'x'\n+++\n\n- list\n- items\n\nSome text.\n",
+"imports": []
+},
+{
+"name": "blocks/d00069",
+"page": "﻿import * as C182 from '/snippets/b.mdx'\nimport * as C183 from './c.mdx';\nimport {\n  C184,\n} from '@pkg/b'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C182"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./c.mdx",
+"bindings": [
+"C183"
+]
+},
+{
+"line": 3,
+"end_line": 5,
+"specifier": "@pkg/b",
+"bindings": [
+"C184"
+]
+}
+]
+},
+{
+"name": "blocks/d00071",
+"page": "﻿export const Y = () => (\n  <div>\n    y\n  </div>\n)\n  \n## Section\n\n<B />\n\n```\n# fenced\n~~~\n## Section\n\n<A />\n\n> q\n\nexport const Y = () => (\n  <div>\n    y\n  </div>\n)\n\n> q\n",
+"imports": []
+},
+{
+"name": "blocks/d00076",
+"page": "<Foo />\n",
+"imports": []
+},
+{
+"name": "blocks/d00085",
+"page": "{`\n# x\n`}\n\n<Card\n  title=\"# not a heading\"\n/>\n\n<Foo />\n",
+"imports": []
+},
+{
+"name": "blocks/d00086",
+"page": "### Sub\n\n<B />\n\n<A b={`\n## inner\n~~~\n`} />\n  \n- list\n- items\nimport * as C208 from './b.mdx';\n<Foo />\n  \nexport const t = `\n# Not a heading\n~~~\n`\n",
+"imports": []
+},
+{
+"name": "blocks/d00091",
+"page": "```\nimport F from './f.mdx'\n~~~\n\nimport { C227 } from \"./c.mdx\"; /* c */\n<Card>\nimport In from '/snippets/a.mdx'\n</Card>\n> q\n\nimport { C228 } from \"./b.mdx\" // c\nimport * as C229 from './c.mdx' // c\nexport const z229 = 1; export let y229 = 2; import C230 from '/snippets/a.mdx'\n",
+"imports": []
+},
+{
+"name": "blocks/d00092",
+"page": "<Foo />\nexport var q = 1\n\nexport const X = () => <div>x</div>\n> q\n  \nimport {\n  C231,\n} from './a.mdx'; /* c */\nimport {\n  C232,\n} from '@pkg/c'\n\nexport const Y = () => (\n  <div>\n    y\n  </div>\n)\n\n{`\n# x\n`}\n",
+"imports": [
+{
+"line": 7,
+"end_line": 9,
+"specifier": "./a.mdx",
+"bindings": [
+"C231"
+]
+},
+{
+"line": 10,
+"end_line": 12,
+"specifier": "@pkg/c",
+"bindings": [
+"C232"
+]
+}
+]
+},
+{
+"name": "blocks/d00093",
+"page": "- list\n- items\n\nSome text.\n\nSome text.\n  \n### Sub\n\n<A />\n  \n```\nimport F from './f.mdx'\n```\n",
+"imports": []
+},
+{
+"name": "blocks/d00095",
+"page": "import * as C235 from '/snippets/c.mdx'\nimport C236 from './c.jsx' // c\n  \nimport * as C237 from './b.mdx'\nimport * as C238 from '@pkg/a' // c\nimport { C239 } from \"/snippets/a.mdx\"\n\n~~~\nimport F from './f.mdx'\n~~~\n\nimport {\n  C240,\n} from '@pkg/c';\nimport { C241 } from \"./c.jsx\"; /* c */\nimport {\n  C242,\n} from '/snippets/a.mdx';\nexport const z242 = 1; export let y242 = 2\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C235"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./c.jsx",
+"bindings": [
+"C236"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"C237"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/a",
+"bindings": [
+"C238"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C239"
+]
+},
+{
+"line": 12,
+"end_line": 14,
+"specifier": "@pkg/c",
+"bindings": [
+"C240"
+]
+},
+{
+"line": 15,
+"end_line": 15,
+"specifier": "./c.jsx",
+"bindings": [
+"C241"
+]
+},
+{
+"line": 16,
+"end_line": 18,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C242"
+]
+}
+]
+},
+{
+"name": "blocks/d00099",
+"page": "﻿---\ntitle: T\n---\n  \nexport default {\n  a: 1,\n}\n",
+"imports": []
+},
+{
+"name": "blocks/d00104",
+"page": "﻿import {\n  C257,\n} from './c.mdx' // c\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C257"
+]
+}
+]
+},
+{
+"name": "blocks/d00107",
+"page": "---\ntitle: T\n---\n\n```\nimport F from './f.mdx'\n~~~\n\nimport { C260 } from \"./b.jsx\" // c\nword\n\nSome text.\n",
+"imports": []
+},
+{
+"name": "blocks/d00111",
+"page": "+++\ntitle = 'x'\n+++\nexport const z268 = 1; import C269 from './c.mdx';\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./c.mdx",
+"bindings": [
+"C269"
+]
+}
+]
+},
+{
+"name": "blocks/d00116",
+"page": "# Title\n\n<A />\n\n## Section\n\n<B />\n",
+"imports": []
+},
+{
+"name": "blocks/d00117",
+"page": "export function f(a) {\n  return a\n}\n",
+"imports": []
+},
+{
+"name": "blocks/d00121",
+"page": "~~~\n# fenced\n```\n  \nexport var q = 1\n```\nimport F from './f.mdx'\n~~~\n\nimport * as C284 from '@pkg/a'\nimport * as C285 from './a.jsx' // c\nimport C286 from './c.jsx'; /* c */\n\n### Sub\n\ntext\n```\n# fenced\n```\n\n~~~\nimport F from './f.mdx'\n~~~\n",
+"imports": [
+{
+"line": 10,
+"end_line": 10,
+"specifier": "@pkg/a",
+"bindings": [
+"C284"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./a.jsx",
+"bindings": [
+"C285"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "./c.jsx",
+"bindings": [
+"C286"
+]
+}
+]
+},
+{
+"name": "blocks/d00127",
+"page": "+++\ntitle = 'x'\n+++\n\n```\nimport F from './f.mdx'\n```\nimport {\n  C300,\n} from '/snippets/a.mdx' // c\n\nimport {\n  C301,\n} from './c.mdx'; /* c */\nimport C302 from '@pkg/a';\nimport C303 from './a.mdx';\n",
+"imports": [
+{
+"line": 8,
+"end_line": 10,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C300"
+]
+},
+{
+"line": 12,
+"end_line": 14,
+"specifier": "./c.mdx",
+"bindings": [
+"C301"
+]
+},
+{
+"line": 15,
+"end_line": 15,
+"specifier": "@pkg/a",
+"bindings": [
+"C302"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./a.mdx",
+"bindings": [
+"C303"
+]
+}
+]
+},
+{
+"name": "blocks/d00129",
+"page": "### Sub\n\ntext\n- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00131",
+"page": "### Sub\n\n<B />\n\n# Title\n\n<B />\n\n> q\n\n{`\n# x\n`}\n",
+"imports": []
+},
+{
+"name": "blocks/d00134",
+"page": "---\ntitle: T\n---\n\n```\nimport F from './f.mdx'\n```\n\nSome text.\n  \nexport const g = a\n  / 2\n\nimport { C317 } from \"./c.mdx\";\nimport {\n  C318,\n} from './c.jsx'; /* c */\n\nSome text.\n\nimport C319 from '@pkg/a'\nimport { C320 } from \"@pkg/a\" // c\nimport C321 from './b.jsx';\n\nexport let y321 = 2; import C322 from '@pkg/b'\n",
+"imports": [
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./c.mdx",
+"bindings": [
+"C317"
+]
+},
+{
+"line": 15,
+"end_line": 17,
+"specifier": "./c.jsx",
+"bindings": [
+"C318"
+]
+},
+{
+"line": 21,
+"end_line": 21,
+"specifier": "@pkg/a",
+"bindings": [
+"C319"
+]
+},
+{
+"line": 22,
+"end_line": 22,
+"specifier": "@pkg/a",
+"bindings": [
+"C320"
+]
+},
+{
+"line": 23,
+"end_line": 23,
+"specifier": "./b.jsx",
+"bindings": [
+"C321"
+]
+},
+{
+"line": 25,
+"end_line": 25,
+"specifier": "@pkg/b",
+"bindings": [
+"C322"
+]
+}
+]
+},
+{
+"name": "blocks/d00138",
+"page": "+++\ntitle = 'x'\n+++\n  \n- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00143",
+"page": "---\ntitle: T\n---\n\nexport const g = a\n  / 2\n  .x\nexport let y340 = 2; import C341 from '/snippets/a.mdx'; export let y341 = 2;\n",
+"imports": [
+{
+"line": 8,
+"end_line": 8,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C341"
+]
+}
+]
+},
+{
+"name": "blocks/d00146",
+"page": "---\ntitle: T\n---\n  \n```\n# fenced\n~~~\nexport let y342 = 2; import C343 from './a.mdx';\n\nexport let y343 = 2; export let y343 = 2\n",
+"imports": []
+},
+{
+"name": "blocks/d00150",
+"page": "---\ntitle: T\n---\n\nimport { C351 } from \"@pkg/a\" // c\nimport C352 from '/snippets/c.mdx'; /* c */\n\n{/*\n## Commented heading\n```js\n*/}\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/a",
+"bindings": [
+"C351"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C352"
+]
+}
+]
+},
+{
+"name": "blocks/d00156",
+"page": "### Sub\n\ntext\n\n```\n# fenced\n~~~\nimport { C376 } from \"@pkg/c\";\nimport {\n  C377,\n} from '@pkg/b'\n\n<Tabs items={[\n  'a',\n  'b',\n]}>\n",
+"imports": []
+},
+{
+"name": "blocks/d00157",
+"page": "Some text.\n  \nimport * as C378 from './c.mdx'\n\n- list\n- items\n",
+"imports": [
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C378"
+]
+}
+]
+},
+{
+"name": "blocks/d00159",
+"page": "---\ntitle: T\n---\n<Foo />\n",
+"imports": []
+},
+{
+"name": "blocks/d00170",
+"page": "export const meta = { title: 'x' }\n\n- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00172",
+"page": "# Title\n\ntext\n",
+"imports": []
+},
+{
+"name": "blocks/d00184",
+"page": "### Sub\n\n<A />\n\n~~~\n# fenced\n```\n\nexport class K extends Object {}\n\nimport {\n  C460,\n} from './c.mdx';\nimport {\n  C461,\n} from './b.jsx'\nimport C462 from './b.jsx';\n\nexport const z462 = 1; export let y462 = 2; import C463 from '/snippets/b.mdx'\n~~~\n# fenced\n~~~\n\n> q\n",
+"imports": []
+},
+{
+"name": "blocks/d00193",
+"page": "---\ntitle: T\n---\n\n> q\n  \nimport C479 from '@pkg/a';\nimport C480 from '/snippets/a.mdx';\nimport {\n  C481,\n} from './a.mdx'\n\nimport C482 from './b.mdx'; import C483 from './c.mdx';\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "@pkg/a",
+"bindings": [
+"C479"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C480"
+]
+},
+{
+"line": 9,
+"end_line": 11,
+"specifier": "./a.mdx",
+"bindings": [
+"C481"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./b.mdx",
+"bindings": [
+"C482"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./c.mdx",
+"bindings": [
+"C483"
+]
+}
+]
+},
+{
+"name": "blocks/d00195",
+"page": "import C485 from '@pkg/a' // c\nimport {\n  C486,\n} from '/snippets/b.mdx';\n\nexport const z486 = 1; import C487 from './a.jsx'; import C488 from './c.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/a",
+"bindings": [
+"C485"
+]
+},
+{
+"line": 2,
+"end_line": 4,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C486"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./a.jsx",
+"bindings": [
+"C487"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./c.mdx",
+"bindings": [
+"C488"
+]
+}
+]
+},
+{
+"name": "blocks/d00199",
+"page": "import C492 from '@pkg/a';\n\nSome text.\nimport { C493 } from \"@pkg/a\"; /* c */\nimport * as C494 from '/snippets/b.mdx';\nimport * as C495 from './c.jsx'; /* c */\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/a",
+"bindings": [
+"C492"
+]
+}
+]
+},
+{
+"name": "blocks/d00204",
+"page": "<Foo />\n",
+"imports": []
+},
+{
+"name": "blocks/d00205",
+"page": "## Section\n\n<A />\n\n<A b={`\n## inner\n~~~\n`} />\n",
+"imports": []
+},
+{
+"name": "blocks/d00209",
+"page": "+++\ntitle = 'x'\n+++\n\nimport C515 from './c.jsx'; export let y515 = 2\n\nexport const meta = {\n  title: 'x',\n}\n\n<Foo />\n\nexport let y515 = 2; import C516 from '@pkg/b';\n  \n### Sub\n\n<B />\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./c.jsx",
+"bindings": [
+"C515"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "@pkg/b",
+"bindings": [
+"C516"
+]
+}
+]
+},
+{
+"name": "blocks/d00213",
+"page": "<Card\n  title=\"# not a heading\"\n/>\n\nimport * as C522 from './b.mdx'\nimport * as C523 from '/snippets/c.mdx';\nexport const meta = { title: 'x' }\n  \nimport C524 from './c.jsx';\nimport * as C525 from '/snippets/a.mdx'\nimport * as C526 from './c.mdx'; /* c */\n\nimport * as C527 from './b.mdx';\nimport {\n  C528,\n} from '/snippets/c.mdx'; /* c */\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"C522"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C523"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./c.jsx",
+"bindings": [
+"C524"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C525"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./c.mdx",
+"bindings": [
+"C526"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./b.mdx",
+"bindings": [
+"C527"
+]
+},
+{
+"line": 14,
+"end_line": 16,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C528"
+]
+}
+]
+},
+{
+"name": "blocks/d00214",
+"page": "<Card\n  title=\"# not a heading\"\n/>\n\n{/*\n## Commented heading\n```js\n*/}\n- list\n- items\n  \n<Foo />\n\nexport const z528 = 1; import C529 from './b.jsx'\n",
+"imports": [
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./b.jsx",
+"bindings": [
+"C529"
+]
+}
+]
+},
+{
+"name": "blocks/d00216",
+"page": "---\ntitle: T\n---\nSome text.\nimport C531 from './b.mdx'; /* c */\n",
+"imports": []
+},
+{
+"name": "blocks/d00217",
+"page": "Some text.\nexport const r = /x/g\nSome text.\n",
+"imports": []
+},
+{
+"name": "blocks/d00220",
+"page": "import { C535 } from \"./c.jsx\"; /* c */\nimport * as C536 from '/snippets/c.mdx' // c\nimport C537 from '/snippets/c.mdx'; /* c */\n  \n> q\n  \nSome text.\n### Sub\n\n<A />\nimport { C538 } from \"./b.jsx\" // c\nimport { C539 } from \"./a.jsx\"; /* c */\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./c.jsx",
+"bindings": [
+"C535"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C536"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C537"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./b.jsx",
+"bindings": [
+"C538"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "./a.jsx",
+"bindings": [
+"C539"
+]
+}
+]
+},
+{
+"name": "blocks/d00225",
+"page": "---\ntitle: T\n---\n\nimport { C547 } from \"./c.jsx\"; /* c */\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./c.jsx",
+"bindings": [
+"C547"
+]
+}
+]
+},
+{
+"name": "blocks/d00231",
+"page": "+++\ntitle = 'x'\n+++\nimport * as C557 from './a.jsx'\nimport C558 from './b.jsx' // c\nimport C559 from '/snippets/a.mdx'\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./a.jsx",
+"bindings": [
+"C557"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.jsx",
+"bindings": [
+"C558"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C559"
+]
+}
+]
+},
+{
+"name": "blocks/d00235",
+"page": "{`\n# x\n`}\n\nimport C560 from './b.jsx' // c\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.jsx",
+"bindings": [
+"C560"
+]
+}
+]
+},
+{
+"name": "blocks/d00238",
+"page": "import { C572 } from \"./b.jsx\"; /* c */\nimport { C573 } from \"@pkg/c\"; /* c */\n  \n{`\n# x\n`}\n\nimport C574 from './b.mdx';\nimport C575 from './c.jsx';\nimport {\n  C576,\n} from './b.jsx'; /* c */\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.jsx",
+"bindings": [
+"C572"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/c",
+"bindings": [
+"C573"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./b.mdx",
+"bindings": [
+"C574"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./c.jsx",
+"bindings": [
+"C575"
+]
+},
+{
+"line": 10,
+"end_line": 12,
+"specifier": "./b.jsx",
+"bindings": [
+"C576"
+]
+}
+]
+},
+{
+"name": "blocks/d00247",
+"page": "export const X = () => <div>x</div>\n  \nimport {\n  C600,\n} from '/snippets/c.mdx';\nimport C601 from '@pkg/a' // c\n\nimport * as C602 from '@pkg/b'\nimport {\n  C603,\n} from '@pkg/b'; /* c */\n",
+"imports": [
+{
+"line": 3,
+"end_line": 5,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C600"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/a",
+"bindings": [
+"C601"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "@pkg/b",
+"bindings": [
+"C602"
+]
+},
+{
+"line": 9,
+"end_line": 11,
+"specifier": "@pkg/b",
+"bindings": [
+"C603"
+]
+}
+]
+},
+{
+"name": "blocks/d00248",
+"page": "## Section\n\ntext\n## Section\n\n<A />\n",
+"imports": []
+},
+{
+"name": "blocks/d00254",
+"page": "export const g = a\n  / 2\n  \n```\nimport F from './f.mdx'\n~~~\n",
+"imports": []
+},
+{
+"name": "blocks/d00258",
+"page": "import * as C642 from './a.mdx';\nimport { C643 } from \"@pkg/b\"; /* c */\n\nSome text.\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C642"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/b",
+"bindings": [
+"C643"
+]
+}
+]
+},
+{
+"name": "blocks/d00265",
+"page": "---\ntitle: T\n---\nimport C659 from './b.mdx'; export let y659 = 2; import C660 from '@pkg/c';\n\nimport * as C661 from '/snippets/a.mdx'\nimport C662 from './c.mdx'; /* c */\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"C659"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "@pkg/c",
+"bindings": [
+"C660"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C661"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./c.mdx",
+"bindings": [
+"C662"
+]
+}
+]
+},
+{
+"name": "blocks/d00266",
+"page": "+++\ntitle = 'x'\n+++\n\n- list\n- items\nimport { C663 } from \"@pkg/a\"; /* c */\nimport { C664 } from \"/snippets/a.mdx\";\n\nimport { C665 } from \"@pkg/b\"\nimport {\n  C666,\n} from './c.jsx'; /* c */\n",
+"imports": [
+{
+"line": 10,
+"end_line": 10,
+"specifier": "@pkg/b",
+"bindings": [
+"C665"
+]
+},
+{
+"line": 11,
+"end_line": 13,
+"specifier": "./c.jsx",
+"bindings": [
+"C666"
+]
+}
+]
+},
+{
+"name": "blocks/d00269",
+"page": "+++\ntitle = 'x'\n+++\n\n```\nimport F from './f.mdx'\n~~~\n\nimport { C676 } from \"./a.jsx\";\n[link](/x)\n  \nSome text.\n\n<Foo />\n\nexport const s = 'a'\n",
+"imports": []
+},
+{
+"name": "blocks/d00272",
+"page": "import {\n  C679,\n} from './c.jsx';\n\nexport default {\n  a: 1,\n}\n  \n> q\n\nexport let y679 = 2; export const z679 = 1;\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./c.jsx",
+"bindings": [
+"C679"
+]
+}
+]
+},
+{
+"name": "blocks/d00282",
+"page": "import C705 from '/snippets/b.mdx'\nimport { C706 } from \"@pkg/a\";\nimport {\n  C707,\n} from './c.mdx' // c\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C705"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/a",
+"bindings": [
+"C706"
+]
+},
+{
+"line": 3,
+"end_line": 5,
+"specifier": "./c.mdx",
+"bindings": [
+"C707"
+]
+}
+]
+},
+{
+"name": "blocks/d00286",
+"page": "﻿{/*\n## Commented heading\n```js\n*/}\n",
+"imports": []
+},
+{
+"name": "blocks/d00288",
+"page": "import C718 from './c.mdx'; export const z718 = 1;\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./c.mdx",
+"bindings": [
+"C718"
+]
+}
+]
+},
+{
+"name": "blocks/d00291",
+"page": "import {\n  C722,\n} from './b.jsx'; /* c */\nimport { C723 } from \"/snippets/c.mdx\";\n\n{`\n# x\n`}\n  \nimport C724 from '@pkg/b'; /* c */\n\nexport var C724 = 1\n\nimport { C725 } from \"./c.mdx\"; /* c */\n\nimport * as C726 from './a.jsx';\n  \nimport { C727 } from \"./a.mdx\"\n\nexport var C727 = 1\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./b.jsx",
+"bindings": [
+"C722"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C723"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "@pkg/b",
+"bindings": [
+"C724"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./c.mdx",
+"bindings": [
+"C725"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./a.jsx",
+"bindings": [
+"C726"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "./a.mdx",
+"bindings": [
+"C727"
+]
+}
+]
+},
+{
+"name": "blocks/d00293",
+"page": "export function f(a) {\n  return a\n}\n  \nimport C731 from '/snippets/b.mdx' // c\n\nexport const z731 = 1; import C732 from '@pkg/c';\n\n{`\n# x\n`}\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C731"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "@pkg/c",
+"bindings": [
+"C732"
+]
+}
+]
+},
+{
+"name": "blocks/d00294",
+"page": "import C733 from './b.jsx'; /* c */\nimport C734 from './b.jsx';\nimport { C735 } from \"./c.mdx\" // c\n\nSome text.\n\n> q\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.jsx",
+"bindings": [
+"C733"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./b.jsx",
+"bindings": [
+"C734"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C735"
+]
+}
+]
+},
+{
+"name": "blocks/d00295",
+"page": "export class K extends Object {}\n\n<Card\n  title=\"# not a heading\"\n/>\n\nexport default {\n  a: 1,\n}\n",
+"imports": []
+},
+{
+"name": "blocks/d00301",
+"page": "export const z741 = 1; import C742 from './b.mdx'; export let y742 = 2;\n\n<Foo />\nimport {\n  C743,\n} from '@pkg/c'; /* c */\nimport * as C744 from './a.mdx';\n\nexport var C744 = 1\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.mdx",
+"bindings": [
+"C742"
+]
+},
+{
+"line": 4,
+"end_line": 6,
+"specifier": "@pkg/c",
+"bindings": [
+"C743"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./a.mdx",
+"bindings": [
+"C744"
+]
+}
+]
+},
+{
+"name": "blocks/d00310",
+"page": "+++\ntitle = 'x'\n+++\n<A b={`\n## inner\n~~~\n`} />\n",
+"imports": []
+},
+{
+"name": "blocks/d00312",
+"page": "﻿export const g = a\n  / 2\n",
+"imports": []
+},
+{
+"name": "blocks/d00314",
+"page": "# Title\n\ntext\n```\nimport F from './f.mdx'\n```\n\nimport * as C767 from '/snippets/c.mdx'\nimport C768 from '/snippets/b.mdx'\nimport * as C769 from '/snippets/b.mdx'\n  \n# Title\n\n<B />\n",
+"imports": [
+{
+"line": 8,
+"end_line": 8,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C767"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C768"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C769"
+]
+}
+]
+},
+{
+"name": "blocks/d00316",
+"page": "import { C773 } from \"./a.mdx\";\nimport * as C774 from '@pkg/b';\n\nimport { C775 } from \"./c.mdx\" // c\n;\n\n# Title\n\ntext\n### Sub\n\ntext\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C773"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/b",
+"bindings": [
+"C774"
+]
+},
+{
+"line": 4,
+"end_line": 5,
+"specifier": "./c.mdx",
+"bindings": [
+"C775"
+]
+}
+]
+},
+{
+"name": "blocks/d00318",
+"page": "export * from './mod.js'\n",
+"imports": []
+},
+{
+"name": "blocks/d00335",
+"page": "{/*\n## Commented heading\n```js\n*/}\n",
+"imports": []
+},
+{
+"name": "blocks/d00336",
+"page": "import * as C839 from './a.jsx'; /* c */\n  \n### Sub\n\n<A />\n\nimport * as C840 from './a.jsx'\n\n<Card\n  title=\"# not a heading\"\n/>\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.jsx",
+"bindings": [
+"C839"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./a.jsx",
+"bindings": [
+"C840"
+]
+}
+]
+},
+{
+"name": "blocks/d00342",
+"page": "```\n# fenced\n```\n",
+"imports": []
+},
+{
+"name": "blocks/d00344",
+"page": "export const s = 'a'\n  \nSome text.\nimport { C853 } from \"@pkg/c\"\n\nexport function C853() {}\n  \n# Title\n\n<B />\n",
+"imports": []
+},
+{
+"name": "blocks/d00349",
+"page": "---\ntitle: T\n---\n{/*\n## Commented heading\n```js\n*/}\n",
+"imports": []
+},
+{
+"name": "blocks/d00350",
+"page": "<Card\n  title=\"# not a heading\"\n/>\n\n{/*\n## Commented heading\n```js\n*/}\n",
+"imports": []
+},
+{
+"name": "blocks/d00352",
+"page": "﻿Some text.\n<Card\n  title=\"# not a heading\"\n/>\n\n<Foo />\n  \nimport * as C860 from '@pkg/a'; /* c */\nimport { C861 } from \"/snippets/b.mdx\"; /* c */\nexport var q = 1\n\nimport {\n  C862,\n} from './b.jsx'\nimport C863 from '/snippets/a.mdx'\nimport {\n  C864,\n} from './b.jsx' // c\n",
+"imports": [
+{
+"line": 8,
+"end_line": 8,
+"specifier": "@pkg/a",
+"bindings": [
+"C860"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C861"
+]
+},
+{
+"line": 12,
+"end_line": 14,
+"specifier": "./b.jsx",
+"bindings": [
+"C862"
+]
+},
+{
+"line": 15,
+"end_line": 15,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C863"
+]
+},
+{
+"line": 16,
+"end_line": 18,
+"specifier": "./b.jsx",
+"bindings": [
+"C864"
+]
+}
+]
+},
+{
+"name": "blocks/d00360",
+"page": "import * as C881 from './a.jsx';\nimport C882 from './b.jsx';\n\n## Section\n\ntext\n\n# Title\n\n<A />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.jsx",
+"bindings": [
+"C881"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./b.jsx",
+"bindings": [
+"C882"
+]
+}
+]
+},
+{
+"name": "blocks/d00365",
+"page": "+++\ntitle = 'x'\n+++\n\nimport * as C893 from '@pkg/a';\n\n<Foo />\n  \n{/*\n## Commented heading\n```js\n*/}\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/a",
+"bindings": [
+"C893"
+]
+}
+]
+},
+{
+"name": "blocks/d00379",
+"page": "{`\n# x\n`}\n- list\n- items\n\nimport C935 from './a.jsx' // c\nimport * as C936 from './b.jsx'; /* c */\nimport { C937 } from \"/snippets/c.mdx\";\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./a.jsx",
+"bindings": [
+"C935"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./b.jsx",
+"bindings": [
+"C936"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C937"
+]
+}
+]
+},
+{
+"name": "blocks/d00381",
+"page": "### Sub\n\n<B />\n\n{/*\n## Commented heading\n```js\n*/}\n\nSome text.\n",
+"imports": []
+},
+{
+"name": "blocks/d00388",
+"page": "﻿## Section\n\n<A />\n  \nimport C958 from '/snippets/b.mdx'; /* c */\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C958"
+]
+}
+]
+},
+{
+"name": "blocks/d00390",
+"page": "﻿~~~\nimport F from './f.mdx'\n```\n\nimport {\n  C959,\n} from '@pkg/c' // c\nimport * as C960 from './a.mdx'; /* c */\nimport {\n  C961,\n} from '@pkg/a';\n  \nimport C962 from './a.mdx'\nimport {\n  C963,\n} from '/snippets/c.mdx' // c\nimport * as C964 from '@pkg/a' // c\n",
+"imports": []
+},
+{
+"name": "blocks/d00392",
+"page": "import {\n  C969,\n} from './c.mdx'\nimport C970 from '/snippets/a.mdx' // c\nimport * as C971 from '/snippets/a.mdx'; /* c */\nimport C972 from '@pkg/a';\n\n```\nimport F from './f.mdx'\n~~~\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C969"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C970"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C971"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/a",
+"bindings": [
+"C972"
+]
+}
+]
+},
+{
+"name": "blocks/d00399",
+"page": "import C989 from './a.jsx'; /* c */\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.jsx",
+"bindings": [
+"C989"
+]
+}
+]
+},
+{
+"name": "blocks/d00400",
+"page": "import {\n  C990,\n} from '@pkg/a'; /* c */\nimport * as C991 from '/snippets/b.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "@pkg/a",
+"bindings": [
+"C990"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C991"
+]
+}
+]
+},
+{
+"name": "blocks/d00403",
+"page": "import C996 from '@pkg/b'\n\nimport {\n  C997,\n} from '/snippets/b.mdx'\nimport * as C998 from '/snippets/c.mdx';\nimport * as C999 from './c.mdx';\n\nimport { C1000 } from \"./b.jsx\";\nimport C1001 from './b.jsx' // c\nimport { C1002 } from \"./a.jsx\" // c\n  \nimport { C1003 } from \"./c.jsx\"\nimport C1004 from '/snippets/a.mdx'; /* c */\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/b",
+"bindings": [
+"C996"
+]
+},
+{
+"line": 3,
+"end_line": 5,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C997"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C998"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./c.mdx",
+"bindings": [
+"C999"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./b.jsx",
+"bindings": [
+"C1000"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./b.jsx",
+"bindings": [
+"C1001"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./a.jsx",
+"bindings": [
+"C1002"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./c.jsx",
+"bindings": [
+"C1003"
+]
+},
+{
+"line": 14,
+"end_line": 14,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1004"
+]
+}
+]
+},
+{
+"name": "blocks/d00407",
+"page": "+++\ntitle = 'x'\n+++\n  \n### Sub\n\ntext\n\n{`\n# x\n`}\n\n### Sub\n\ntext\n- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00411",
+"page": "- list\n- items\nimport * as C1020 from './c.mdx';\nimport * as C1021 from '/snippets/b.mdx' // c\n",
+"imports": []
+},
+{
+"name": "blocks/d00412",
+"page": "<A b={`\n## inner\n~~~\n`} />\n",
+"imports": []
+},
+{
+"name": "blocks/d00414",
+"page": "import {\n  C1028,\n} from './c.mdx';\nimport { C1029 } from \"/snippets/c.mdx\";\nimport * as C1030 from './b.jsx';\n\n> q\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C1028"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1029"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.jsx",
+"bindings": [
+"C1030"
+]
+}
+]
+},
+{
+"name": "blocks/d00416",
+"page": "﻿import C1032 from './a.jsx' // c\nimport { C1033 } from \"./b.jsx\"; /* c */\n\n<A b={`\n## inner\n~~~\n`} />\n\nimport { C1034 } from \"@pkg/b\"\nimport * as C1035 from '@pkg/a' // c\n\nSome text.\n\n{`\n# x\n`}\n\nexport * from './mod.js'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.jsx",
+"bindings": [
+"C1032"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./b.jsx",
+"bindings": [
+"C1033"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "@pkg/b",
+"bindings": [
+"C1034"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "@pkg/a",
+"bindings": [
+"C1035"
+]
+}
+]
+},
+{
+"name": "blocks/d00417",
+"page": "export const meta = { title: 'x' }\n",
+"imports": []
+},
+{
+"name": "blocks/d00421",
+"page": "- list\n- items\n\nexport const n = 1\n> quote\n  \nimport { C1044 } from \"/snippets/b.mdx\";\n\nexport * from './mod.js'\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1044"
+]
+}
+]
+},
+{
+"name": "blocks/d00427",
+"page": "<Foo />\nexport const Y = () => (\n  <div>\n    y\n  </div>\n)\n  \nexport const z1056 = 1; import C1057 from './a.jsx';\n",
+"imports": [
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./a.jsx",
+"bindings": [
+"C1057"
+]
+}
+]
+},
+{
+"name": "blocks/d00433",
+"page": "export { a as b } from './mod.js'\n\n<A b={`\n## inner\n~~~\n`} />\n  \nimport * as C1066 from '/snippets/c.mdx'\nimport C1067 from './a.jsx' // c\nimport * as C1068 from './b.mdx' // c\n",
+"imports": [
+{
+"line": 8,
+"end_line": 8,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1066"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./a.jsx",
+"bindings": [
+"C1067"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "./b.mdx",
+"bindings": [
+"C1068"
+]
+}
+]
+},
+{
+"name": "blocks/d00435",
+"page": "# Title\n\ntext\n\nimport C1069 from '/snippets/c.mdx';\nimport C1070 from './b.jsx' // c\nimport { C1071 } from \"@pkg/b\" // c\n\n~~~\nimport F from './f.mdx'\n~~~\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1069"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.jsx",
+"bindings": [
+"C1070"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "@pkg/b",
+"bindings": [
+"C1071"
+]
+}
+]
+},
+{
+"name": "blocks/d00437",
+"page": "~~~\nimport F from './f.mdx'\n```\n",
+"imports": []
+},
+{
+"name": "blocks/d00439",
+"page": "export const r = /x/g\n",
+"imports": []
+},
+{
+"name": "blocks/d00451",
+"page": "> q\n\n~~~\n# fenced\n```\n\nimport * as C1098 from '@pkg/b'; /* c */\nimport {\n  C1099,\n} from './a.jsx' // c\nimport {\n  C1100,\n} from './c.mdx'\n\nimport C1101 from '@pkg/c'; import C1102 from '/snippets/a.mdx'\n\n```\n# fenced\n```\n",
+"imports": []
+},
+{
+"name": "blocks/d00455",
+"page": "import * as C1114 from './b.jsx'\n  \nimport * as C1115 from './c.jsx'; /* c */\nimport * as C1116 from '@pkg/c'; /* c */\nimport {\n  C1117,\n} from '@pkg/a';\nimport * as C1118 from '@pkg/a'; /* c */\n  \nexport let y1118 = 2; import C1119 from '@pkg/c';\n  \nimport C1120 from '@pkg/c'; import C1121 from '/snippets/a.mdx';\n\n```\nimport F from './f.mdx'\n```\n  \nimport C1122 from '@pkg/b' // c\nimport * as C1123 from './a.jsx' // c\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.jsx",
+"bindings": [
+"C1114"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./c.jsx",
+"bindings": [
+"C1115"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "@pkg/c",
+"bindings": [
+"C1116"
+]
+},
+{
+"line": 5,
+"end_line": 7,
+"specifier": "@pkg/a",
+"bindings": [
+"C1117"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "@pkg/a",
+"bindings": [
+"C1118"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "@pkg/c",
+"bindings": [
+"C1119"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "@pkg/c",
+"bindings": [
+"C1120"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1121"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "@pkg/b",
+"bindings": [
+"C1122"
+]
+},
+{
+"line": 19,
+"end_line": 19,
+"specifier": "./a.jsx",
+"bindings": [
+"C1123"
+]
+}
+]
+},
+{
+"name": "blocks/d00456",
+"page": "<Foo />\n\n- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00459",
+"page": "### Sub\n\n<A />\n<Foo />\n",
+"imports": []
+},
+{
+"name": "blocks/d00460",
+"page": "{`\n# x\n`}\n\nexport const g = a\n  / 2\n",
+"imports": []
+},
+{
+"name": "blocks/d00464",
+"page": "### Sub\n\ntext\n",
+"imports": []
+},
+{
+"name": "blocks/d00465",
+"page": "﻿import C1151 from '/snippets/c.mdx';\nimport * as C1152 from '/snippets/c.mdx' // c\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1151"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1152"
+]
+}
+]
+},
+{
+"name": "blocks/d00466",
+"page": "import C1153 from './b.mdx'; import C1154 from '@pkg/b';\n\n~~~\n# fenced\n```\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.mdx",
+"bindings": [
+"C1153"
+]
+},
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/b",
+"bindings": [
+"C1154"
+]
+}
+]
+},
+{
+"name": "blocks/d00467",
+"page": "---\ntitle: T\n---\n\n# Title\n\n<A />\n",
+"imports": []
+},
+{
+"name": "blocks/d00468",
+"page": "export const t = `\n# Not a heading\n~~~\n`\n",
+"imports": []
+},
+{
+"name": "blocks/d00471",
+"page": "> q\n",
+"imports": []
+},
+{
+"name": "blocks/d00479",
+"page": "{/*\n## Commented heading\n```js\n*/}\n\nimport C1178 from '@pkg/b'; import C1179 from '/snippets/b.mdx'; export const z1179 = 1;\nexport default {\n  a: 1,\n}\n\nimport { C1180 } from \"/snippets/a.mdx\"\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/b",
+"bindings": [
+"C1178"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1179"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1180"
+]
+}
+]
+},
+{
+"name": "blocks/d00493",
+"page": "import { C1210 } from \"./a.jsx\"; /* c */\n\n{`\n# x\n`}\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.jsx",
+"bindings": [
+"C1210"
+]
+}
+]
+},
+{
+"name": "blocks/d00496",
+"page": "<A b={`\n## inner\n~~~\n`} />\n\nimport { C1228 } from \"/snippets/c.mdx\" // c\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1228"
+]
+}
+]
+},
+{
+"name": "blocks/d00498",
+"page": "<Foo />\n  \nSome text.\n  \nimport * as C1232 from './c.jsx'; /* c */\n  \n<Foo />\nimport { C1233 } from \"./c.mdx\";\nimport {\n  C1234,\n} from './a.mdx'\nimport {\n  C1235,\n} from '@pkg/b' // c\n\nimport C1236 from './a.jsx'; import C1237 from './b.jsx'; export const z1237 = 1;\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./c.jsx",
+"bindings": [
+"C1232"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./c.mdx",
+"bindings": [
+"C1233"
+]
+},
+{
+"line": 9,
+"end_line": 11,
+"specifier": "./a.mdx",
+"bindings": [
+"C1234"
+]
+},
+{
+"line": 12,
+"end_line": 14,
+"specifier": "@pkg/b",
+"bindings": [
+"C1235"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./a.jsx",
+"bindings": [
+"C1236"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./b.jsx",
+"bindings": [
+"C1237"
+]
+}
+]
+},
+{
+"name": "blocks/d00502",
+"page": "<Foo />\n  \nexport const g = a\n  / 2\n  \n<A b={`\n## inner\n~~~\n`} />\nexport { a as b } from './mod.js'\n",
+"imports": []
+},
+{
+"name": "blocks/d00504",
+"page": "### Sub\n\n<B />\n",
+"imports": []
+},
+{
+"name": "blocks/d00509",
+"page": "```\n# fenced\n~~~\nexport var q = 1\n<Note>text</Note>\n\nexport const t = `\n# Not a heading\n~~~\n`\n\nexport const s = 'a'\n\nexport function f(a) {\n  return a\n}\n\n~~~\nimport F from './f.mdx'\n~~~\n",
+"imports": []
+},
+{
+"name": "blocks/d00515",
+"page": "import C1271 from '/snippets/b.mdx'; /* c */\nimport { C1272 } from \"./a.mdx\"\n  \nimport { C1273 } from \"./c.jsx\"\nimport * as C1274 from '/snippets/b.mdx';\nimport { C1275 } from \"/snippets/b.mdx\"\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1271"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./a.mdx",
+"bindings": [
+"C1272"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./c.jsx",
+"bindings": [
+"C1273"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1274"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1275"
+]
+}
+]
+},
+{
+"name": "blocks/d00517",
+"page": "{/*\n## Commented heading\n```js\n*/}\n  \n## Section\n\ntext\n\n## Section\n\n<B />\n\nimport C1277 from './b.jsx' // c\nimport * as C1278 from '@pkg/b'\nimport { C1279 } from \"./c.mdx\"; /* c */\n",
+"imports": [
+{
+"line": 14,
+"end_line": 14,
+"specifier": "./b.jsx",
+"bindings": [
+"C1277"
+]
+},
+{
+"line": 15,
+"end_line": 15,
+"specifier": "@pkg/b",
+"bindings": [
+"C1278"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./c.mdx",
+"bindings": [
+"C1279"
+]
+}
+]
+},
+{
+"name": "blocks/d00518",
+"page": "﻿---\ntitle: T\n---\n\nexport let y1279 = 2; export const z1279 = 1;\n\n- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00521",
+"page": "<A b={`\n## inner\n~~~\n`} />\n\n## Section\n\n<A />\n\n~~~\nimport F from './f.mdx'\n```\n# Title\n\n<B />\n  \nSome text.\n\n## Section\n\n<B />\n",
+"imports": []
+},
+{
+"name": "blocks/d00527",
+"page": "export default {\n  a: 1,\n}\n\nimport { C1304 } from \"/snippets/c.mdx\" // c\nimport C1305 from '/snippets/c.mdx'\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1304"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1305"
+]
+}
+]
+},
+{
+"name": "blocks/d00543",
+"page": "+++\ntitle = 'x'\n+++\n\n## Section\n\n<A />\n  \n<Card\n  title=\"# not a heading\"\n/>\n\n```\nimport F from './f.mdx'\n~~~\n  \nSome text.\nimport C1350 from './a.mdx'; export let y1350 = 2; import C1351 from '@pkg/b'\n{/*\n## Commented heading\n```js\n*/}\n",
+"imports": []
+},
+{
+"name": "blocks/d00545",
+"page": "---\ntitle: T\n---\n\nimport C1353 from './b.jsx'; export let y1353 = 2;\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.jsx",
+"bindings": [
+"C1353"
+]
+}
+]
+},
+{
+"name": "blocks/d00548",
+"page": "---\ntitle: T\n---\nimport { C1355 } from \"@pkg/b\"; /* c */\nimport C1356 from './b.mdx';\nimport { C1357 } from \"@pkg/b\" // c\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "@pkg/b",
+"bindings": [
+"C1355"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"C1356"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/b",
+"bindings": [
+"C1357"
+]
+}
+]
+},
+{
+"name": "blocks/d00553",
+"page": "~~~\nimport F from './f.mdx'\n```\n\nSome text.\n  \nimport {\n  C1366,\n} from './a.jsx';\n- item\n",
+"imports": []
+},
+{
+"name": "blocks/d00555",
+"page": "export const r = /x/g\n",
+"imports": []
+},
+{
+"name": "blocks/d00556",
+"page": "+++\ntitle = 'x'\n+++\n  \n{/*\n## Commented heading\n```js\n*/}\n\n{`\n# x\n`}\n",
+"imports": []
+},
+{
+"name": "blocks/d00563",
+"page": "{/*\n## Commented heading\n```js\n*/}\n\nimport C1384 from '@pkg/c'\n\nexport var C1384 = 1\nimport C1385 from './c.jsx'; export let y1385 = 2\n  .x\n\n<Foo />\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/c",
+"bindings": [
+"C1384"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./c.jsx",
+"bindings": [
+"C1385"
+]
+}
+]
+},
+{
+"name": "blocks/d00565",
+"page": "+++\ntitle = 'x'\n+++\n  \n### Sub\n\ntext\nexport var q = 1\n\n<A b={`\n## inner\n~~~\n`} />\n",
+"imports": []
+},
+{
+"name": "blocks/d00569",
+"page": "```\n# fenced\n```\n",
+"imports": []
+},
+{
+"name": "blocks/d00592",
+"page": "### Sub\n\ntext\n  \n```\nimport F from './f.mdx'\n~~~\nexport function f(a) {\n  return a\n}\nSome prose here.\n\nimport {\n  C1461,\n} from '/snippets/c.mdx' // c\n\nexport const Y = () => (\n  <div>\n    y\n  </div>\n)\n- two words\n",
+"imports": []
+},
+{
+"name": "blocks/d00593",
+"page": "﻿<Card\n  title=\"# not a heading\"\n/>\n\n<Card\n  title=\"# not a heading\"\n/>\n\n{`\n# x\n`}\n\n~~~\n# fenced\n```\n\nimport {\n  C1462,\n} from '/snippets/b.mdx'\n",
+"imports": []
+},
+{
+"name": "blocks/d00601",
+"page": "{/*\n## Commented heading\n```js\n*/}\nimport C1486 from './a.jsx'; export const z1486 = 1\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./a.jsx",
+"bindings": [
+"C1486"
+]
+}
+]
+},
+{
+"name": "blocks/d00602",
+"page": "- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00603",
+"page": "export const meta = { title: 'x' }\n  \n# Title\n\n<A />\n  \n- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00605",
+"page": "### Sub\n\ntext\n  \nimport C1487 from './a.jsx' // c\nimport C1488 from './b.jsx'\nimport C1489 from './a.jsx' // c\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./a.jsx",
+"bindings": [
+"C1487"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.jsx",
+"bindings": [
+"C1488"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./a.jsx",
+"bindings": [
+"C1489"
+]
+}
+]
+},
+{
+"name": "blocks/d00606",
+"page": "export const X = () => <div>x</div>\n  \nimport {\n  C1490,\n} from './b.jsx' // c\n  \nimport * as C1491 from './c.jsx'\nimport C1492 from './c.mdx' // c\nimport * as C1493 from './c.jsx'; /* c */\n",
+"imports": [
+{
+"line": 3,
+"end_line": 5,
+"specifier": "./b.jsx",
+"bindings": [
+"C1490"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./c.jsx",
+"bindings": [
+"C1491"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./c.mdx",
+"bindings": [
+"C1492"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./c.jsx",
+"bindings": [
+"C1493"
+]
+}
+]
+},
+{
+"name": "blocks/d00609",
+"page": "import {\n  C1499,\n} from './c.mdx';\nimport C1500 from '/snippets/a.mdx' // c\nimport * as C1501 from '@pkg/b'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C1499"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1500"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/b",
+"bindings": [
+"C1501"
+]
+}
+]
+},
+{
+"name": "blocks/d00612",
+"page": "+++\ntitle = 'x'\n+++\n\nimport C1506 from './b.mdx'\nimport { C1507 } from \"@pkg/a\" // c\n\nexport let y1507 = 2; export const z1507 = 1\n\nexport let y1507 = 2; export const z1507 = 1\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"C1506"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/a",
+"bindings": [
+"C1507"
+]
+}
+]
+},
+{
+"name": "blocks/d00618",
+"page": "export const n = 1\n\n## Section\n\n<B />\n  \nimport C1516 from './a.jsx'; export let y1516 = 2\n===\n\n- list\n- items\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./a.jsx",
+"bindings": [
+"C1516"
+]
+}
+]
+},
+{
+"name": "blocks/d00624",
+"page": "import C1529 from '@pkg/b' // c\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/b",
+"bindings": [
+"C1529"
+]
+}
+]
+},
+{
+"name": "blocks/d00630",
+"page": "~~~\n# fenced\n```\n\n## Section\n\ntext\nimport * as C1541 from '@pkg/a' // c\n\nimport {\n  C1541,\n} from '/snippets/c.mdx' // c\n\nimport {\n  C1542,\n} from './a.mdx';\nimport C1543 from '@pkg/b';\nimport { C1544 } from \"/snippets/c.mdx\";\n\n<A b={`\n## inner\n~~~\n`} />\n",
+"imports": []
+},
+{
+"name": "blocks/d00639",
+"page": "- list\n- items\n",
+"imports": []
+},
+{
+"name": "blocks/d00642",
+"page": "import { C1564 } from \"/snippets/a.mdx\" // c\nimport C1565 from './b.jsx';\nimport C1566 from '@pkg/a'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1564"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./b.jsx",
+"bindings": [
+"C1565"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "@pkg/a",
+"bindings": [
+"C1566"
+]
+}
+]
+},
+{
+"name": "blocks/d00643",
+"page": "import { C1567 } from \"/snippets/c.mdx\" // c\n  \nexport const n = 1\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1567"
+]
+}
+]
+},
+{
+"name": "blocks/d00646",
+"page": "import {\n  C1571,\n} from '/snippets/a.mdx' // c\n  \nimport * as C1572 from '@pkg/b'; /* c */\nimport * as C1573 from './c.jsx';\n\nSome text.\n\n> q\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1571"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/b",
+"bindings": [
+"C1572"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./c.jsx",
+"bindings": [
+"C1573"
+]
+}
+]
+},
+{
+"name": "blocks/d00651",
+"page": "import { C1582 } from \"./c.jsx\" // c\nimport C1583 from './a.mdx'\nimport { C1584 } from \"./c.jsx\" // c\n  \n### Sub\n\n<B />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./c.jsx",
+"bindings": [
+"C1582"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./a.mdx",
+"bindings": [
+"C1583"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./c.jsx",
+"bindings": [
+"C1584"
+]
+}
+]
+},
+{
+"name": "blocks/d00653",
+"page": "import {\n  C1585,\n} from './a.jsx' // c\n  \nimport {\n  C1586,\n} from '/snippets/c.mdx' // c\nimport C1587 from '/snippets/c.mdx'\nimport {\n  C1588,\n} from '@pkg/b';\n\n- list\n- items\n\nimport * as C1589 from './c.jsx' // c\n\n- list\n- items\n\nimport { C1590 } from \"./b.mdx\"; /* c */\nimport {\n  C1591,\n} from '@pkg/a'; /* c */\nimport * as C1592 from '@pkg/c'; /* c */\n\n<Card\n  title=\"# not a heading\"\n/>\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./a.jsx",
+"bindings": [
+"C1585"
+]
+},
+{
+"line": 5,
+"end_line": 7,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1586"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1587"
+]
+},
+{
+"line": 9,
+"end_line": 11,
+"specifier": "@pkg/b",
+"bindings": [
+"C1588"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./c.jsx",
+"bindings": [
+"C1589"
+]
+},
+{
+"line": 21,
+"end_line": 21,
+"specifier": "./b.mdx",
+"bindings": [
+"C1590"
+]
+},
+{
+"line": 22,
+"end_line": 24,
+"specifier": "@pkg/a",
+"bindings": [
+"C1591"
+]
+},
+{
+"line": 25,
+"end_line": 25,
+"specifier": "@pkg/c",
+"bindings": [
+"C1592"
+]
+}
+]
+},
+{
+"name": "blocks/d00655",
+"page": "﻿<A b={`\n## inner\n~~~\n`} />\n\nimport C1598 from '@pkg/a' // c\n  \nimport * as C1599 from '@pkg/c' // c\nimport { C1600 } from \"@pkg/c\";\n\n<A b={`\n## inner\n~~~\n`} />\n\nexport const g = a\n  / 2\n\nimport {\n  C1601,\n} from '/snippets/c.mdx' // c\nimport { C1602 } from \"/snippets/a.mdx\"\nimport { C1603 } from \"./b.jsx\"\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/a",
+"bindings": [
+"C1598"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "@pkg/c",
+"bindings": [
+"C1599"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "@pkg/c",
+"bindings": [
+"C1600"
+]
+},
+{
+"line": 19,
+"end_line": 21,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1601"
+]
+},
+{
+"line": 22,
+"end_line": 22,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1602"
+]
+},
+{
+"line": 23,
+"end_line": 23,
+"specifier": "./b.jsx",
+"bindings": [
+"C1603"
+]
+}
+]
+},
+{
+"name": "blocks/d00656",
+"page": "---\ntitle: T\n---\nexport default function Layout({ children }) { return <main>{children}</main> }\n",
+"imports": []
+},
+{
+"name": "blocks/d00004",
+"page": "---\r\ntitle: T\r\n---\r\n  \r\n> q\r\n\r\nexport const s = 'a'\r\n+ y\r\n\r\n{/*\r\n## Commented heading\r\n```js\r\n*/}\r\nexport function f(a) {\r\n  return a\r\n}\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00008",
+"page": "<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n  \r\n<Foo />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00015",
+"page": "import C33 from './a.mdx'; export let y33 = 2; export const z33 = 1;\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C33"
+]
+}
+]
+},
+{
+"name": "blocks/d00025",
+"page": "<Foo />\r\n  \r\n<Card\r\n  title=\"# not a heading\"\r\n/>\r\nimport {\r\n  C66,\r\n} from '/snippets/b.mdx';\r\nimport {\r\n  C67,\r\n} from '/snippets/a.mdx';\r\n\r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n\r\n{`\r\n# x\r\n`}\r\nimport {\r\n  C68,\r\n} from './b.mdx' // c\r\nimport {\r\n  C69,\r\n} from './a.jsx';\r\n  \r\nimport C70 from './b.mdx';\r\nimport { C71 } from \"@pkg/b\"\r\nimport * as C72 from './b.jsx';\r\n",
+"imports": [
+{
+"line": 6,
+"end_line": 8,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C66"
+]
+},
+{
+"line": 9,
+"end_line": 11,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C67"
+]
+},
+{
+"line": 21,
+"end_line": 23,
+"specifier": "./b.mdx",
+"bindings": [
+"C68"
+]
+},
+{
+"line": 24,
+"end_line": 26,
+"specifier": "./a.jsx",
+"bindings": [
+"C69"
+]
+},
+{
+"line": 28,
+"end_line": 28,
+"specifier": "./b.mdx",
+"bindings": [
+"C70"
+]
+},
+{
+"line": 29,
+"end_line": 29,
+"specifier": "@pkg/b",
+"bindings": [
+"C71"
+]
+},
+{
+"line": 30,
+"end_line": 30,
+"specifier": "./b.jsx",
+"bindings": [
+"C72"
+]
+}
+]
+},
+{
+"name": "blocks/d00029",
+"page": "---\r\ntitle: T\r\n---\r\n  \r\n### Sub\r\n\r\n<B />\r\n\r\n### Sub\r\n\r\n<A />\r\n  \r\nimport C84 from './b.mdx'; export let y84 = 2; export const z84 = 1;\r\n\r\nexport { a as b } from './mod.js'\r\n",
+"imports": [
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./b.mdx",
+"bindings": [
+"C84"
+]
+}
+]
+},
+{
+"name": "blocks/d00038",
+"page": "---\r\ntitle: T\r\n---\r\n\r\n{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00041",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n\r\nimport {\r\n  C106,\r\n} from '/snippets/c.mdx'; /* c */\r\nimport * as C107 from './b.jsx'\r\n\r\n~~~\r\nimport F from './f.mdx'\r\n```\r\nexport let y107 = 2; export const z107 = 1; import C108 from './c.jsx'\r\n***\r\n\r\nexport const g = a\r\n  / 2\r\n  \r\nimport {\r\n  C109,\r\n} from './c.mdx'; /* c */\r\n",
+"imports": [
+{
+"line": 5,
+"end_line": 7,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C106"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./b.jsx",
+"bindings": [
+"C107"
+]
+}
+]
+},
+{
+"name": "blocks/d00043",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n\r\nimport * as C114 from '@pkg/a'\r\nimport * as C115 from '@pkg/c' // c\r\nimport { C116 } from \"./b.mdx\";\r\n  \r\nSome text.\r\nimport C117 from './a.mdx'; /* c */\r\n```js\r\nx\r\n```\r\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/a",
+"bindings": [
+"C114"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/c",
+"bindings": [
+"C115"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.mdx",
+"bindings": [
+"C116"
+]
+}
+]
+},
+{
+"name": "blocks/d00052",
+"page": "import C135 from '@pkg/b'; export const z135 = 1; export let y135 = 2;\r\n\r\n~~~\r\nimport F from './f.mdx'\r\n```\r\n\r\nimport C136 from './c.jsx' // c\r\nimport {\r\n  C137,\r\n} from '@pkg/b' // c\r\n\r\nimport {\r\n  C138,\r\n} from '/snippets/a.mdx' // c\r\nimport * as C139 from '@pkg/b'\r\nimport * as C140 from './b.mdx' // c\r\n~~~\r\n# fenced\r\n~~~\r\n\r\n```\r\n# fenced\r\n~~~\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/b",
+"bindings": [
+"C135"
+]
+}
+]
+},
+{
+"name": "blocks/d00055",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n# Title\r\n\r\n<B />\r\n  \r\n<Foo />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00056",
+"page": "- list\r\n- items\r\n\r\nimport C146 from '@pkg/c'\r\n\r\nexport var C146 = 1\r\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "@pkg/c",
+"bindings": [
+"C146"
+]
+}
+]
+},
+{
+"name": "blocks/d00060",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n  \r\n<Foo />\r\n\r\nexport let y156 = 2; import C157 from './a.jsx'; export let y157 = 2\r\nimport {\r\n  C158,\r\n} from '@pkg/b';\r\nimport { C159 } from \"./a.jsx\"\r\nimport * as C160 from './a.jsx' // c\r\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./a.jsx",
+"bindings": [
+"C157"
+]
+},
+{
+"line": 8,
+"end_line": 10,
+"specifier": "@pkg/b",
+"bindings": [
+"C158"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "./a.jsx",
+"bindings": [
+"C159"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "./a.jsx",
+"bindings": [
+"C160"
+]
+}
+]
+},
+{
+"name": "blocks/d00063",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\nexport const r = /x/g\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00067",
+"page": "import {\r\n  C181,\r\n} from './c.jsx'\r\n\r\n~~~\r\n# fenced\r\n~~~\r\nSome text.\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./c.jsx",
+"bindings": [
+"C181"
+]
+}
+]
+},
+{
+"name": "blocks/d00075",
+"page": "export const z191 = 1; export let y191 = 2\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00096",
+"page": "﻿## Section\r\n\r\n<B />\r\n### Sub\r\n\r\ntext\r\n\r\nimport * as C243 from './c.jsx' // c\r\n",
+"imports": [
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./c.jsx",
+"bindings": [
+"C243"
+]
+}
+]
+},
+{
+"name": "blocks/d00097",
+"page": "~~~\r\n# fenced\r\n~~~\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00103",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\nexport const n = 1\r\n  \r\nimport C251 from '/snippets/c.mdx'\r\n\r\n```\r\n# fenced\r\n~~~\r\n\r\n```\r\n# fenced\r\n~~~\r\n  \r\nimport C252 from './b.jsx'; export const z252 = 1;\r\nword\r\n\r\nimport {\r\n  C253,\r\n} from '/snippets/a.mdx'\r\nimport { C254 } from \"./b.jsx\"\r\nimport { C255 } from \"./b.jsx\";\r\nimport * as C256 from './c.mdx'\r\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C251"
+]
+}
+]
+},
+{
+"name": "blocks/d00106",
+"page": "> q\r\n\r\nexport const z258 = 1; import C259 from '/snippets/a.mdx'\r\n\r\n~~~\r\nimport F from './f.mdx'\r\n```\r\n  \r\n```\r\n# fenced\r\n```\r\n### Sub\r\n\r\n<B />\r\n\r\nexport const z259 = 1; export const z259 = 1; export const z259 = 1;\r\n",
+"imports": [
+{
+"line": 3,
+"end_line": 3,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C259"
+]
+}
+]
+},
+{
+"name": "blocks/d00114",
+"page": "import {\r\n  C270,\r\n} from './b.jsx' // c\r\n\r\nimport C271 from '/snippets/b.mdx'; /* c */\r\n  \r\nimport C272 from './c.jsx';\r\n\r\nexport var C272 = 1\r\n\r\n<Card\r\n  title=\"# not a heading\"\r\n/>\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "./b.jsx",
+"bindings": [
+"C270"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C271"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./c.jsx",
+"bindings": [
+"C272"
+]
+}
+]
+},
+{
+"name": "blocks/d00137",
+"page": "~~~\r\n# fenced\r\n~~~\r\n\r\nimport C327 from '@pkg/b'\r\n\r\nimport * as C328 from './b.jsx'; /* c */\r\nimport {\r\n  C329,\r\n} from '/snippets/a.mdx';\r\n  \r\n<Card\r\n  title=\"# not a heading\"\r\n/>\r\n\r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/b",
+"bindings": [
+"C327"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.jsx",
+"bindings": [
+"C328"
+]
+},
+{
+"line": 8,
+"end_line": 10,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C329"
+]
+}
+]
+},
+{
+"name": "blocks/d00140",
+"page": "- list\r\n- items\r\n\r\n```\r\nimport F from './f.mdx'\r\n~~~\r\n\r\nimport C334 from './b.mdx'; export const z334 = 1;\r\n<A b={1}\r\n  c=\"d\" />\r\n\r\nimport { C335 } from \"@pkg/b\";\r\n  \r\nexport let y335 = 2; export const z335 = 1;\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00166",
+"page": "- list\r\n- items\r\n\r\n### Sub\r\n\r\n<B />\r\n- list\r\n- items\r\n\r\nexport const meta = { title: 'x' }\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00167",
+"page": "import C406 from './b.jsx' // c\r\nimport * as C407 from './a.jsx' // c\r\nimport {\r\n  C408,\r\n} from '/snippets/b.mdx' // c\r\n\r\n<Foo />\r\n\r\nSome text.\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.jsx",
+"bindings": [
+"C406"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./a.jsx",
+"bindings": [
+"C407"
+]
+},
+{
+"line": 3,
+"end_line": 5,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C408"
+]
+}
+]
+},
+{
+"name": "blocks/d00198",
+"page": "export const n = 1\r\nexport const g = a\r\n  / 2\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00218",
+"page": "﻿import { C532 } from \"@pkg/a\"\r\nimport * as C533 from './a.jsx'; /* c */\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/a",
+"bindings": [
+"C532"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./a.jsx",
+"bindings": [
+"C533"
+]
+}
+]
+},
+{
+"name": "blocks/d00221",
+"page": "## Section\r\n\r\n<A />\r\n  \r\nimport {\r\n  C540,\r\n} from '/snippets/c.mdx';\r\n\r\nexport const meta = { title: 'x' }\r\n\r\nexport const z540 = 1; export let y540 = 2;\r\n\r\n<Foo />\r\n",
+"imports": [
+{
+"line": 5,
+"end_line": 7,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C540"
+]
+}
+]
+},
+{
+"name": "blocks/d00271",
+"page": "# Title\r\n\r\n<B />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00296",
+"page": "<Foo />\r\n\r\n<Card\r\n  title=\"# not a heading\"\r\n/>\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00303",
+"page": "export class K extends Object {}\r\n  \r\nexport * from './mod.js'\r\n\r\n### Sub\r\n\r\ntext\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00305",
+"page": "```\r\nimport F from './f.mdx'\r\n```\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00329",
+"page": "- list\r\n- items\r\n  \r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n  \r\n<Card\r\n  title=\"# not a heading\"\r\n/>\r\n\r\nSome text.\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00340",
+"page": "export const Y = () => (\r\n  <div>\r\n    y\r\n  </div>\r\n)\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00347",
+"page": "import { C855 } from \"@pkg/c\"\r\n  \r\n### Sub\r\n\r\ntext\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/c",
+"bindings": [
+"C855"
+]
+}
+]
+},
+{
+"name": "blocks/d00431",
+"page": "```\r\n# fenced\r\n```\r\n\r\nimport { C1062 } from \"@pkg/a\";\r\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/a",
+"bindings": [
+"C1062"
+]
+}
+]
+},
+{
+"name": "blocks/d00434",
+"page": "- list\r\n- items\r\n\r\nSome text.\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00443",
+"page": "> q\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00444",
+"page": "```\r\n# fenced\r\n~~~\r\nSome text.\r\n\r\nimport * as C1082 from './a.jsx';\r\nimport { C1083 } from \"./c.jsx\" // c\r\n\r\n<Foo />\r\n\r\n> q\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00473",
+"page": "---\r\ntitle: T\r\n---\r\n\r\nexport let v = 1; export let w = 2\r\n  \r\n```\r\nimport F from './f.mdx'\r\n```\r\n\r\nimport * as C1168 from '/snippets/b.mdx' // c\r\nimport * as C1169 from './c.jsx'; /* c */\r\nimport {\r\n  C1170,\r\n} from '@pkg/a'\r\n",
+"imports": [
+{
+"line": 11,
+"end_line": 11,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1168"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "./c.jsx",
+"bindings": [
+"C1169"
+]
+},
+{
+"line": 13,
+"end_line": 15,
+"specifier": "@pkg/a",
+"bindings": [
+"C1170"
+]
+}
+]
+},
+{
+"name": "blocks/d00474",
+"page": "export const n = 1\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00482",
+"page": "﻿> q\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00490",
+"page": "{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n  \r\nimport {\r\n  C1199,\r\n} from '@pkg/b';\r\nimport {\r\n  C1200,\r\n} from '@pkg/c'; /* c */\r\nimport { C1201 } from \"/snippets/a.mdx\"\r\n  \r\n> q\r\n  \r\nimport * as C1202 from '@pkg/b';\r\nimport { C1203 } from \"./b.jsx\"\r\nimport * as C1204 from './b.mdx';\r\n  \r\nexport function f(a) {\r\n  return a\r\n}\r\n",
+"imports": [
+{
+"line": 6,
+"end_line": 8,
+"specifier": "@pkg/b",
+"bindings": [
+"C1199"
+]
+},
+{
+"line": 9,
+"end_line": 11,
+"specifier": "@pkg/c",
+"bindings": [
+"C1200"
+]
+},
+{
+"line": 12,
+"end_line": 12,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1201"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "@pkg/b",
+"bindings": [
+"C1202"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./b.jsx",
+"bindings": [
+"C1203"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "./b.mdx",
+"bindings": [
+"C1204"
+]
+}
+]
+},
+{
+"name": "blocks/d00491",
+"page": "import C1205 from '/snippets/a.mdx'; /* c */\r\nimport {\r\n  C1206,\r\n} from '/snippets/a.mdx'; /* c */\r\nimport {\r\n  C1207,\r\n} from '/snippets/c.mdx'; /* c */\r\n\r\n> q\r\n  \r\n{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1205"
+]
+},
+{
+"line": 2,
+"end_line": 4,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1206"
+]
+},
+{
+"line": 5,
+"end_line": 7,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1207"
+]
+}
+]
+},
+{
+"name": "blocks/d00497",
+"page": "```\r\n# fenced\r\n```\r\n  \r\nexport var q = 1\r\n  \r\nimport C1229 from './c.mdx' // c\r\nimport { C1230 } from \"/snippets/a.mdx\"\r\nimport {\r\n  C1231,\r\n} from '@pkg/a'\r\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./c.mdx",
+"bindings": [
+"C1229"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1230"
+]
+},
+{
+"line": 9,
+"end_line": 11,
+"specifier": "@pkg/a",
+"bindings": [
+"C1231"
+]
+}
+]
+},
+{
+"name": "blocks/d00501",
+"page": "---\r\ntitle: T\r\n---\r\n  \r\n~~~\r\n# fenced\r\n~~~\r\n  \r\nexport const s = 'a'\r\n* item\r\n\r\nexport default function Layout({ children }) { return <main>{children}</main> }\r\n\r\nimport {\r\n  C1244,\r\n} from '/snippets/b.mdx' // c\r\nimport {\r\n  C1245,\r\n} from './a.mdx'\r\nimport { C1246 } from \"./c.jsx\"\r\n\r\nimport C1247 from '/snippets/a.mdx'; export const z1247 = 1; import C1248 from './b.jsx';\r\n",
+"imports": [
+{
+"line": 14,
+"end_line": 16,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1244"
+]
+},
+{
+"line": 17,
+"end_line": 19,
+"specifier": "./a.mdx",
+"bindings": [
+"C1245"
+]
+},
+{
+"line": 20,
+"end_line": 20,
+"specifier": "./c.jsx",
+"bindings": [
+"C1246"
+]
+},
+{
+"line": 22,
+"end_line": 22,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1247"
+]
+},
+{
+"line": 22,
+"end_line": 22,
+"specifier": "./b.jsx",
+"bindings": [
+"C1248"
+]
+}
+]
+},
+{
+"name": "blocks/d00539",
+"page": "﻿export const z1339 = 1; export let y1339 = 2; import C1340 from './b.mdx'\r\n\r\nexport { a as b } from './mod.js'\r\n\r\n# Title\r\n\r\n<A />\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.mdx",
+"bindings": [
+"C1340"
+]
+}
+]
+},
+{
+"name": "blocks/d00547",
+"page": "### Sub\r\n\r\n<B />\r\n\r\nimport { C1354 } from \"@pkg/b\" // c\r\n\r\n> q\r\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/b",
+"bindings": [
+"C1354"
+]
+}
+]
+},
+{
+"name": "blocks/d00558",
+"page": "export let v = 1; export let w = 2\r\n> quote\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00570",
+"page": "~~~\r\nimport F from './f.mdx'\r\n~~~\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00571",
+"page": "import C1401 from './a.jsx'; /* c */\r\nimport * as C1402 from '@pkg/a'; /* c */\r\nimport C1403 from './c.mdx'; /* c */\r\n\r\nimport {\r\n  C1404,\r\n} from './a.jsx' // c\r\nimport * as C1405 from '/snippets/b.mdx' // c\r\nimport { C1406 } from \"./b.mdx\" // c\r\n  \r\nexport const t = `\r\n# Not a heading\r\n~~~\r\n`\r\n  \r\nimport { C1407 } from \"/snippets/b.mdx\"; /* c */\r\n\r\nimport C1408 from '/snippets/b.mdx'; import C1409 from './b.jsx'\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.jsx",
+"bindings": [
+"C1401"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/a",
+"bindings": [
+"C1402"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./c.mdx",
+"bindings": [
+"C1403"
+]
+},
+{
+"line": 5,
+"end_line": 7,
+"specifier": "./a.jsx",
+"bindings": [
+"C1404"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1405"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./b.mdx",
+"bindings": [
+"C1406"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1407"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1408"
+]
+},
+{
+"line": 18,
+"end_line": 18,
+"specifier": "./b.jsx",
+"bindings": [
+"C1409"
+]
+}
+]
+},
+{
+"name": "blocks/d00574",
+"page": "import C1414 from './b.mdx'\r\nimport {\r\n  C1415,\r\n} from '@pkg/a' // c\r\n\r\n> q\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.mdx",
+"bindings": [
+"C1414"
+]
+},
+{
+"line": 2,
+"end_line": 4,
+"specifier": "@pkg/a",
+"bindings": [
+"C1415"
+]
+}
+]
+},
+{
+"name": "blocks/d00586",
+"page": "import {\r\n  C1444,\r\n} from '/snippets/c.mdx';\r\nimport C1445 from '/snippets/b.mdx';\r\n\r\n## Section\r\n\r\n<A />\r\n  \r\n```\r\n# fenced\r\n~~~\r\n\r\nimport { C1446 } from \"./a.jsx\" // c\r\nexport const t = `\r\n# Not a heading\r\n~~~\r\n`\r\n  \r\n- list\r\n- items\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1444"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1445"
+]
+}
+]
+},
+{
+"name": "blocks/d00611",
+"page": "---\r\ntitle: T\r\n---\r\n- list\r\n- items\r\n\r\nSome text.\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00621",
+"page": "import {\r\n  C1521,\r\n} from '/snippets/a.mdx' // c\r\nimport { C1522 } from \"/snippets/a.mdx\" // c\r\n\r\nexport class K extends Object {}\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1521"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1522"
+]
+}
+]
+},
+{
+"name": "blocks/d00623",
+"page": "import { C1526 } from \"./b.jsx\"; /* c */\r\nimport { C1527 } from \"/snippets/b.mdx\"; /* c */\r\nimport { C1528 } from \"/snippets/a.mdx\" // c\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.jsx",
+"bindings": [
+"C1526"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1527"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1528"
+]
+}
+]
+},
+{
+"name": "blocks/d00665",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n  \r\nimport * as C1615 from '/snippets/a.mdx'\r\nimport { C1616 } from \"./c.jsx\" // c\r\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1615"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./c.jsx",
+"bindings": [
+"C1616"
+]
+}
+]
+},
+{
+"name": "blocks/d00708",
+"page": "---\r\ntitle: T\r\n---\r\n  \r\n> q\r\nexport let y1722 = 2; export const z1722 = 1; export const z1722 = 1\r\n\r\n```\r\nimport F from './f.mdx'\r\n~~~\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00711",
+"page": "export const X = () => <div>x</div>\r\n\r\n~~~\r\nimport F from './f.mdx'\r\n```\r\n\r\nimport * as C1728 from './c.mdx';\r\nexport const C1728 = 1\r\n  \r\n- list\r\n- items\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00747",
+"page": "> q\r\n\r\nexport const meta = {\r\n  title: 'x',\r\n}\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00754",
+"page": "import C1820 from './c.mdx'\r\nimport {\r\n  C1821,\r\n} from '@pkg/c'\r\nimport C1822 from './c.mdx' // c\r\nimport * as C1823 from '@pkg/b';\r\n\r\n> q\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./c.mdx",
+"bindings": [
+"C1820"
+]
+},
+{
+"line": 2,
+"end_line": 4,
+"specifier": "@pkg/c",
+"bindings": [
+"C1821"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./c.mdx",
+"bindings": [
+"C1822"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/b",
+"bindings": [
+"C1823"
+]
+}
+]
+},
+{
+"name": "blocks/d00756",
+"page": "export var q = 1\r\n  \r\nexport const X = () => <div>x</div>\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00759",
+"page": "- list\r\n- items\r\n  \r\n{`\r\n# x\r\n`}\r\n\r\n```\r\nimport F from './f.mdx'\r\n~~~\r\n\r\nexport let y1825 = 2; export const z1825 = 1;\r\n+ y\r\nexport default {\r\n  a: 1,\r\n}\r\n\r\nexport const meta = { title: 'x' }\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00771",
+"page": "~~~\r\nimport F from './f.mdx'\r\n```\r\n\r\nimport C1841 from '/snippets/a.mdx'; export let y1841 = 2; export const z1841 = 1\r\n- list\r\n- items\r\n- list\r\n- items\r\n\r\nexport * from './mod.js'\r\n\r\nimport C1842 from './b.mdx';\r\n<Foo />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00774",
+"page": "export { a as b } from './mod.js'\r\n\r\n- list\r\n- items\r\n  \r\n```\r\nimport F from './f.mdx'\r\n```\r\n\r\nimport C1853 from '/snippets/c.mdx'\r\n",
+"imports": [
+{
+"line": 10,
+"end_line": 10,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C1853"
+]
+}
+]
+},
+{
+"name": "blocks/d00785",
+"page": "~~~\r\n# fenced\r\n```\r\n\r\nimport { C1869 } from \"./c.mdx\";\r\n  \r\nimport {\r\n  C1870,\r\n} from './c.mdx'\r\nimport {\r\n  C1871,\r\n} from '/snippets/b.mdx'\r\n\r\nimport { C1872 } from \"./c.jsx\"\r\nimport * as C1873 from './a.jsx'; /* c */\r\nimport C1874 from '@pkg/c';\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00798",
+"page": "import {\r\n  C1904,\r\n} from '@pkg/c' // c\r\nimport { C1905 } from \"./b.mdx\"; /* c */\r\n\r\n## Section\r\n\r\ntext\r\n\r\nimport { C1906 } from \"/snippets/b.mdx\";\r\nimport * as C1907 from '/snippets/b.mdx'; /* c */\r\n\r\nimport C1908 from '/snippets/b.mdx'; import C1909 from './c.mdx'\r\n\r\n~~~\r\n# fenced\r\n```\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "@pkg/c",
+"bindings": [
+"C1904"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"C1905"
+]
+},
+{
+"line": 10,
+"end_line": 10,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1906"
+]
+},
+{
+"line": 11,
+"end_line": 11,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1907"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1908"
+]
+},
+{
+"line": 13,
+"end_line": 13,
+"specifier": "./c.mdx",
+"bindings": [
+"C1909"
+]
+}
+]
+},
+{
+"name": "blocks/d00823",
+"page": "- list\r\n- items\r\n\r\nexport const n = 1\r\n\r\nimport C1981 from '/snippets/a.mdx'; /* c */\r\nimport {\r\n  C1982,\r\n} from './a.mdx'\r\nimport {\r\n  C1983,\r\n} from './a.mdx'\r\n\r\nexport default function Layout({ children }) { return <main>{children}</main> }\r\n  \r\nimport C1984 from './a.mdx';\r\nimport C1985 from './a.mdx' // c\r\n\r\nexport let y1985 = 2; import C1986 from '/snippets/b.mdx'\r\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C1981"
+]
+},
+{
+"line": 7,
+"end_line": 9,
+"specifier": "./a.mdx",
+"bindings": [
+"C1982"
+]
+},
+{
+"line": 10,
+"end_line": 12,
+"specifier": "./a.mdx",
+"bindings": [
+"C1983"
+]
+},
+{
+"line": 16,
+"end_line": 16,
+"specifier": "./a.mdx",
+"bindings": [
+"C1984"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./a.mdx",
+"bindings": [
+"C1985"
+]
+},
+{
+"line": 19,
+"end_line": 19,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C1986"
+]
+}
+]
+},
+{
+"name": "blocks/d00824",
+"page": "{`\r\n# x\r\n`}\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00825",
+"page": "﻿~~~\r\n# fenced\r\n```\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00842",
+"page": "Some text.\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00855",
+"page": "~~~\r\nimport F from './f.mdx'\r\n```\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00858",
+"page": "﻿<Foo />\r\n  \r\nexport let y2077 = 2; import C2078 from './c.jsx';\r\n\r\nexport const n = 1\r\n  \r\nimport {\r\n  C2079,\r\n} from './c.mdx'; /* c */\r\n\r\n<Foo />\r\n\r\nexport const n = 1\r\n",
+"imports": [
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./c.jsx",
+"bindings": [
+"C2078"
+]
+},
+{
+"line": 7,
+"end_line": 9,
+"specifier": "./c.mdx",
+"bindings": [
+"C2079"
+]
+}
+]
+},
+{
+"name": "blocks/d00863",
+"page": "---\r\ntitle: T\r\n---\r\n\r\nimport { C2084 } from \"@pkg/c\" // c\r\nimport * as C2085 from './b.mdx'\r\nimport * as C2086 from '@pkg/a';\r\n\r\nimport {\r\n  C2087,\r\n} from './a.mdx' // c\r\n  \r\nimport {\r\n  C2088,\r\n} from '@pkg/a';\r\n  \r\nimport { C2089 } from \"./b.jsx\" // c\r\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/c",
+"bindings": [
+"C2084"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.mdx",
+"bindings": [
+"C2085"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "@pkg/a",
+"bindings": [
+"C2086"
+]
+},
+{
+"line": 9,
+"end_line": 11,
+"specifier": "./a.mdx",
+"bindings": [
+"C2087"
+]
+},
+{
+"line": 13,
+"end_line": 15,
+"specifier": "@pkg/a",
+"bindings": [
+"C2088"
+]
+},
+{
+"line": 17,
+"end_line": 17,
+"specifier": "./b.jsx",
+"bindings": [
+"C2089"
+]
+}
+]
+},
+{
+"name": "blocks/d00868",
+"page": "> q\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00886",
+"page": "Some text.\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00887",
+"page": "import * as C2130 from '/snippets/b.mdx' // c\r\nimport * as C2131 from '@pkg/b'; /* c */\r\nimport { C2132 } from \"@pkg/a\"; /* c */\r\n  \r\n<Foo />\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C2130"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/b",
+"bindings": [
+"C2131"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "@pkg/a",
+"bindings": [
+"C2132"
+]
+}
+]
+},
+{
+"name": "blocks/d00925",
+"page": "export const t = `\r\n# Not a heading\r\n~~~\r\n`\r\n\r\n### Sub\r\n\r\ntext\r\n  \r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00929",
+"page": "import * as C2237 from '/snippets/a.mdx';\r\nimport { C2238 } from \"./c.mdx\"; /* c */\r\n\r\nSome text.\r\n  \r\nimport C2239 from '@pkg/a'; /* c */\r\nimport * as C2240 from './c.jsx'\r\nimport C2241 from './a.mdx';\r\n\r\n{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"C2237"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./c.mdx",
+"bindings": [
+"C2238"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "@pkg/a",
+"bindings": [
+"C2239"
+]
+},
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./c.jsx",
+"bindings": [
+"C2240"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./a.mdx",
+"bindings": [
+"C2241"
+]
+}
+]
+},
+{
+"name": "blocks/d00935",
+"page": "﻿<Foo />\r\n- list\r\n- items\r\n\r\n### Sub\r\n\r\n<B />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00956",
+"page": "## Section\r\n\r\n<A />\r\n  \r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00974",
+"page": "<Foo />\r\n  \r\nimport C2342 from './a.jsx'; export const z2342 = 1; export let y2342 = 2\r\n",
+"imports": [
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./a.jsx",
+"bindings": [
+"C2342"
+]
+}
+]
+},
+{
+"name": "blocks/d01067",
+"page": "import C2549 from './b.mdx'; /* c */\r\nimport { C2550 } from \"@pkg/b\"\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./b.mdx",
+"bindings": [
+"C2549"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/b",
+"bindings": [
+"C2550"
+]
+}
+]
+},
+{
+"name": "blocks/d01075",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n\r\n{`\r\n# x\r\n`}\r\n\r\nimport C2560 from '@pkg/a'; export const z2560 = 1\r\n",
+"imports": [
+{
+"line": 9,
+"end_line": 9,
+"specifier": "@pkg/a",
+"bindings": [
+"C2560"
+]
+}
+]
+},
+{
+"name": "blocks/d01099",
+"page": "import * as C2636 from './a.mdx';\r\n\r\nexport var C2636 = 1\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"C2636"
+]
+}
+]
+},
+{
+"name": "blocks/d01115",
+"page": "import {\r\n  C2680,\r\n} from '/snippets/b.mdx'\r\nimport {\r\n  C2681,\r\n} from '@pkg/b';\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 3,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C2680"
+]
+},
+{
+"line": 4,
+"end_line": 6,
+"specifier": "@pkg/b",
+"bindings": [
+"C2681"
+]
+}
+]
+},
+{
+"name": "blocks/d01119",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n~~~\r\n# fenced\r\n~~~\r\n  \r\n~~~\r\n# fenced\r\n```\r\n\r\n<Foo />\r\n\r\nexport let y2684 = 2; export const z2684 = 1; export let y2684 = 2\r\n\r\nimport * as C2685 from '@pkg/a'\r\nSome prose here.\r\n  \r\nimport { C2686 } from \"./c.mdx\"\r\n<Card>\r\nimport In from '/snippets/a.mdx'\r\n</Card>\r\n",
+"imports": []
+},
+{
+"name": "blocks/d01125",
+"page": "import C2696 from './c.mdx'; /* c */\r\nimport { C2697 } from \"@pkg/a\" // c\r\nimport C2698 from './a.mdx'; /* c */\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./c.mdx",
+"bindings": [
+"C2696"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "@pkg/a",
+"bindings": [
+"C2697"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./a.mdx",
+"bindings": [
+"C2698"
+]
+}
+]
+},
+{
+"name": "blocks/d01128",
+"page": "import C2705 from '/snippets/c.mdx'; export const z2705 = 1;\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C2705"
+]
+}
+]
+},
+{
+"name": "blocks/d01142",
+"page": "import { C2731 } from \"/snippets/b.mdx\" // c\r\nimport { C2732 } from \"./b.mdx\"\r\nimport { C2733 } from \"@pkg/b\" // c\r\nimport * as C2734 from '/snippets/c.mdx' // c\r\nimport * as C2735 from '@pkg/c' // c\r\nimport * as C2736 from './c.mdx';\r\n\r\nexport const Y = () => (\r\n  <div>\r\n    y\r\n  </div>\r\n)\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/b.mdx",
+"bindings": [
+"C2731"
+]
+},
+{
+"line": 2,
+"end_line": 2,
+"specifier": "./b.mdx",
+"bindings": [
+"C2732"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "@pkg/b",
+"bindings": [
+"C2733"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C2734"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "@pkg/c",
+"bindings": [
+"C2735"
+]
+},
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./c.mdx",
+"bindings": [
+"C2736"
+]
+}
+]
+},
+{
+"name": "blocks/d01147",
+"page": "### Sub\r\n\r\n<B />\r\n\r\n~~~\r\n# fenced\r\n```\r\n  \r\nimport {\r\n  C2746,\r\n} from './a.jsx'\r\nimport C2747 from '/snippets/a.mdx'\r\nimport * as C2748 from './b.mdx'\r\n\r\nimport { C2749 } from \"/snippets/a.mdx\"\r\nimport C2750 from '/snippets/a.mdx' // c\r\n\r\n<Tabs items={[\r\n  'a',\r\n  'b',\r\n]}>\r\n\r\n<Tabs items={[\r\n  'a',\r\n  'b',\r\n]}>\r\n",
+"imports": []
+},
+{
+"name": "blocks/d01166",
+"page": "~~~\r\n# fenced\r\n```\r\n\r\nimport { C2803 } from \"./a.mdx\"; /* c */\r\n\r\nimport C2803 from './a.mdx' // c\r\n\r\n{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n\r\nimport C2804 from './a.jsx'; export let y2804 = 2; export const z2804 = 1;\r\n  .x\r\n\r\nexport const n = 1\r\n***\r\n",
+"imports": []
+},
+{
+"name": "blocks/d01174",
+"page": "```\r\nimport F from './f.mdx'\r\n~~~\r\n\r\nimport {\r\n  C2830,\r\n} from './a.mdx'; /* c */\r\n\r\nimport C2830 from './c.mdx';\r\n\r\nimport { C2831 } from \"./a.jsx\" // c\r\nimport * as C2832 from '@pkg/c' // c\r\n\r\nimport C2833 from '/snippets/b.mdx' // c\r\nexport var C2833 = 1\r\nimport {\r\n  C2834,\r\n} from '/snippets/b.mdx'\r\nimport * as C2835 from '@pkg/b' // c\r\nimport { C2836 } from \"@pkg/a\";\r\n",
+"imports": []
+},
+{
+"name": "blocks/d01206",
+"page": "import * as C2905 from '/snippets/c.mdx';\r\n  \r\nimport { C2906 } from \"./b.jsx\";\r\nimport * as C2907 from '@pkg/b' // c\r\n\r\n- list\r\n- items\r\nimport * as C2908 from './a.jsx' // c\r\n\r\nexport const C2908 = 1\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/c.mdx",
+"bindings": [
+"C2905"
+]
+},
+{
+"line": 3,
+"end_line": 3,
+"specifier": "./b.jsx",
+"bindings": [
+"C2906"
+]
+},
+{
+"line": 4,
+"end_line": 4,
+"specifier": "@pkg/b",
+"bindings": [
+"C2907"
+]
+}
+]
+},
+{
+"name": "blocks/d01213",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n\r\n```\r\n# fenced\r\n~~~\r\n",
+"imports": []
+},
+{
+"name": "blocks/d01224",
+"page": "---\r\ntitle: T\r\n---\r\n\r\nexport function f(a) {\r\n  return a\r\n}\r\n",
+"imports": []
+},
+{
+"name": "blocks/d01228",
+"page": "import { C2972 } from \"@pkg/a\"\r\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "@pkg/a",
+"bindings": [
+"C2972"
+]
+}
+]
+},
+{
+"name": "blocks/d01230",
+"page": "<Foo />\r\n\r\n~~~\r\n# fenced\r\n~~~\r\n\r\n> q\r\n\r\nimport C2973 from '@pkg/b'; import C2974 from './a.mdx';\r\n",
+"imports": [
+{
+"line": 9,
+"end_line": 9,
+"specifier": "@pkg/b",
+"bindings": [
+"C2973"
+]
+},
+{
+"line": 9,
+"end_line": 9,
+"specifier": "./a.mdx",
+"bindings": [
+"C2974"
+]
+}
+]
+},
+{
+"name": "blocks/d01235",
+"page": "export const meta = { title: 'x' }\r\nexport { a as b } from './mod.js'\r\n;\r\n\r\nexport const meta = { title: 'x' }\r\n\r\n### Sub\r\n\r\n<A />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d01243",
+"page": "{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n\r\n<Foo />\r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n",
+"imports": []
+},
+{
+"name": "blocks/d01250",
+"page": "---\r\ntitle: T\r\n---\r\n\r\n> q\r\n",
+"imports": []
+},
+{
+"name": "blocks/d00000",
+"page": "import C1 from './c.mdx'; /* c */\r\n(paren)\r\n\r\nimport { C2 } from \"./a.mdx\"\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00001",
+"page": "+++\ntitle = 'x'\n+++\n```\n# fenced\n```\n\nexport let y2 = 2; export const z2 = 1\n<A b={1}\n  c=\"d\" />\n\n{`\n# x\n`}\n\n# Title\n\n<B />\n\n- list\n- items\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00002",
+"page": "export const z2 = 1; export let y2 = 2;\n# Heading\n\n## Section\n\n<A />\n\nexport let y2 = 2; export let y2 = 2;\n---\n<Tabs items={[\n  'a',\n  'b',\n]}>\n  \nexport const n = 1\n<Foo />\n> q\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00003",
+"page": "import C3 from './a.mdx'; import C4 from '/snippets/c.mdx'\n\nexport const n = 1\n# Heading\n  \nexport const z4 = 1; import C5 from './c.jsx'; import C6 from './c.jsx';\n* item\nimport * as C7 from '@pkg/c'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00005",
+"page": "import * as C8 from '@pkg/a'; /* c */\r\nimport { C9 } from \"@pkg/b\"\r\n  \r\n### Sub\r\n\r\n<A />\r\nexport let y9 = 2; export const z9 = 1\r\nSome prose here.\r\nimport * as C10 from './c.mdx';\r\nimport {\r\n  C11,\r\n} from '/snippets/a.mdx';\r\nimport * as C12 from './a.mdx';\r\n\r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00007",
+"page": "<A b={`\n## inner\n~~~\n`} />\nimport { C14 } from \"./c.mdx\";\nimport {\n  C15,\n} from './b.jsx';\nimport { C16 } from \"./b.jsx\"\n\n<Foo />\nimport {\n  C17,\n} from './b.mdx'\nexport function C17() {}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00010",
+"page": "import {\r\n  C18,\r\n} from './b.mdx';\r\nimport * as C19 from '@pkg/b' // c\r\nimport C20 from './c.mdx'; /* c */\r\nexport let y20 = 2; export const z20 = 1; export const z20 = 1\r\n\r\nSome text.\r\n\r\nimport { C21 } from \"./a.jsx\"; /* c */\r\nimport C22 from './a.jsx'\r\n\r\n```\r\n# fenced\r\n```\r\n\r\nexport const s = 'a'\r\n\r\nexport default {\r\n  a: 1,\r\n}\r\n(paren)\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00011",
+"page": "import C23 from '@pkg/c'; export let y23 = 2\n  \nexport const meta = { title: 'x' }\nSome text.\n\nimport {\n  C24,\n} from '@pkg/c'; /* c */\nimport * as C25 from './a.jsx'\nimport C26 from '/snippets/a.mdx'; /* c */\n\n- list\n- items\n\nimport * as C27 from '/snippets/b.mdx' // c\n\nimport * as C27 from '/snippets/b.mdx'; /* c */\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00012",
+"page": "---\ntitle: T\n---\n\nimport * as C28 from '@pkg/b';\nimport { C29 } from \"@pkg/c\"\n\nimport { C30 } from \"@pkg/b\"; /* c */\n  \nexport let v = 1; export let w = 2\n### Sub\n\n<B />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00013",
+"page": "export let v = 1; export let w = 2\n\nexport const n = 1\n+ y\n- list\n- items\n  \n### Sub\n\n<B />\n\n{/*\n## Commented heading\n```js\n*/}\n  \nimport {\n  C31,\n} from '@pkg/a' // c\nexport var C31 = 1\n> q\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00014",
+"page": "import * as C32 from '/snippets/c.mdx';\n\nexport function C32() {}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00016",
+"page": "import * as C34 from './a.jsx';\nimport {\n  C34,\n} from './c.mdx';\n  \nimport { C35 } from \"/snippets/c.mdx\";\nimport { C36 } from \"./b.jsx\" // c\nimport { C37 } from \"@pkg/a\"; /* c */\n  \nimport C38 from '@pkg/b';\n\nexport function C38() {}\n  \n## Section\n\n<A />\n  \nexport const meta = {\n  title: 'x',\n}\nexport const z38 = 1; export let y38 = 2; export let y38 = 2\n<Foo />\n\nexport default function Layout({ children }) { return <main>{children}</main> }\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00017",
+"page": "﻿export const z38 = 1; export const z38 = 1; import C39 from '@pkg/b'\n</Card>\nexport const t = `\n# Not a heading\n~~~\n`\n\nexport let y39 = 2; export let y39 = 2;\n<Foo />\n  \nimport * as C40 from './c.mdx'; /* c */\nexport var C40 = 1\n- list\n- items\n\n<Foo />\n  \nimport {\n  C41,\n} from './a.mdx'; /* c */\n<Foo />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00018",
+"page": "﻿import { C42 } from \"./a.mdx\"; /* c */\n* item\nexport * from './mod.js'\nimport { C43 } from \"/snippets/a.mdx\"; /* c */\nimport C44 from './a.mdx';\nimport { C45 } from \"./c.jsx\";\n  \n<Tabs items={[\n  'a',\n  'b',\n]}>\n\n## Section\n\n<A />\n\n{`\n# x\n`}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00019",
+"page": "﻿import {\r\n  C46,\r\n} from './c.mdx';\r\n\r\nexport function C46() {}\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00021",
+"page": "{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n\r\nimport {\r\n  C47,\r\n} from '@pkg/a';\r\nimport * as C48 from '/snippets/b.mdx'\r\nimport * as C49 from '@pkg/a';\r\nimport {\r\n  C50,\r\n} from './b.mdx'; /* c */\r\n\r\nimport * as C51 from './b.mdx' // c\r\nexport { a as b } from './mod.js'\r\n\r\nexport default function Layout({ children }) { return <main>{children}</main> }\r\n  \r\nexport default function Layout({ children }) { return <main>{children}</main> }\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00026",
+"page": "import C73 from './c.mdx' // c\n\nimport C74 from '@pkg/c'; /* c */\nexport function C74() {}\n\n```\nimport F from './f.mdx'\n```\nexport let y74 = 2; import C75 from './b.mdx';\n\n# Title\n\ntext\n\n# Title\n\ntext\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00028",
+"page": "import { C79 } from \"./c.mdx\"\r\nimport C80 from './a.mdx';\r\nimport * as C81 from './a.jsx'\r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n> q\r\n\r\n```\r\nimport F from './f.mdx'\r\n```\r\nimport * as C82 from '/snippets/c.mdx';\r\n[link](/x)\r\n\r\nimport { C83 } from \"./b.mdx\"; /* c */\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00030",
+"page": "### Sub\n\ntext\nexport let y84 = 2; export const z84 = 1; import C85 from './a.jsx';\n\nexport default function Layout({ children }) { return <main>{children}</main> }\n{/* comment */}\n\nexport let y85 = 2; export const z85 = 1;\nexport let y85 = 2; export const z85 = 1\n\n### Sub\n\n<B />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00032",
+"page": "import { C86 } from \"@pkg/b\" // c\n  \nimport { C87 } from \"@pkg/a\";\n<!-- c -->\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00033",
+"page": "export class K extends Object {}\r\n\r\n<Card\r\n  title=\"# not a heading\"\r\n/>\r\n\r\nexport const g = a\r\n  / 2\r\n\r\nimport C88 from '@pkg/c'\r\n> quote\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00034",
+"page": "export var q = 1\n\nexport let y88 = 2; import C89 from '@pkg/c'; import C90 from '/snippets/c.mdx'\n===\n  \nimport C91 from './c.jsx'\n(paren)\n- list\n- items\n\nimport {\n  C92,\n} from '/snippets/b.mdx';\nexport var C92 = 1\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00036",
+"page": "{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n\r\nimport {\r\n  C97,\r\n} from './b.mdx';\r\n\r\nexport function C97() {}\r\n\r\nexport const n = 1\r\n## Heading\r\n{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00037",
+"page": "Some text.\r\n\r\nexport const g = a\r\n  / 2\r\n  \r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n  \r\nimport {\r\n  C98,\r\n} from '@pkg/b' // c\r\nimport * as C99 from '@pkg/b' // c\r\nimport * as C100 from './a.jsx';\r\n\r\nimport * as C101 from '@pkg/c'\r\nexport const C101 = 1\r\n\r\nimport C102 from '@pkg/c' // c\r\nimport C103 from '/snippets/b.mdx'; /* c */\r\nimport C104 from './b.mdx'\r\n  \r\n<Tabs items={[\r\n  'a',\r\n  'b',\r\n]}>\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00039",
+"page": "<Card\r\n  title=\"# not a heading\"\r\n/>\r\n  \r\nexport const z104 = 1; import C105 from '/snippets/c.mdx'\r\n> # qh\r\n{`\r\n# x\r\n`}\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00042",
+"page": "import * as C110 from './a.jsx' // c\r\nimport * as C111 from '/snippets/a.mdx' // c\r\n  \r\nimport * as C112 from './b.mdx'; /* c */\r\nexport function C112() {}\r\n\r\nimport C113 from '/snippets/b.mdx' // c\r\nimport {\r\n  C113,\r\n} from './c.jsx'; /* c */\r\n  \r\n> q\r\n\r\nSome text.\r\nexport default function Layout({ children }) { return <main>{children}</main> }\r\n\r\n<Tabs items={[\r\n  'a',\r\n  'b',\r\n]}>\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00044",
+"page": "+++\r\ntitle = 'x'\r\n+++\r\n\r\nexport const z117 = 1; export let y117 = 2;\r\n  \r\nimport C118 from '/snippets/b.mdx' // c\r\n\r\nimport C118 from './a.jsx';\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00045",
+"page": "export default function Layout({ children }) { return <main>{children}</main> }\n1. item\nimport * as C119 from './a.jsx';\nimport { C120 } from \"./a.jsx\" // c\nimport {\n  C121,\n} from './a.mdx' // c\nexport var C121 = 1\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00046",
+"page": "export const t = `\n# Not a heading\n~~~\n`\n> two words\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00048",
+"page": "import C124 from './c.jsx'; /* c */\r\nimport * as C125 from './a.jsx'\r\n\r\nexport const z125 = 1; export const z125 = 1; export const z125 = 1;\r\n{/* comment */}\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00049",
+"page": "import * as C126 from './b.mdx'; /* c */\n1. item\n~~~\nimport F from './f.mdx'\n~~~\n\n```\nimport F from './f.mdx'\n```\n\n- list\n- items\n\nexport const g = a\n  / 2\n{/*\n## Commented heading\n```js\n*/}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00051",
+"page": "import * as C130 from './c.jsx'\nexport const C130 = 1\n  \nimport C131 from './b.jsx'; export const z131 = 1; import C132 from './a.mdx'\n  \nimport C133 from './b.jsx';\nexport var C133 = 1\n### Sub\n\n<B />\n<Foo />\nimport * as C134 from '@pkg/c'\nword\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00053",
+"page": "---\ntitle: T\n---\n\nimport { C141 } from \"./a.mdx\";\n(paren)\nimport {\n  C142,\n} from '/snippets/c.mdx'; /* c */\n\nimport * as C142 from './a.jsx';\n\nexport const s = 'a'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00054",
+"page": "+++\ntitle = 'x'\n+++\n\n## Section\n\n<A />\nimport * as C143 from '/snippets/b.mdx'; /* c */\n\nimport * as C144 from '@pkg/c'; /* c */\n\nexport function C144() {}\n  \nimport {\n  C145,\n} from './a.mdx' // c\nexport var C145 = 1\n  \n```\n# fenced\n```\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00058",
+"page": "﻿<Foo />\n\n<Foo />\n  \nimport C147 from './b.jsx';\nimport C148 from './a.jsx';\nimport * as C149 from '@pkg/c';\n\nimport C150 from '/snippets/c.mdx' // c\nexport function C150() {}\n  \n<Foo />\n\nimport C151 from '@pkg/b'; import C152 from '@pkg/c'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00061",
+"page": "```\r\n# fenced\r\n```\r\n\r\nimport C161 from '@pkg/a';\r\nimport {\r\n  C162,\r\n} from './b.mdx';\r\nimport * as C163 from './c.mdx'\r\n<Tabs items={[\r\n  'a',\r\n  'b',\r\n]}>\r\n<A b={`\r\n## inner\r\n~~~\r\n`} />\r\n  \r\nimport * as C164 from './a.jsx';\r\nexport let y164 = 2; import C165 from '@pkg/c'; export let y165 = 2\r\n===\r\n  \r\nSome text.\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00062",
+"page": "Some text.\n```\nimport F from './f.mdx'\n```\n\nimport * as C166 from '/snippets/c.mdx'\nimport C167 from '/snippets/a.mdx';\nimport C168 from './c.jsx'; /* c */\n{`\n# x\n`}\nimport {\n  C169,\n} from '/snippets/a.mdx'\nimport C170 from '/snippets/b.mdx';\nimport { C171 } from \"./c.mdx\"\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00064",
+"page": "export let y171 = 2; export const z171 = 1; export const z171 = 1\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00065",
+"page": "> q\nimport {\n  C172,\n} from './c.jsx';\n\nimport {\n  C173,\n} from './a.jsx'; /* c */\nexport const C173 = 1\n\nSome text.\n\nimport C174 from '/snippets/c.mdx'; export let y174 = 2\n- two words\nimport {\n  C175,\n} from './b.mdx' // c\nimport { C176 } from \"/snippets/b.mdx\" // c\nimport {\n  C177,\n} from './a.mdx'\nSome prose here.\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00070",
+"page": "import C185 from './a.jsx' // c\nimport * as C186 from '/snippets/c.mdx'; /* c */\nimport * as C187 from '@pkg/c';\n\nexport default {\n  a: 1,\n}\n\nexport const z187 = 1; export let y187 = 2; export const z187 = 1;\n<Foo />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00072",
+"page": "export let y187 = 2; import C188 from '@pkg/b'\r\n  \r\nimport {\r\n  C189,\r\n} from '/snippets/b.mdx' // c\r\n\r\nexport const z189 = 1; export let y189 = 2; export const z189 = 1;\r\n- list\r\n- items\r\n\r\n<Foo />\r\n\r\n~~~\r\n# fenced\r\n~~~\r\n\r\nimport {\r\n  C190,\r\n} from './a.jsx';\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00073",
+"page": "export const s = 'a'\n# Heading\nexport const n = 1\n(paren)\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00074",
+"page": "Some text.\n\nimport {\n  C191,\n} from '/snippets/c.mdx'\nexport const C191 = 1\n\nexport default {\n  a: 1,\n}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00077",
+"page": "export const X = () => <div>x</div>\n\n{`\n# x\n`}\n  \nexport let y191 = 2; import C192 from './b.jsx'; import C193 from './c.jsx';\nword\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00078",
+"page": "import C194 from './c.jsx'\nimport C195 from '@pkg/c'; /* c */\nimport C196 from '@pkg/c'; /* c */\n  \n- list\n- items\n\nimport * as C197 from './b.jsx'; /* c */\nexport const C197 = 1\n~~~\n# fenced\n```\n  \nimport C198 from './b.mdx'; export const z198 = 1; export let y198 = 2;\nexport const Y = () => (\n  <div>\n    y\n  </div>\n)\n| a | b |\n|---|---|\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00079",
+"page": "## Section\n\n<B />\nimport * as C199 from '/snippets/c.mdx'; /* c */\nimport * as C200 from './a.jsx' // c\nimport { C201 } from \"./b.jsx\";\n\nexport const Y = () => (\n  <div>\n    y\n  </div>\n)\n<Card>\nimport In from '/snippets/a.mdx'\n</Card>\n{`\n# x\n`}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00080",
+"page": "export let y201 = 2; export const z201 = 1; export let y201 = 2\n  \n- list\n- items\n  \nimport C202 from './a.jsx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00081",
+"page": "> q\r\n  \r\nimport * as C203 from '/snippets/b.mdx' // c\r\nword\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00082",
+"page": "---\r\ntitle: T\r\n---\r\n\r\nimport {\r\n  C204,\r\n} from './c.mdx';\r\n(paren)\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00083",
+"page": "<Foo />\n  \n- list\n- items\n  \nimport {\n  C205,\n} from '@pkg/c'\n| a | b |\n|---|---|\n\nimport C206 from './b.jsx'; export const z206 = 1; export const z206 = 1\nexport const Y = () => (\n  <div>\n    y\n  </div>\n)\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00084",
+"page": "import * as C207 from './b.mdx';\n\nexport const C207 = 1\n\nexport const z207 = 1; export const z207 = 1\n<A b={1}\n  c=\"d\" />\n  \nexport default {\n  a: 1,\n}\n\n## Section\n\n<A />\n\nexport * from './mod.js'\n\n```\n# fenced\n```\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00087",
+"page": "﻿---\ntitle: T\n---\n\nSome text.\n\nexport const z208 = 1; import C209 from './a.mdx'; import C210 from './b.jsx'\n  \nexport var q = 1\n  \nexport default function Layout({ children }) { return <main>{children}</main> }\n\nimport * as C211 from './a.jsx'\nimport C211 from './b.jsx' // c\n\n# Title\n\ntext\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00088",
+"page": "import C212 from './a.jsx' // c\r\nimport { C213 } from \"@pkg/b\"\r\nimport { C214 } from \"./c.jsx\"\r\n\r\nexport function f(a) {\r\n  return a\r\n}\r\n> # qh\r\n\r\nimport { C215 } from \"/snippets/a.mdx\";\r\n<Foo />\r\n\r\n## Section\r\n\r\n<A />\r\n\r\n> q\r\nimport C216 from './a.mdx'; export let y216 = 2\r\n* item\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00089",
+"page": "import {\r\n  C217,\r\n} from './b.jsx'\r\nimport { C218 } from \"/snippets/c.mdx\";\r\n  \r\n- list\r\n- items\r\n  \r\n{/*\r\n## Commented heading\r\n```js\r\n*/}\r\n> q\r\n  \r\nimport * as C219 from './b.mdx';\r\nimport {\r\n  C220,\r\n} from './a.jsx';\r\nimport { C221 } from \"./c.jsx\";\r\n\r\nimport {\r\n  C222,\r\n} from './b.jsx'\r\nexport function C222() {}\r\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00090",
+"page": "import { C223 } from \"./b.mdx\"\n- two words\n{/*\n## Commented heading\n```js\n*/}\n  \nimport {\n  C224,\n} from '/snippets/b.mdx' // c\n<A b={1}\n  c=\"d\" />\nexport const z224 = 1; import C225 from './a.mdx'\nimport {\n  C226,\n} from './c.mdx';\n- list\n- items\n{/*\n## Commented heading\n```js\n*/}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00094",
+"page": "export const Y = () => (\n  <div>\n    y\n  </div>\n)\n## Heading\n\n<Card\n  title=\"# not a heading\"\n/>\nexport let y232 = 2; import C233 from '/snippets/a.mdx'; import C234 from './b.mdx'\n~~~mdx\nimport Ex from '/snippets/a.mdx'\n~~~\n\n```\nimport F from './f.mdx'\n~~~\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00098",
+"page": "import {\n  C244,\n} from './c.jsx';\n___\n  \nexport const meta = { title: 'x' }\n  \n<Foo />\n\n<Tabs items={[\n  'a',\n  'b',\n]}>\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00100",
+"page": "import { C245 } from \"./b.mdx\"\n1. item\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00101",
+"page": "import { C246 } from \"@pkg/b\"; /* c */\nexport const C246 = 1\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "blocks/d00102",
+"page": "---\ntitle: T\n---\n\n### Sub\n\ntext\n\nexport function f(a) {\n  return a\n}\n\n```\nimport F from './f.mdx'\n```\n\nimport {\n  C247,\n} from '@pkg/a'\n</Card>\nexport const r = /x/g\nimport C248 from './a.jsx'\nimport { C249 } from \"@pkg/c\"; /* c */\nimport * as C250 from '@pkg/a'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00001",
+"page": "export const Kbd = () => <kbd>`</kbd>\nimport T3 from './t3.mdx'\nimport B1 from './b1.mdx' import B2 from './b2.mdx'\nSome text\nmore text\n> q\n1.\n{/* multi\nline ` */}\nexport * from './x.mdx'\nexport const tpl = `\nimport T1 from './t1.mdx'\n`\nexport const s = 'import B8 from \"./b8.mdx\"'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00006",
+"page": "import {\n  H,\n} from './h.mdx'\n1. one\nSome text\nmore text\n\n> - item\n{\n\n1}\n{/* x `` */}\n> # quoted heading\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00007",
+"page": "---\ndescription: |\n  Run this:\n  ```bash\n  make\n---\n\nimport B1 from './b1.mdx' import B2 from './b2.mdx'\nimport B3 from './b3.json' with { type: 'json' }\n    import A4 from './a4.mdx'\n\nimport { C, D as E } from './c.mdx' // note `\nimport V from './v.mdx' /* x */ ; /* y */\nimport R from './r.mdx' // ``\n\n{/* a */ }\nUse `{/*` in code.\nimport I from './i.mdx' /* a\nb */\nimport Q from './q.mdx' /* {/* */\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00008",
+"page": ">\n<A />\n<Card code=\"\n```\n\" />\n  - nested item\n> - item\nexport const fence = `\n~~~js\nx\n~~~\n`\n\nimport K from './k.mdx'; export const x = 1\nimport R from './r.mdx' // ``\nimport B from './b.mdx';\n# Head\n`import Y1 from './y1.mdx'`\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00011",
+"page": "+++\ntitle = 'x'\n+++\n<A></A>\n`import Y1 from './y1.mdx'`\n    ```\n    fenced\n    ```\n\n\t# tabbed heading\ninline {/* c */} text\n# Head\n\nimport A7 from './a7.mdx'\nimport\tA8 from './a8.mdx'\n\nimport '/s.css'\n{/* multi\nline ` */}\n<B c={`${1}}`} />\n\nSome text\nmore text\n`\n<A />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00014",
+"page": "\t# tabbed heading\n- item\n1) paren item\n\nexport const y = 2\nexport const open = `\n~~~\n`\nimport R from './r.mdx' // ``\n\nimport C3 from './c3.mdx'\n\n  import C4 from './c4.mdx'\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\n{/*\nUse `x\n*/}\nclose */}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00015",
+"page": "# Head\n<A />\n    ```\n    fenced\n    ```\n\nimport A7 from './a7.mdx'\nimport\tA8 from './a8.mdx'\nexport default function X() {}\nimport A5 from './a5.mdx'\n  import A6 from './a6.mdx'\nclose */}\n<Card x={`\n~~~\n`} />\n{/* a */}\n```js\nUse `{/*` in code.\n\n\t# tabbed heading\n    ```\n    fenced\n    ```\n{/* a */ }\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00016",
+"page": "---\ndescription: |\n  Run this:\n  ```bash\n  make\n---\n  import A2 from './a2.mdx'\nexport const re = /`/\n\nimport\nZ from './z.mdx'\n\n> - item\n\n{/* a */ }\n<A />\n`\n\nexport const re = /`/\nimport '/s.css'\nSome text\n\nimport O from './o.mdx' /* ` */\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00019",
+"page": "﻿export const n = 1 < 2 ? 3 : 4\nimport T4 from './t4.mdx'\nexport const c = `\n```js\nx\n```\n`\nexport const re = /`/\n\nexport const C6 = () => (\n  <div>\n\n    x\n  </div>\n)\nimport C7 from './c7.mdx'\nexport const tpl = `\nimport T1 from './t1.mdx'\n`\nexport const C6 = () => (\n  <div>\n\n    x\n  </div>\n)\nimport C7 from './c7.mdx'\n\nexport default function X() {}\n\nimport B3 from './b3.json' with { type: 'json' }\nexport const open = `\n~~~\n`\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00027",
+"page": "export const tpl = `\nimport T1 from './t1.mdx'\n`\nimport Q from './q.mdx' /* {/* */\nimport X from './x.mdx' //  `\n\nimport X from './x.mdx' //  `\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\nexport const Kbd = () => <kbd>`</kbd>\nimport T3 from './t3.mdx'\n\n####### seven\n\n> # quoted heading\nexport const re = /`/\nexport const C5 = () => <p>Press the ` key</p>\n    import A4 from './a4.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00028",
+"page": "---\ndescription: |\n  Run this:\n  ```bash\n  make\n---\n\nimport R from './r.mdx' // ``\nimport S from './s.mdx' /* `` */\nimport B3 from './b3.json' with { type: 'json' }\nexport const open = `\n~~~\n`\nimport I from './i.mdx' /* a\nb */\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00030",
+"page": "---\ndescription: |\n  Run this:\n  ```bash\n  make\n---\n\n<B c={`${1}}`} />\nimport '/s.css'\nimport {\n  H,\n} from './h.mdx'\nexport const c = `\n```js\nx\n```\n`\nimport Q from './q.mdx' /* {/* */\nimport C2 from './c2.mdx' /* ``` */\n\n\\{/* escaped\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00031",
+"page": "import N from './n.mdx' // `x`\nexport const y = 2\nexport const C6 = () => (\n  <div>\n\n    x\n  </div>\n)\nimport C7 from './c7.mdx'\nimport A7 from './a7.mdx'\nimport\tA8 from './a8.mdx'\nimport S from './s.mdx' /* `` */\nimport B from './b.mdx';\n\nimport B4 from './b4.mdx'\n/*\nimport B5 from './b5.mdx'\n*/\n<A /> text\n`import Y1 from './y1.mdx'`\n<A />\n\n    ```\n    fenced\n    ```\n\\` esc\n## The `x\n\nimport C1 from './c1.mdx' <A />\nimport '/s.css'\n\nexport const s = 'import B8 from \"./b8.mdx\"'\nexport const s = 'import B8 from \"./b8.mdx\"'\nimport A5 from './a5.mdx'\n  import A6 from './a6.mdx'\n\nimport O from './o.mdx' /* ` */\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00035",
+"page": "import B1 from './b1.mdx' import B2 from './b2.mdx'\nimport O from './o.mdx' /* ` */\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\n<Card\n  title=\"x\"\n/>\nimport T from './t.mdx' // */}\n    import A4 from './a4.mdx'\nimport A from './a.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00039",
+"page": "\\` esc\n\t# tabbed heading\n{'}'}\n\nimport R from './r.mdx' // ``\nimport P from \"./p.mdx\"\nimport A from './a.mdx'\n>\t# tab quote\nimport B6 from './b6.mdx'\n// import B7 from './b7.mdx'\nexport const C6 = () => (\n  <div>\n\n    x\n  </div>\n)\nimport C7 from './c7.mdx'\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00040",
+"page": "---\nexample: |\n  import FM from './fm.mdx'\n---\nimport * as NS from './ns.mdx'\nimport B3 from './b3.json' with { type: 'json' }\nexport default function X() {}\nimport U from './u.mdx'\t;\t// x\nexport const C5 = () => <p>Press the ` key</p>\nexport const tpl = `\nimport T1 from './t1.mdx'\n`\n\n{/* open\n<A />\n<A />{1}\n\n\timport A3 from './a3.mdx'\nimport J from './j.mdx' // {/*\nimport Q from './q.mdx' /* {/* */\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00051",
+"page": "import B3 from './b3.json' with { type: 'json' }\n\nexport const n = 1 < 2 ? 3 : 4\nimport T4 from './t4.mdx'\nimport\tY from './y.mdx'\nimport B from './b.mdx';\n\nimport T from './t.mdx' // */}\nimport { C, D as E } from './c.mdx' // note `\n\nimport { C, D as E } from './c.mdx' // note `\n\nimport I from './i.mdx' /* a\nb */\nclose */}\n{/* TODO: the ` key */}\n[x]: /url\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00054",
+"page": "import I from './i.mdx' /* a\nb */\nimport I from './i.mdx' /* a\nb */\n\ninline {/* c */} text\n\n<A></A>\n`` a ` b ``\n\nimport L, { M } from './lm.mdx'\n\n\timport A3 from './a3.mdx'\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\n\nexport const n = 1 < 2 ? 3 : 4\nimport T4 from './t4.mdx'\n####### seven\n> > nested\n{/* multi\nline ` */}\n\nexport const re = /`/\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\nimport L, { M } from './lm.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00055",
+"page": "import S from './s.mdx' /* `` */\nimport F from './f.mdx'; import G from './g.mdx'\nexport const c = `\n```js\nx\n```\n`\nimport { C, D as E } from './c.mdx' // note `\n\nimport B4 from './b4.mdx'\n/*\nimport B5 from './b5.mdx'\n*/\ntext  \n> q\n1.\n\nTitle\n---\n[x]: /url\n<Card\n  title=\"x\"\n/>\n<Card title=\"a\nb\" />\n\n{/* a */}\n```js\n> > nested\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00059",
+"page": "export function F1() {\n\n  return 1\n}\nexport const c = `\n```js\nx\n```\n`\nexport * from './x.mdx'\nimport C1 from './c1.mdx' <A />\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00060",
+"page": "﻿import N from './n.mdx' // `x`\nimport S from './s.mdx' /* `` */\nimport T from './t.mdx' // */}\n\n</Note>\n> - item\n#hashtag\n\nimport {\n  H,\n} from './h.mdx'\nexport const C5 = () => <p>Press the ` key</p>\nimport T from './t.mdx' // */}\nimport\tY from './y.mdx'\n~~~\ncode\n~~~\n{/*\n\nimport C2 from './c2.mdx'\n\n*/}\n\nexport const fence = `\n~~~js\nx\n~~~\n`\nimport\tY from './y.mdx'\nimport '/s.css';\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00061",
+"page": "import S from './s.mdx' /* `` */\n\nimport A7 from './a7.mdx'\nimport\tA8 from './a8.mdx'\nimport C1 from './c1.mdx' <A />\nimport J from './j.mdx' // {/*\n\ntext {/*\n\n*/}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00064",
+"page": "<>\nfrag\n</>\n<B c={'}'} />\n\n>\t# tab quote\nclose */}\n> quote `\nimport N from './n.mdx' // `x`\nimport T from './t.mdx' // */}\nimport\nZ from './z.mdx'\nimport L, { M } from './lm.mdx'\nexport const re = /`/\nimport A from './a.mdx'\nimport '/s.css'\n\ninline {/* c */} text\n1. one\n\nimport S from './s.mdx' /* `` */\nimport N from './n.mdx' // `x`\nimport S from './s.mdx' /* `` */\n# Title `\n\\` esc\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00066",
+"page": "﻿---\ntitle: x\n---\n\nexport const re = /`/\nimport C1 from './c1.mdx' <A />\n{\n\n1}\n    ```\n    fenced\n    ```\n\nimport T from './t.mdx' // */}\n\nimport F from './f.mdx'; import G from './g.mdx'\nexport const y = 2\nimport C3 from './c3.mdx'\n\n  import C4 from './c4.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00067",
+"page": "export const re = /`/\nexport * from './x.mdx'\n~~~\ncode\n~~~\n> > nested\n\nimport C1 from './c1.mdx' <A />\nexport const s = 'import B8 from \"./b8.mdx\"'\n\nexport function F1() {\n\n  return 1\n}\nimport A7 from './a7.mdx'\nimport\tA8 from './a8.mdx'\n\n``double`` x\nimport V from './v.mdx' /* x */ ; /* y */\nexport const c = `\n```js\nx\n```\n`\n\n{/*\n  ```js\n  old example\n*/}\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\nimport * as NS from './ns.mdx'\nimport A from './a.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00068",
+"page": "-\n<B c={'}'} />\n~~~\ncode\n~~~\n\nimport X from './x.mdx' //  `\n\n```js\nimport Z1 from './z1.mdx'\n```\ninline {/* c */} text\nexport const n = 1 < 2 ? 3 : 4\nimport T4 from './t4.mdx'\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\nimport K from './k.mdx'; export const x = 1\n\nimport * as NS from './ns.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00077",
+"page": "\timport A3 from './a3.mdx'\n<A />\n`\n\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\nexport const c = `\n```js\nx\n```\n`\n\nimport\tY from './y.mdx'\nexport * from './x.mdx'\n\n{\n  a\n}\n{\n\n1}\n{/* a */ }\n{/*\nUse `x\n*/}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00078",
+"page": "export const y = 2\nimport B from './b.mdx';\n{/* open\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00082",
+"page": "export const tpl = `\nimport T1 from './t1.mdx'\n`\nTitle\n===\n  - nested item\nexport const s = 'import B8 from \"./b8.mdx\"'\nimport X from './x.mdx' //  `\n\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\n{/* a */}{/* b */}\n- item\n-\ntext `code` more\n\nimport '/s.css'\n import A1 from './a1.mdx'\nimport K from './k.mdx'; export const x = 1\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00083",
+"page": "Use `{/*` in code.\n\n> - item\n> q\n1.\n`\n<A />\n\n{1} <A />\n<A />\n`\n| a | b |\n\n[x]: /url\n| a | b |\n\\` esc\n\nexport const c = `\n```js\nx\n```\n`\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00086",
+"page": "---\ntitle: x\n---\nexport default function X() {}\nexport const re = /`/\nimport C1 from './c1.mdx' <A />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00090",
+"page": "---\ntitle: x\n---\nimport B4 from './b4.mdx'\n/*\nimport B5 from './b5.mdx'\n*/\nimport P from \"./p.mdx\"\n\nimport U from './u.mdx'\t;\t// x\nexport const n = 1 < 2 ? 3 : 4\nimport T4 from './t4.mdx'\nimport T from './t.mdx' // */}\nimport I from './i.mdx' /* a\nb */\nimport C3 from './c3.mdx'\n\n  import C4 from './c4.mdx'\n\nimport C2 from './c2.mdx' /* ``` */\nimport U from './u.mdx'\t;\t// x\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00094",
+"page": "{/*\n\nimport C2 from './c2.mdx'\n\n*/}\nUse `{/*` in code.\n\nimport X from './x.mdx' //  `\nimport X from './x.mdx' //  `\nimport S from './s.mdx' /* `` */\nexport * from './x.mdx'\nexport function F1() {\n\n  return 1\n}\n# Head\n-\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00101",
+"page": "import { C, D as E } from './c.mdx' // note `\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\n\nimport U from './u.mdx'\t;\t// x\n\nimport C2 from './c2.mdx' /* ``` */\n\n{'}'}\n\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\n\nimport U from './u.mdx'\t;\t// x\n\nclose */}\n> # quoted heading\nSome text\nmore text\n\nimport S from './s.mdx' /* `` */\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00102",
+"page": "{/* x `` */}\n{/* a */ }\n\nexport const tpl = `\nimport T1 from './t1.mdx'\n`\nexport const C6 = () => (\n  <div>\n\n    x\n  </div>\n)\nimport C7 from './c7.mdx'\nimport B from './b.mdx';\nexport const re = /`/\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\n\nexport const s = 'import B8 from \"./b8.mdx\"'\nimport K from './k.mdx'; export const x = 1\n2. two\n\\` esc\nUse `{/*` in code.\n\n{1}\n{/* open\n> > nested\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00103",
+"page": "---\n{/* a */ }\n***\nexport const open = `\n~~~\n`\nimport B from './b.mdx';\nimport J from './j.mdx' // {/*\n\nexport * from './x.mdx'\n<A />\n```js\nimport Z1 from './z1.mdx'\n```\n## The `x\n\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\nimport B4 from './b4.mdx'\n/*\nimport B5 from './b5.mdx'\n*/\nimport B3 from './b3.json' with { type: 'json' }\n\n<Note>\n<B\n\n/>\n<A b=\"`\" />\n\n{/* a */}{/* b */}\nUse `{/*` in code.\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00104",
+"page": "﻿<Card>\n\n</Card>\n{/* TODO: the ` key */}\nimport C1 from './c1.mdx' <A />\nimport C3 from './c3.mdx'\n\n  import C4 from './c4.mdx'\nimport L, { M } from './lm.mdx'\n<A /> text\n<Card title=\"a\nb\" />\n\nexport const open = `\n~~~\n`\nimport B1 from './b1.mdx' import B2 from './b2.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00107",
+"page": "import B6 from './b6.mdx'\n// import B7 from './b7.mdx'\nexport const obj = {\n  a: 1,\n\n  b: 2,\n}\nimport A9 from './a9.mdx'\n\nexport const C5 = () => <p>Press the ` key</p>\n\nimport A5 from './a5.mdx'\n  import A6 from './a6.mdx'\nimport\tY from './y.mdx'\n\nexport const C5 = () => <p>Press the ` key</p>\nexport function F1() {\n\n  return 1\n}\nimport L, { M } from './lm.mdx'\n\nimport B4 from './b4.mdx'\n/*\nimport B5 from './b5.mdx'\n*/\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\nimport\nZ from './z.mdx'\nimport\nZ from './z.mdx'\n\nimport B1 from './b1.mdx' import B2 from './b2.mdx'\n    import A4 from './a4.mdx'\nimport A from './a.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00108",
+"page": "import I from './i.mdx' /* a\nb */\nimport I from './i.mdx' /* a\nb */\n\n<Card>\n\n</Card>\n# Head\n\nimport C1 from './c1.mdx' <A />\nimport U from './u.mdx'\t;\t// x\nimport B from './b.mdx';\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00109",
+"page": "<Card\n  title=\"x\"\n/>\n[x]: /url\ntext  \n\nexport const fence = `\n~~~js\nx\n~~~\n`\nexport const re = /`/\nexport const fence = `\n~~~js\nx\n~~~\n`\nimport Q from './q.mdx' /* {/* */\nimport '/s.css';\nimport B3 from './b3.json' with { type: 'json' }\nexport const y = 2\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\nexport const open = `\n~~~\n`\nimport B from './b.mdx';\nimport { C, D as E } from './c.mdx' // note `\nimport C2 from './c2.mdx' /* ``` */\n\nexport const tpl = `\nimport T1 from './t1.mdx'\n`\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00110",
+"page": "export const c = `\n```js\nx\n```\n`\nimport L, { M } from './lm.mdx'\n  import A2 from './a2.mdx'\n\nexport const obj = {\n  a: 1,\n\n  b: 2,\n}\nimport A9 from './a9.mdx'\nexport function F1() {\n\n  return 1\n}\n<A />{1}\n<A b=\"`\" />\n\n<A /> text\n# Head\nTitle\n===\n\nexport function F1() {\n\n  return 1\n}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00112",
+"page": "---\ntitle: x\n---\nimport U from './u.mdx'\t;\t// x\nimport '/s.css';\nTitle\n===\nTitle\n===\n\nimport P from \"./p.mdx\"\nimport C1 from './c1.mdx' <A />\nexport const C6 = () => (\n  <div>\n\n    x\n  </div>\n)\nimport C7 from './c7.mdx'\nexport function F1() {\n\n  return 1\n}\n---\n\n{/*\n```\n*/}\n> text\n===\n`` a ` b ``\n\nimport X from './x.mdx' //  `\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00113",
+"page": "import L, { M } from './lm.mdx'\nimport B4 from './b4.mdx'\n/*\nimport B5 from './b5.mdx'\n*/\nimport R from './r.mdx' // ``\n---\n```js\nimport Z1 from './z1.mdx'\n```\n\nexport function F1() {\n\n  return 1\n}\nimport A from './a.mdx'\nimport A5 from './a5.mdx'\n  import A6 from './a6.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00115",
+"page": "import R from './r.mdx' // ``\nimport A5 from './a5.mdx'\n  import A6 from './a6.mdx'\nimport K from './k.mdx'; export const x = 1\n\nimport '/s.css';\n\t# tabbed heading\n*\n> quote `\n    ```\n    fenced\n    ```\n\nexport default function X() {}\nimport O from './o.mdx' /* ` */\n\nimport Q from './q.mdx' /* {/* */\nimport R from './r.mdx' // ``\n\nimport { C, D as E } from './c.mdx' // note `\nimport L, { M } from './lm.mdx'\nimport { C, D as E } from './c.mdx' // note `\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00116",
+"page": "import X from './x.mdx' //  `\nimport A5 from './a5.mdx'\n  import A6 from './a6.mdx'\n import A1 from './a1.mdx'\n\nexport const C5 = () => <p>Press the ` key</p>\n\nimport B1 from './b1.mdx' import B2 from './b2.mdx'\nexport default function X() {}\n\n{/* TODO: the ` key */}\n<B b=\"x>y\" />\n## The `x\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00117",
+"page": "    indented text\ntext {/*\n\n*/}\n\nTitle\n---\n{/*\n\nimport C2 from './c2.mdx'\n\n*/}\n{/* TODO: the ` key */}\n<B c={`${1}}`} />\n\nimport N from './n.mdx' // `x`\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\nexport const fence = `\n~~~js\nx\n~~~\n`\nUse `{/*` in code.\nimport A5 from './a5.mdx'\n  import A6 from './a6.mdx'\n`` a ` b ``\n</Note>\n2. two\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00119",
+"page": "+++\ntitle = 'x'\n+++\n\n> q\n1.\n\n{1}\n{/*\n\nimport C2 from './c2.mdx'\n\n*/}\ninline {/* c */} text\n\n{/* c */}\n\nexport const Kbd = () => <kbd>`</kbd>\nimport T3 from './t3.mdx'\nimport B3 from './b3.json' with { type: 'json' }\n\n- item\n``double`` x\n\nimport '/s.css'\nimport C3 from './c3.mdx'\n\n  import C4 from './c4.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00120",
+"page": "import B4 from './b4.mdx'\n/*\nimport B5 from './b5.mdx'\n*/\nimport Q from './q.mdx' /* {/* */\nexport const y = 2\n\n<Note>\n\n>\n## The `x\n# Head\n\nimport S from './s.mdx' /* `` */\nimport * as NS from './ns.mdx'\n\n`import Y1 from './y1.mdx'`\n## The `x\n- item\n\nimport A7 from './a7.mdx'\nimport\tA8 from './a8.mdx'\n import A1 from './a1.mdx'\nimport J from './j.mdx' // {/*\n<A />{1}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00121",
+"page": "﻿{/* a */ }\n```\nfence ` {/*\n```\nTitle\n===\n\nimport U from './u.mdx'\t;\t// x\nimport '/s.css';\n{/*\n\nimport C2 from './c2.mdx'\n\n*/}\n>\n~~~\ncode\n~~~\n\n1. one\n<B b=\"x>y\" />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00124",
+"page": "export const obj = {\n  a: 1,\n\n  b: 2,\n}\nimport A9 from './a9.mdx'\nimport {\n  H,\n} from './h.mdx'\n\nimport\nZ from './z.mdx'\nimport V from './v.mdx' /* x */ ; /* y */\nexport const L = () => <>\n  <b>{`${1}`}</b>\n</>\nexport const y = 2\n2. two\n<Card x={`\n~~~\n`} />\nimport X from './x.mdx' //  `\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00131",
+"page": "﻿---\ntitle: x\n---\n\nexport const n = 1 < 2 ? 3 : 4\nimport T4 from './t4.mdx'\nSome text\nmore text\n> - item\nexport * from './x.mdx'\nexport function F1() {\n\n  return 1\n}\n\nimport A7 from './a7.mdx'\nimport\tA8 from './a8.mdx'\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\nimport P from \"./p.mdx\"\n\n{1} <A />\n{\n\n1}\n\n<B\n\n/>\n{/* c */}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00132",
+"page": "---\ndescription: |\n  Run this:\n  ```bash\n  make\n---\n\nimport C2 from './c2.mdx' /* ``` */\nexport const fence = `\n~~~js\nx\n~~~\n`\nimport C1 from './c1.mdx' <A />\n\nexport const C5 = () => <p>Press the ` key</p>\n\n~~~\ncode\n~~~\n*\nSome text\n<Note>\ntext\n</Note>\n{/*\nUse `x\n*/}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00133",
+"page": "{/* a */}{/* b */}\n\n{/*\n```\n*/}\n\t# tabbed heading\n\ntext  \na ` tick\n\nimport Q from './q.mdx' /* {/* */\nimport * as NS from './ns.mdx'\n\nexport const s = 'import B8 from \"./b8.mdx\"'\nimport S from './s.mdx' /* `` */\n\nexport const tpl = `\nimport T1 from './t1.mdx'\n`\n\\` esc\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00134",
+"page": "text {/*\n\n*/}\na ` tick\n1) paren item\n\n<Card code=\"\n```\n\" />\n>\t# tab quote\n\n```\nfence ` {/*\n```\n{'}'}\n\t# tabbed heading\n| a | b |\n\t# tabbed heading\n</Note>\n\nimport N from './n.mdx' // `x`\nimport A from './a.mdx'\n\nimport B3 from './b3.json' with { type: 'json' }\nimport F from './f.mdx'; import G from './g.mdx'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00143",
+"page": "{'}'}\n>\n\n    indented text\n\nimport V from './v.mdx' /* x */ ; /* y */\ntext `code` more\n{/* a */}\n```js\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00145",
+"page": "\\` esc\n<B b=\"x>y\" />\nimport * as NS from './ns.mdx'\nimport * as NS from './ns.mdx'\n{/* a */ }\n<A />{1}\n[x]: /url\n{/* TODO: the ` key */}\n\nimport * as NS from './ns.mdx'\nimport R from './r.mdx' // ``\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00147",
+"page": "﻿---\ndescription: |\n  Run this:\n  ```bash\n  make\n---\n\nimport P from \"./p.mdx\"\nimport A5 from './a5.mdx'\n  import A6 from './a6.mdx'\nimport R from './r.mdx' // ``\n</Note>\nTitle\n---\n---\n\n> # quoted heading\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00148",
+"page": "export const obj = {\n  a: 1,\n\n  b: 2,\n}\nimport A9 from './a9.mdx'\nimport A from './a.mdx'\nimport O from './o.mdx' /* ` */\n\nimport C1 from './c1.mdx' <A />\n\n``double`` x\na ` tick\nimport F from './f.mdx'; import G from './g.mdx'\nexport const C6 = () => (\n  <div>\n\n    x\n  </div>\n)\nimport C7 from './c7.mdx'\nexport const code = `\n<Note>\n\nimport T2 from './t2.mdx'\n`\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00149",
+"page": "import C1 from './c1.mdx' <A />\nexport const obj = {\n  a: 1,\n\n  b: 2,\n}\nimport A9 from './a9.mdx'\nimport L, { M } from './lm.mdx'\n<A /> text\n===\ninline {/* c */} text\n\nexport const tpl = `\nimport T1 from './t1.mdx'\n`\nexport const open = `\n~~~\n`\n\n    indented text\n\nimport B6 from './b6.mdx'\n// import B7 from './b7.mdx'\nexport const C5 = () => <p>Press the ` key</p>\n\n- item\n`` a ` b ``\n\t# tabbed heading\n\nimport '/s.css'\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "esm/p00150",
+"page": "export const c = `\n```js\nx\n```\n`\n\nimport N from './n.mdx' // `x`\n<Note>\ntext\n</Note>\n<A /> text\n<Card\n  title=\"x\"\n/>\n\nimport A from './a.mdx'\nexport const y = 2\n\n>\n    indented text\n  - nested item\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "handpicked/i5",
+"page": "export const meta = 1; import B from '/snippets/missing.mdx'\n\n<B />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/missing.mdx",
+"bindings": [
+"B"
+]
+}
+]
+},
+{
+"name": "handpicked/i5b",
+"page": "export const meta = 1; export const x = 2; import B from '/snippets/missing.mdx'; import C from './c.mdx'\n\n<B />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/missing.mdx",
+"bindings": [
+"B"
+]
+},
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./c.mdx",
+"bindings": [
+"C"
+]
+}
+]
+},
+{
+"name": "handpicked/i6",
+"page": "---\ntitle: T\n---\n\nimport A from '/snippets/a.mdx'\n\nexport const example = `\n# Not a heading\n~~~\n`\n\n## Real heading\n\n<A />\n\n## Second\n\ntext\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"A"
+]
+}
+]
+},
+{
+"name": "handpicked/i6b",
+"page": "---\ntitle: T\n---\n\nimport A from '/snippets/a.mdx'\n\nexport const example = `\n# Not a heading\n~~~\n`\n\n## Real heading\n\n<A />\n\n{/*\n## Commented\n*/}\n\n<Card\n  title=\"x\n# not a heading either\n\"\n/>\n\n## Second\n\ntext\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"A"
+]
+}
+]
+},
+{
+"name": "handpicked/p1",
+"page": "{/*\n\nimport A from './a.mdx'\n\n*/}\n",
+"imports": []
+},
+{
+"name": "handpicked/p12",
+"page": "{/* a\nimport A from './a.mdx'\nb */} more\n\nimport B from './b.mdx'\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+]
+},
+{
+"name": "handpicked/p2",
+"page": "{/* open\n\nimport A from './a.mdx' with { type: 'json' }\n\n*/}\n",
+"imports": []
+},
+{
+"name": "handpicked/p3",
+"page": "> # q\n{/* open\n\nimport A from './a.mdx' with { type: 'json' }\n\n*/}\n",
+"imports": []
+},
+{
+"name": "handpicked/p4",
+"page": "> # q\n{/* open\n\nimport A from './a.mdx'\n\n*/}\n",
+"imports": []
+},
+{
+"name": "handpicked/s2",
+"page": "Intro text.\nimport A from '/snippets/a.mdx'\n\n## One\n\n<A />\n\n## Two\n\nx\n",
+"imports": []
+},
+{
+"name": "handpicked/s4",
+"page": "import A from '/snippets/a.mdx'\n\nexport const ex = `\nimport A from '/snippets/b.mdx'\n`\n\n## One\n\n<A />\n\n## Two\n\nx\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"A"
+]
+}
+]
+},
+{
+"name": "handpicked/s7",
+"page": "import A from '/snippets/a.mdx'\n\n## One\n\n<A />\n\n## Two\n\nx\nimport B from '/snippets/b.mdx'\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"A"
+]
+}
+]
+},
+{
+"name": "handpicked/s8",
+"page": "﻿import A from '/snippets/a.mdx'\n\n## One\n\n<A />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "/snippets/a.mdx",
+"bindings": [
+"A"
+]
+}
+]
+},
+{
+"name": "handpicked/i4card",
+"page": "<Card>\nimport In from '/snippets/a.mdx'\n</Card>\n\n<In />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "handpicked/i4card2",
+"page": "import A from '/snippets/a.mdx'\n<Card>\nimport In from '/snippets/b.mdx'\n</Card>\n\n<In /> <A />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "handpicked/i4fence",
+"page": "import A from '/snippets/a.mdx'\n~~~mdx\nimport Ex from '/snippets/a.mdx'\n~~~\n\n## One\n\n<Ex />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "handpicked/p7",
+"page": "import A from './a.mdx'\nexport default function L() {}\n\nexport default function M() {}\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "handpicked/s5",
+"page": "## One\n\n<Card>\nimport A from '/snippets/b.mdx'\n</Card>\n\n## Two\n\n<A />\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "handpicked/s6",
+"page": "---\r\ntitle: x\r\n---\r\nimport A from '/snippets/b.mdx'\r\n## One\r\n<A />\r\n",
+"imports": [],
+"compiles": false
 }
 ]

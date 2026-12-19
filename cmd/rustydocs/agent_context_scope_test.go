@@ -664,3 +664,63 @@ func TestAgentContextImportTrailingText(t *testing.T) {
 		}
 	}
 }
+
+// An edit that leaves every declaration line alone can still change which
+// declarations MDX reads: deleting the blank line above an import makes it a
+// paragraph's text, and text added after one makes MDX reject the page, so
+// nothing on it is bound. imports_changed is set and the sections using a
+// binding MDX no longer reads alike are touched by import_changed. An edit
+// that leaves the declarations alike reports neither.
+func TestAgentContextImportsReadDifferently(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	body := "\n## One\n\nUses <A />.\n\n## Two\n\nUses <B />.\n"
+	repo.Commit(agentOld, "base", map[string]string{
+		"docs.json":       `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
+		"snippets/a.mdx":  "A snippet\n",
+		"snippets/b.mdx":  "B snippet\n",
+		"docs/joined.mdx": "Intro text.\n\nimport A from '/snippets/a.mdx'\n" + body,
+		"docs/broken.mdx": "import A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+		"docs/prose.mdx":  "Intro text.\n\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+	})
+	repo.Commit(agentRecent, "edits", map[string]string{
+		// The blank line above the import deleted: it is the intro's text.
+		"docs/joined.mdx": "Intro text.\nimport A from '/snippets/a.mdx'\n" + body,
+		// JSX after the first import: acorn rejects the block, and MDX the
+		// page, so neither A nor B is bound at head.
+		"docs/broken.mdx": "import A from '/snippets/a.mdx'; <A />\nimport B from '/snippets/b.mdx'\n" + body,
+		"docs/prose.mdx":  "Intro text, edited.\n\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+	})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
+	if run.err != nil || run.doc.Selection.Profile != "mintlify" {
+		t.Fatalf("imports read differently: err=%v\n%s", run.err, run.stdout)
+	}
+	for _, tc := range []struct {
+		path     string
+		imports  bool
+		touched  []string
+		byImport []string
+	}{
+		{"docs/joined.mdx", true, []string{"(preamble)", "One"}, []string{"One"}},
+		// Line 1 is no declaration at head: it is the (preamble)'s text,
+		// whose <A /> uses a name no longer bound.
+		{"docs/broken.mdx", true, []string{"(preamble)", "One", "Two"}, []string{"(preamble)", "One", "Two"}},
+		{"docs/prose.mdx", false, []string{"(preamble)"}, nil},
+	} {
+		file := agentFile(t, run, tc.path)
+		if file.ImportsChanged != tc.imports || !slices.Equal(titles(file.TouchedSections), tc.touched) {
+			t.Errorf("%s: imports_changed=%v touched=%v, want %v %v", tc.path, file.ImportsChanged, titles(file.TouchedSections), tc.imports, tc.touched)
+			continue
+		}
+		var byImport []string
+		for _, s := range file.TouchedSections {
+			if slices.Contains(s.Touch.By, "import_changed") {
+				byImport = append(byImport, s.Title)
+			}
+		}
+		if !slices.Equal(byImport, tc.byImport) {
+			t.Errorf("%s: touched by import_changed: %v, want %v", tc.path, byImport, tc.byImport)
+		}
+	}
+}

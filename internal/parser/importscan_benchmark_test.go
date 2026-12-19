@@ -14,7 +14,8 @@ import (
 // ask for the page's declarations. These benchmarks pin its cost on a long
 // page dense with fences and inline code (the span lookups that once
 // rescanned every span per byte), on pathological import-looking lines (an
-// import ending in an export once copied the rest of the page), and on the
+// import ending in an export once copied the rest of the page), on deeply
+// nested containers and other adversarial Markdown and code, and on the
 // per-page work a scan and a review do.
 //
 // Reproduce: go test ./internal/parser -run '^$' -bench BenchmarkImportScanning -benchmem
@@ -45,6 +46,17 @@ func BenchmarkImportScanning(b *testing.B) {
 			b.SetBytes(int64(len(bc.src)))
 			for i := 0; i < b.N; i++ {
 				importDeclarations(bc.src)
+			}
+		})
+	}
+	// Adversarial Markdown and code: each once cost time quadratic in its
+	// size, or could (flowScalingCases).
+	for _, bc := range flowScalingCases {
+		src := bc.page(80000)
+		b.Run("declarations/"+bc.name, func(b *testing.B) {
+			b.SetBytes(int64(len(src)))
+			for i := 0; i < b.N; i++ {
+				importDeclarations(src)
 			}
 		})
 	}

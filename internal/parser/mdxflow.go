@@ -33,8 +33,6 @@ const (
 	// A line may continue them as it would a paragraph, but an underline
 	// after them is text: there is no paragraph to make a heading of.
 	flowDefinition
-	// flowESM: an ESM block, which runs to the next blank line.
-	flowESM
 )
 
 // inParagraph reports whether the next line may continue a paragraph.
@@ -67,18 +65,34 @@ func skipMarkdownSpace(src string, i, lim int) int {
 	return i
 }
 
+// maxFlowDepth bounds the block quotes and list items classifyFlowLine reads
+// into on one line. Each level may scan the rest of the line once (a thematic
+// break is tested at every list marker), so without a bound a line of n
+// nested markers costs time quadratic in n. A line nested deeper is taken for
+// paragraph text: no ESM block can start on the line after it, so the bound
+// can only make the recognizer bind less, never more.
+const maxFlowDepth = 32
+
 // classifyFlowLine returns the state a line leaves, its text starting at its
 // first non-blank byte i and ending at eol, after a line that left state;
 // indented tells whether blanks came before i. It reads the line alone: a JSX
 // tag or expression running past eol is taken for text. The caller handles
 // fences, blank lines and ESM.
 func classifyFlowLine(src string, i, eol int, state flowState, indented bool) flowState {
+	return classifyFlowLineAt(src, i, eol, state, indented, 0)
+}
+
+// classifyFlowLineAt is classifyFlowLine for text depth containers deep.
+func classifyFlowLineAt(src string, i, eol int, state flowState, indented bool, depth int) flowState {
 	if i == eol {
 		return flowStart // an empty block quote or list item
 	}
 	paragraph := flowParagraph
 	if state == flowContainerParagraph {
 		paragraph = flowContainerParagraph
+	}
+	if depth > maxFlowDepth {
+		return paragraph
 	}
 	s := src[i:eol]
 	switch c := s[0]; {
@@ -95,7 +109,7 @@ func classifyFlowLine(src string, i, eol int, state flowState, indented bool) fl
 			inner = flowParagraph
 		}
 		text := skipMarkdownSpace(src, i+1, eol)
-		return inContainer(classifyFlowLine(src, text, eol, inner, text > i+2))
+		return inContainer(classifyFlowLineAt(src, text, eol, inner, text > i+2, depth+1))
 	case c == '<' || c == '{':
 		if _, flow := mdxFlowEnd(src, i, eol); flow {
 			return flowStart
@@ -115,7 +129,7 @@ func classifyFlowLine(src string, i, eol int, state flowState, indented bool) fl
 			// list item, as any marker would; "--" is lazy text.
 		}
 		if c == '-' || c == '*' || c == '+' {
-			return listItemState(src, i+1, eol, state, true)
+			return listItemState(src, i+1, eol, state, true, depth)
 		}
 	case c >= '0' && c <= '9':
 		n := 0
@@ -124,7 +138,7 @@ func classifyFlowLine(src string, i, eol int, state flowState, indented bool) fl
 		}
 		if n <= 9 && n < len(s) && (s[n] == '.' || s[n] == ')') {
 			// Only an item numbered 1 may interrupt a paragraph.
-			return listItemState(src, i+n+1, eol, state, strings.TrimLeft(s[:n], "0") == "1")
+			return listItemState(src, i+n+1, eol, state, strings.TrimLeft(s[:n], "0") == "1", depth)
 		}
 	case c == '[':
 		if (state == flowStart || state == flowDefinition) && definitionPattern.MatchString(s) {
@@ -148,8 +162,8 @@ func inContainer(state flowState) flowState {
 // paragraph, nor can an ordered item not numbered 1 (mayInterrupt) — but a
 // paragraph in a block quote or list item is closed by an item at the outer
 // level, not interrupted; a non-empty item's text is read as a line of its
-// own.
-func listItemState(src string, i, eol int, state flowState, mayInterrupt bool) flowState {
+// own. depth is the line's nesting before the marker.
+func listItemState(src string, i, eol int, state flowState, mayInterrupt bool, depth int) flowState {
 	paragraph := flowParagraph
 	if state == flowContainerParagraph {
 		paragraph = flowContainerParagraph
@@ -161,7 +175,7 @@ func listItemState(src string, i, eol int, state flowState, mayInterrupt bool) f
 	if (state == flowParagraph || state == flowDefinition) && (text == eol || !mayInterrupt) {
 		return paragraph
 	}
-	return inContainer(classifyFlowLine(src, text, eol, flowStart, false))
+	return inContainer(classifyFlowLineAt(src, text, eol, flowStart, false, depth+1))
 }
 
 // isThematicBreak reports whether s, starting at its first non-blank byte, is
@@ -381,27 +395,120 @@ func mdxExpressionEnd(src string, i, lim int) (int, bool) {
 	return lim, false
 }
 
-// esmLexer reads the JavaScript of an ESM block that no import declaration
-// accounts for — an export, or a line that continues one — to tell whether it
-// is still open at a blank line (an unclosed bracket, block comment, template
-// literal or JSX element), where MDX reads the block on past that line, and
-// whether a line starts anywhere but at the top level of the code, where an
-// import-looking line is not a declaration: in a comment, a template literal
-// (export const code = `…` holding an example import) or JSX.
+// esmLexer reads the JavaScript of an ESM block, a line at a time, to tell
+// three things. Whether the block is still open at a blank line — an unclosed
+// bracket, block comment, template literal or JSX element, or a statement
+// awaiting its next operand — where MDX reads the block on past that line.
+// Where a statement starts at the top level of the code, where only an import
+// or export declaration may stand: an import there is a declaration for the
+// caller to parse, and an import-looking line anywhere else — in a comment, a
+// template literal (export const code = `…` holding an example import) or JSX
+// — is not. And whether the block holds something MDX's parser, acorn, would
+// reject (invalid), at the top level of the code: a statement that is not an
+// import or export declaration, an empty statement included; an unbalanced
+// closing bracket; a token that cannot follow the one before it, such as two
+// words in a row; or a line that cannot continue the statement before it —
+// a fence marker, a JSX tag, a heading, a thematic break or prose after a
+// complete declaration. MDX does not compile such a page.
+//
+// It is not a JavaScript parser, and what it cannot tell it accepts: a
+// mistake inside brackets, JSX or a template literal goes unseen. A new line
+// ends a statement where JavaScript's automatic semicolon insertion would:
+// after a complete expression, when the line's first token cannot continue
+// it, and always after an import declaration, an export clause or an export
+// from a module (export { a }, export * from "m"), and an exported function's
+// or class's body. A line-start "{" is taken for a block, never a function
+// body on its own line.
 //
 // It reads each byte once and knows JSX, so a backtick in an element's text,
 // as in export const Key = () => <kbd>`</kbd>, opens no template literal. A
 // "<" starts JSX, and a "/" a regular expression, where an expression may
 // start (after an operator, an opening bracket or a keyword such as return),
-// not after an operand. A quoted string ends at its line, as it must in
-// JavaScript; a JSX attribute string may span lines.
+// not after an operand. A quoted string or regular expression left open at
+// its line end invalidates the block, as acorn rejects it; a JSX attribute
+// string may span lines.
 type esmLexer struct {
 	depth     int          // open "(" and "[" outside JSX text
 	contexts  []esmContext // open "{", template literals and JSX, innermost last
 	inComment bool         // in a /* block comment */
 	quote     byte         // the quote of an open JSX attribute string
 	operand   bool         // the last token was an operand: "<" and "/" are operators
+	stmt      esmStatement // what the top level expects next
+	export    exportForm   // the shape of the export being read
+	lineStart bool         // no token has been read on the current line
+	invalid   bool         // acorn would reject the block
+	naming    esmBind      // the next word is the name an export declares
+	// importEnd: the declaration just ended is an import, whose ";" may
+	// follow on a later line; semicolon is then that ";"'s offset, or -1.
+	importEnd bool
+	semicolon int
+	// namingDefault: that name is a default export's, not exported by it.
+	namingDefault bool
+	declaring     esmBind      // an exported const, let or var: "," starts a declarator
+	names         []esmBinding // the names the block's exports declare
+	// namesUnknown: a destructuring pattern declares names not read.
+	namesUnknown bool
+	// exported holds the local names "export { a, b as c }" exports, which
+	// must be declared; clauseMark is where the current clause's locals
+	// start, and clauseNext that the next word in it names a local.
+	exported   []string
+	clauseMark int
+	clauseNext bool
+	// exportNames holds the names the block exports, by default or by a
+	// clause, which may not repeat; clauseName is the one the current
+	// clause specifier exports, and clauseAs that "as" renames it next.
+	exportNames []string
+	clauseName  string
+	clauseAs    bool
 }
+
+// esmBind is how a declaration binds its name: as a var, or lexically, as
+// let, const, a class, a function at a module's top level, or an import
+// does.
+type esmBind uint8
+
+const (
+	bindNone esmBind = iota
+	bindVar
+	bindLexical
+)
+
+// esmBinding is a name an ESM block declares; exported unless it names a
+// default export's function or class.
+type esmBinding struct {
+	name     string
+	lexical  bool
+	exported bool
+}
+
+// esmStatement is where the top level of an ESM block's code stands.
+type esmStatement uint8
+
+const (
+	// stmtStart: a statement starts at the next token — at the block's
+	// start, or after a ";".
+	stmtStart esmStatement = iota
+	// stmtAfterDecl: a declaration has ended — an import, an export
+	// clause, an export from a module, a function or class body. On its
+	// line only a ";" or another declaration may follow; a statement
+	// starts on a later one.
+	stmtAfterDecl
+	// stmtIn: inside an export declaration.
+	stmtIn
+)
+
+// exportForm tells how an export declaration ends.
+type exportForm uint8
+
+const (
+	exportExpression exportForm = iota // export const, let, var or default with an expression: by its tokens
+	exportHead                         // after "export" or "export async"
+	exportDefault                      // after "export default"
+	exportClause                       // in "export { … }"
+	exportClauseEnd                    // after the clause's "}": "from" may follow
+	exportFrom                         // "export * …" or "… from": at the module specifier
+	exportBody                         // a function or class: at its body's "}"
+)
 
 // esmContext is a construct the esmLexer is inside.
 type esmContext uint8
@@ -414,10 +521,14 @@ const (
 	esmChildren                     // a JSX element's children
 )
 
-// operatorWords are the keywords after which an expression starts.
+// operatorWords are the keywords after which an expression starts, or the
+// declaration goes on: a line ending with one continues on the next, and a
+// word may follow one.
 var operatorWords = map[string]bool{
 	"return": true, "typeof": true, "case": true, "do": true, "else": true, "in": true, "of": true,
 	"new": true, "delete": true, "void": true, "yield": true, "await": true, "instanceof": true,
+	"export": true, "default": true, "const": true, "let": true, "var": true, "function": true,
+	"class": true, "extends": true, "throw": true, "async": true, "as": true, "from": true,
 }
 
 // top returns the innermost context, or esmBrace's zero value with ok false
@@ -437,13 +548,26 @@ func (l *esmLexer) pop() {
 	}
 }
 
-// scan reads src[i:j], which ends at a line end.
-func (l *esmLexer) scan(src string, i, j int) {
+// atTopLevel reports whether the next byte is code outside every bracket.
+func (l *esmLexer) atTopLevel() bool {
+	return l.depth == 0 && len(l.contexts) == 0 && !l.inComment && l.quote == 0
+}
+
+// endDeclaration records that a declaration ended; an import declaration
+// the caller parsed is one.
+func (l *esmLexer) endDeclaration() {
+	l.stmt, l.export, l.operand, l.importEnd = stmtAfterDecl, exportExpression, false, false
+}
+
+// scan reads src[i:j], which ends at a line end, and returns j — or, with
+// true, the offset of an "import" keyword starting a statement, which the
+// caller parses as a declaration before reading on.
+func (l *esmLexer) scan(src string, i, j int) (int, bool) {
 	for p := i; p < j; p++ {
 		if l.inComment {
 			end := strings.Index(src[p:j], "*/")
 			if end < 0 {
-				return
+				return j, false
 			}
 			p += end + 1
 			l.inComment = false
@@ -452,18 +576,15 @@ func (l *esmLexer) scan(src string, i, j int) {
 		if l.quote != 0 {
 			end := strings.IndexByte(src[p:j], l.quote)
 			if end < 0 {
-				return
+				return j, false
 			}
 			p += end
 			l.quote = 0
 			continue
 		}
 		c := src[p]
-		switch ctx, _ := l.top(); ctx {
-		case esmTemplate:
-			if len(l.contexts) == 0 {
-				break // the top level: code
-			}
+		switch ctx, ok := l.top(); {
+		case ok && ctx == esmTemplate:
 			switch {
 			case c == '\\':
 				p++
@@ -476,10 +597,7 @@ func (l *esmLexer) scan(src string, i, j int) {
 				p++
 			}
 			continue
-		case esmTag, esmClosingTag:
-			if len(l.contexts) == 0 {
-				break
-			}
+		case ok && (ctx == esmTag || ctx == esmClosingTag):
 			switch {
 			case c == '"' || c == '\'':
 				l.quote = c
@@ -500,10 +618,7 @@ func (l *esmLexer) scan(src string, i, j int) {
 				}
 			}
 			continue
-		case esmChildren:
-			if len(l.contexts) == 0 {
-				break
-			}
+		case ok && ctx == esmChildren:
 			switch {
 			case c == '{':
 				l.push(esmBrace)
@@ -522,12 +637,104 @@ func (l *esmLexer) scan(src string, i, j int) {
 		// Code.
 		switch {
 		case c == ' ' || c == '\t' || c == '\r' || c == '\n':
+			continue
+		case c >= utf8.RuneSelf && jsUnicodeLineTerminator(src, p):
+			// U+2028 and U+2029 end a line for JavaScript, not for Markdown.
+			l.lineStart = true
+			p += len("\u2028") - 1
+			continue
+		case c >= utf8.RuneSelf && jsWhiteSpaceLen(src, p) > 0:
+			p += jsWhiteSpaceLen(src, p) - 1
+			continue
+		case c == '/' && p+1 < j && src[p+1] == '/':
+			return j, false
+		case c == '/' && p+1 < j && src[p+1] == '*':
+			l.inComment = true
+			p++
+			continue
+		}
+		if c == '<' && strings.HasPrefix(src[p:j], "<!--") {
+			l.invalid = true // an HTML comment, which module code may not hold
+		}
+		word := ""
+		if isWordByte(c) {
+			word = src[p:identifierEnd(src, p)]
+		}
+		top := l.atTopLevel()
+		if l.stmt == stmtIn && l.export == exportClause && l.depth == 0 && len(l.contexts) == 1 {
+			// In an export clause: "{ a, b as c }" exports locals a and b.
+			switch {
+			case word != "" && l.clauseNext:
+				l.exported = append(l.exported, word)
+				l.clauseName, l.clauseAs = word, false
+			case word == "as":
+				l.clauseAs = true
+			case word != "" && l.clauseAs:
+				l.clauseName, l.clauseAs = word, false
+			case c == ',' || c == '}':
+				if l.clauseName != "" {
+					l.exportNames = append(l.exportNames, l.clauseName)
+				}
+				l.clauseName, l.clauseAs = "", false
+			}
+			l.clauseNext = c == ','
+		}
+		if top {
+			if l.lineStart {
+				l.lineStart = false
+				switch {
+				case l.stmt == stmtAfterDecl:
+					if c != ';' && !(l.export == exportClauseEnd && word == "from") {
+						l.stmt = stmtStart
+					}
+				case l.stmt == stmtIn && l.operand && !continuesStatement(src, p, j, word):
+					l.stmt = stmtStart // a semicolon is inserted before the line
+				}
+			}
+			switch {
+			case l.stmt == stmtIn:
+				l.exportToken(c, word)
+				if word == "export" && (p == 0 || src[p-1] != '.') || word == "import" && !importExpression(src, p) {
+					l.invalid = true
+				}
+			case c == ';' && l.stmt == stmtAfterDecl:
+				if l.importEnd {
+					l.semicolon = p // the import's own, on a later line
+				}
+				l.stmt, l.operand, l.importEnd = stmtStart, false, false
+				continue
+			case l.stmt == stmtAfterDecl && l.export == exportClauseEnd && word == "from":
+				l.stmt, l.export = stmtIn, exportFrom
+				l.exported = l.exported[:l.clauseMark] // re-exported, not local
+			case word == "import":
+				return p, true
+			case word == "export":
+				l.stmt, l.export, l.operand = stmtIn, exportHead, false
+				l.declaring = bindNone
+				p += len("export") - 1
+				continue
+			default:
+				// A statement MDX does not allow: anything but an import or
+				// export declaration, an empty one included.
+				l.invalid = true
+				l.stmt, l.export = stmtIn, exportExpression
+			}
+			if l.stmt == stmtIn && l.operand && (word != "" && !operatorWords[word] || c == '"' || c == '\'' || c >= '0' && c <= '9') {
+				l.invalid = true // an operand after an operand
+			}
+			if c == '#' || c == '@' || c == '\\' {
+				l.invalid = true // a private name, a decorator or an escape out of place
+			}
+		}
+		switch {
 		case c == '(' || c == '[':
 			l.depth++
 			l.operand = false
 		case c == ')' || c == ']':
 			if l.depth > 0 {
 				l.depth--
+			} else if len(l.contexts) == 0 {
+				l.invalid = true
 			}
 			l.operand = true
 		case c == '{':
@@ -536,51 +743,218 @@ func (l *esmLexer) scan(src string, i, j int) {
 		case c == '}':
 			if ctx, ok := l.top(); ok && ctx == esmBrace {
 				l.pop()
+				if l.atTopLevel() && l.stmt == stmtIn {
+					switch l.export {
+					case exportClause:
+						l.endDeclaration()
+						l.export = exportClauseEnd
+						continue
+					case exportBody:
+						// A function or class declaration takes no ";": one
+						// after it would be an empty statement.
+						l.stmt, l.export, l.operand = stmtStart, exportExpression, false
+						continue
+					}
+				}
+			} else if !ok {
+				l.invalid = true
 			}
 			// Back in a template literal or JSX, or after a block or an
 			// object literal: "<" after "}" is taken for an operator.
 			l.operand = true
+		case c == ';':
+			if top {
+				l.stmt, l.export = stmtStart, exportExpression
+			}
+			l.operand = false
 		case c == '"' || c == '\'':
 			for p++; p < j && src[p] != c && src[p] != '\n'; p++ {
 				if src[p] == '\\' {
 					p++
 				}
 			}
+			if p >= j || src[p] != c {
+				l.invalid = true // a string literal cannot span lines
+				p--
+			}
 			l.operand = true
+			if top && l.stmt == stmtIn && l.export == exportFrom {
+				l.endDeclaration() // the module specifier
+			}
 		case c == '`':
 			l.push(esmTemplate)
-		case c == '/' && p+1 < j && src[p+1] == '/':
-			return
-		case c == '/' && p+1 < j && src[p+1] == '*':
-			l.inComment = true
-			p++
 		case c == '/' && !l.operand:
-			p = regexpLiteralEnd(src, p, j) - 1
+			end, closed := regexpLiteralEnd(src, p, j)
+			if top && l.stmt == stmtIn && !closed {
+				// A regular expression cannot span lines: "</Note>" after
+				// an operand is a closing tag.
+				l.invalid = true
+			}
+			p = end - 1
 			l.operand = true
 		case c == '<' && !l.operand && p+1 < j && src[p+1] == '>':
 			l.push(esmChildren) // a fragment
 			p++
 		case c == '<' && !l.operand && p+1 < j && jsxNameEnd(src, p+1, j) > p+1:
 			l.push(esmTag)
-		case c == '_' || c == '$' || c >= utf8.RuneSelf || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9':
-			end := identifierEnd(src, p)
-			if end == p {
-				end = p + 1 // a digit, or a byte no identifier starts with
-			}
-			for end < j && (src[end] == '.' && end > p && '0' <= src[p] && src[p] <= '9' || '0' <= src[end] && src[end] <= '9') {
+		case c >= '0' && c <= '9':
+			// A number: 1.5, 0x1F, 1_000, 10n.
+			end := p + 1
+			for end < j && (src[end] == '.' || src[end] == '_' || '0' <= src[end] && src[end] <= '9' ||
+				'a' <= src[end] && src[end] <= 'z' || 'A' <= src[end] && src[end] <= 'Z') {
 				end++
 			}
+			l.operand = true
+			p = end - 1
+		case word != "" || c >= utf8.RuneSelf:
+			end := p + max(len(word), 1) // a byte no identifier starts with alone
 			l.operand = !operatorWords[src[p:end]]
 			p = end - 1
 		default:
-			l.operand = false // an operator or other punctuator
+			// An operator or other punctuator. One that needs an operand on
+			// its left cannot follow another operator, nor "!" or "~" an
+			// operand: "> >" is a block quote's second line, "| |" a table's.
+			n := punctuatorLen(src, p, j)
+			op := src[p : p+n]
+			if top && l.stmt == stmtIn && (!l.operand && binaryOnly(op) || l.operand && (op == "!" || op == "~")) {
+				l.invalid = true
+			}
+			p += n - 1
+			l.operand = l.operand && (op == "++" || op == "--")
+		}
+	}
+	return j, false
+}
+
+// punctuators are JavaScript's punctuators of more than one byte, longest
+// first.
+var punctuators = []string{">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=",
+	"=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=",
+	"|=", "^=", "<<", ">>", "**"}
+
+// punctuatorLen returns the length of the punctuator at p, at least 1.
+func punctuatorLen(src string, p, j int) int {
+	for _, op := range punctuators {
+		if strings.HasPrefix(src[p:j], op) {
+			return len(op)
+		}
+	}
+	return 1
+}
+
+// binaryOnly reports whether the punctuator op needs an operand on its left.
+// "*" is left out: it follows "export" and "function" too.
+func binaryOnly(op string) bool {
+	switch op[0] {
+	case '>', '|', '&', '%', '^', '?':
+		return true
+	case '=', '<':
+		return len(op) > 1 || op[0] == '='
+	case '*':
+		return len(op) > 1
+	case '!':
+		return op != "!"
+	}
+	return false
+}
+
+// exportToken advances the export form over the top-level token c (word,
+// when it is one), read inside an export declaration.
+func (l *esmLexer) exportToken(c byte, word string) {
+	if l.naming != bindNone {
+		// The name an exported const, let, var, function or class
+		// declares; a destructuring pattern's names are not read.
+		switch {
+		case word == "extends":
+		case word != "":
+			l.names = append(l.names, esmBinding{word, l.naming == bindLexical, !l.namingDefault})
+		case c == '{' || c == '[':
+			l.namesUnknown = true
+		}
+		if word != "" || c != '*' {
+			l.naming = bindNone
+		}
+	}
+	if c == ',' && l.declaring != bindNone {
+		l.naming = l.declaring // another declarator
+	}
+	switch l.export {
+	case exportHead, exportDefault:
+		switch {
+		case word == "const" || word == "let" || word == "var":
+			l.export = exportExpression
+			l.naming = bindLexical
+			if word == "var" {
+				l.naming = bindVar
+			}
+			l.declaring = l.naming
+			l.namingDefault = false
+		case word == "function" || word == "class":
+			l.namingDefault = l.export == exportDefault
+			l.export = exportBody
+			l.naming = bindLexical
+		case word == "async":
+		case word == "default" && l.export == exportHead:
+			l.export = exportDefault
+			l.exportNames = append(l.exportNames, "default")
+		case c == '{' && l.export == exportHead:
+			l.export = exportClause
+			l.clauseMark, l.clauseNext = len(l.exported), true
+		case c == '*' && l.export == exportHead:
+			l.export = exportFrom
+		default:
+			l.export = exportExpression
 		}
 	}
 }
 
+// isWordByte reports whether an identifier may start with the byte c, or c
+// starts a multi-byte rune, which identifierEnd judges.
+func isWordByte(c byte) bool {
+	return c == '_' || c == '$' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || c >= utf8.RuneSelf
+}
+
+// continuesStatement reports whether the token at p, first on its line, can
+// continue a statement whose last token was an operand. JavaScript inserts no
+// semicolon before it then. word is the token when it is a word.
+func continuesStatement(src string, p, j int, word string) bool {
+	if word != "" {
+		return word == "in" || word == "instanceof"
+	}
+	var next byte
+	if p+1 < j {
+		next = src[p+1]
+	}
+	switch c := src[p]; c {
+	case '.', ',', '?', ':', '=', '%', '&', '|', '^', '>', '<', '(', '[', '`', ';', '/':
+		return true
+	case '*':
+		return !isThematicBreak(src[p:lineEnd(src[:j], p)])
+	case '+', '-':
+		return next != c // "++" and "--" start a statement after a line break
+	case '!':
+		return next == '='
+	}
+	return false
+}
+
+// importExpression reports whether the "import" at p is an import call or
+// import.meta, or a property name, which are expressions, not declarations.
+func importExpression(src string, p int) bool {
+	if p > 0 && src[p-1] == '.' {
+		return true
+	}
+	q := p + len("import")
+	for q < len(src) && (src[q] == ' ' || src[q] == '\t') {
+		q++
+	}
+	return q < len(src) && (src[q] == '(' || src[q] == '.')
+}
+
 // regexpLiteralEnd returns the offset after the regular expression literal
-// whose "/" is at i, or j when it does not close on its line.
-func regexpLiteralEnd(src string, i, j int) int {
+// whose "/" is at i, or, with false, the end of its line when it does not
+// close there.
+func regexpLiteralEnd(src string, i, j int) (int, bool) {
 	inClass := false
 	for p := i + 1; p < j; p++ {
 		switch src[p] {
@@ -596,20 +970,17 @@ func regexpLiteralEnd(src string, i, j int) int {
 				for p < j && identifierEnd(src, p) > p {
 					p = identifierEnd(src, p) // the flags
 				}
-				return p
+				return p, true
 			}
 		case '\n':
-			return p
+			return p, false
 		}
 	}
-	return j
+	return j, false
 }
 
-// open reports whether the block's JavaScript reads on past a blank line.
+// open reports whether the block's JavaScript reads on past a blank line:
+// something is unclosed, or the statement awaits its next operand.
 func (l *esmLexer) open() bool {
-	return l.depth > 0 || len(l.contexts) > 0 || l.inComment || l.quote != 0
+	return !l.atTopLevel() || l.stmt == stmtIn && !l.operand
 }
-
-// atTop reports whether the next byte is at the top level of the code, where
-// a declaration may start.
-func (l *esmLexer) atTop() bool { return !l.open() }
