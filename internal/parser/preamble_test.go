@@ -548,19 +548,19 @@ func TestPageLead(t *testing.T) {
 		want          PageLeadInfo
 	}{
 		{"imports above a heading", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n\n## H\n<A />\n", true, PageLeadInfo{
-			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 5, End: 6},
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}, "/snippets/a.mdx"}}, ImportBlock: git.LineRange{Start: 5, End: 6},
 		}},
 		{"imports-only page", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n", true, PageLeadInfo{
-			Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 4, End: 5},
+			Imports: []decl{{5, 5, []string{"A"}, "/snippets/a.mdx"}}, ImportBlock: git.LineRange{Start: 4, End: 5},
 		}},
 		{"imports in a preamble", "---\ntitle: X\n---\n\nimport A from '/snippets/a.mdx'\n\nLead <A />\n\n## H\n", true, PageLeadInfo{
-			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}},
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}, "/snippets/a.mdx"}},
 		}},
 		{"no frontmatter, multi-line import", "import {\n  A,\n  B as C,\n} from './x.mdx';\nimport './style.css'\n\n# H\n<C />\n", true, PageLeadInfo{
-			Imports: []decl{{1, 4, []string{"A", "C"}}, {5, 5, nil}}, ImportBlock: git.LineRange{Start: 1, End: 6},
+			Imports: []decl{{1, 4, []string{"A", "C"}, "./x.mdx"}, {5, 5, nil, "./style.css"}}, ImportBlock: git.LineRange{Start: 1, End: 6},
 		}},
 		{"crlf", "---\r\ntitle: X\r\n---\r\n\r\nimport A from './a.mdx'\r\n\r\n# H\r\n", true, PageLeadInfo{
-			Lines: 4, Imports: []decl{{5, 5, []string{"A"}}}, ImportBlock: git.LineRange{Start: 5, End: 6},
+			Lines: 4, Imports: []decl{{5, 5, []string{"A"}, "./a.mdx"}}, ImportBlock: git.LineRange{Start: 5, End: 6},
 		}},
 		{"fenced import", "---\ntitle: X\n---\n\n```\nimport A from './a.mdx'\n```\n\n# H\n", true, PageLeadInfo{Lines: 4}},
 		{"blank lines only", "---\ntitle: X\n---\n\n\n# H\n", true, PageLeadInfo{Lines: 5}},

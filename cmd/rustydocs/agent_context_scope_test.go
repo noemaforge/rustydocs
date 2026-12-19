@@ -599,3 +599,151 @@ func TestAgentContextImportEdits(t *testing.T) {
 		}
 	}
 }
+
+// An import declaration carrying trailing text MDX accepts — a comment, a
+// ";" then a comment, a second declaration, an export — is still an import
+// declaration: retargeting it sets imports_changed and touches only the
+// sections using a binding it changed, by import_changed, and the line is
+// never a "(preamble)". The declaration also counts when it follows a
+// side-effect import with no semicolon between them.
+func TestAgentContextImportTrailingText(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	page := func(imports string) string {
+		return "---\ntitle: x\n---\n\n" + imports + "\n## One\n\nUses <A />.\n\n## Two\n\nUses <B />.\n"
+	}
+	base := map[string]string{
+		"docs.json":      `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
+		"snippets/a.mdx": "A snippet\n",
+		"snippets/b.mdx": "B snippet\n",
+		"snippets/c.mdx": "C snippet\n",
+		"snippets/s.css": "p {}\n",
+	}
+	head := map[string]string{}
+	for _, tc := range []struct{ path, before, after string }{
+		{"docs/comment.mdx",
+			"import A from '/snippets/a.mdx' // shared note\nimport B from '/snippets/b.mdx'\n",
+			"import A from '/snippets/c.mdx' // shared note\nimport B from '/snippets/b.mdx'\n"},
+		{"docs/semicolon-comment.mdx",
+			"import A from '/snippets/a.mdx'; /* shared */ // note\nimport B from '/snippets/b.mdx'\n",
+			"import A from '/snippets/c.mdx'; /* shared */ // note\nimport B from '/snippets/b.mdx'\n"},
+		{"docs/multi-line.mdx",
+			"import {\n  A, // the note\n} from '/snippets/a.mdx' // shared\nimport B from '/snippets/b.mdx'\n",
+			"import {\n  A, // the note\n} from '/snippets/c.mdx' // shared\nimport B from '/snippets/b.mdx'\n"},
+		{"docs/two-statements.mdx",
+			"import A from '/snippets/a.mdx'; import B from '/snippets/b.mdx' // both\n",
+			"import A from '/snippets/c.mdx'; import B from '/snippets/b.mdx' // both\n"},
+		{"docs/export.mdx",
+			"import A from '/snippets/a.mdx'; export const meta = { shared: true }\nimport B from '/snippets/b.mdx'\n",
+			"import A from '/snippets/c.mdx'; export const meta = { shared: true }\nimport B from '/snippets/b.mdx'\n"},
+		{"docs/side-effect.mdx",
+			"import '/snippets/s.css'\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n",
+			"import '/snippets/s.css'\nimport A from '/snippets/c.mdx'\nimport B from '/snippets/b.mdx'\n"},
+	} {
+		base[tc.path] = page(tc.before)
+		head[tc.path] = page(tc.after)
+	}
+	repo.Commit(agentOld, "base", base)
+	repo.Commit(agentRecent, "retarget A", head)
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
+	if run.err != nil || run.doc.Selection.Profile != "mintlify" {
+		t.Fatalf("import trailing text: err=%v\n%s", run.err, run.stdout)
+	}
+	for path := range head {
+		file := agentFile(t, run, path)
+		if file.FrontmatterChanged || !file.ImportsChanged || !slices.Equal(titles(file.TouchedSections), []string{"One"}) {
+			t.Errorf("%s: frontmatter_changed=%v imports_changed=%v touched=%v", path, file.FrontmatterChanged, file.ImportsChanged, titles(file.TouchedSections))
+			continue
+		}
+		if by := file.TouchedSections[0].Touch.By; !slices.Equal(by, []string{"import_changed"}) {
+			t.Errorf("%s: touched by %v", path, by)
+		}
+		if untouched := titles(file.UntouchedSections); !slices.Equal(untouched, []string{"Two"}) {
+			t.Errorf("%s: untouched %v, want [Two] and no (preamble)", path, untouched)
+		}
+	}
+}
+
+// An edit that leaves every declaration line alone can still change which
+// declarations MDX reads: deleting the blank line above an import makes it a
+// paragraph's text, and text added after one makes MDX reject the page, so
+// nothing on it is bound. imports_changed is set and the sections using a
+// binding MDX no longer reads alike are touched by import_changed. An edit
+// that leaves the declarations alike reports neither: a blank line added
+// between two examples whose template literals hold blank lines and exports
+// once made the import above them read differently, and so did a blank line
+// deleted next to an import in an expression whose close the lexer is unsure
+// of.
+func TestAgentContextImportsReadDifferently(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	body := "\n## One\n\nUses <A />.\n\n## Two\n\nUses <B />.\n"
+	repo.Commit(agentOld, "base", map[string]string{
+		"docs.json":          `{"$schema":"https://mintlify.com/docs.json","name":"x"}`,
+		"snippets/a.mdx":     "A snippet\n",
+		"snippets/b.mdx":     "B snippet\n",
+		"docs/joined.mdx":    "Intro text.\n\nimport A from '/snippets/a.mdx'\n" + body,
+		"docs/broken.mdx":    "import A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+		"docs/prose.mdx":     "Intro text.\n\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+		"docs/code.mdx":      "import A from '/snippets/a.mdx'\n" + body + codeExamples("\n"),
+		"docs/uncertain.mdx": "# Title\n\n<Card a={ {x: 1}/2 } b={`\n\nimport B from '/snippets/b.mdx'\n\n`} />\n\n## Body\n\nUses <B />.\n",
+		"docs/tentative.mdx": "# Title\n\n{(() => {\n\n  const o = {a: 1}/2\n  return `\n\nimport B from '/snippets/b.mdx'\n\n`\n})()}\n\nimport A from '/snippets/a.mdx'\n\n## Body\n\nUses <A /> and <B />.\n",
+	})
+	repo.Commit(agentRecent, "edits", map[string]string{
+		"docs/code.mdx": "import A from '/snippets/a.mdx'\n" + body + codeExamples("\n\n"),
+		// A blank line deleted after, or before, an import in an
+		// expression whose close the lexer is unsure of ("}" then "/"):
+		// it reads alike, as v0.9.0 read it.
+		"docs/uncertain.mdx": "# Title\n\n<Card a={ {x: 1}/2 } b={`\n\nimport B from '/snippets/b.mdx'\n`} />\n\n## Body\n\nUses <B />.\n",
+		"docs/tentative.mdx": "# Title\n\n{(() => {\n\n  const o = {a: 1}/2\n  return `\nimport B from '/snippets/b.mdx'\n\n`\n})()}\n\nimport A from '/snippets/a.mdx'\n\n## Body\n\nUses <A /> and <B />.\n",
+		// The blank line above the import deleted: it is the intro's text.
+		"docs/joined.mdx": "Intro text.\nimport A from '/snippets/a.mdx'\n" + body,
+		// JSX after the first import: acorn rejects the block, and MDX the
+		// page, so neither A nor B is bound at head.
+		"docs/broken.mdx": "import A from '/snippets/a.mdx'; <A />\nimport B from '/snippets/b.mdx'\n" + body,
+		"docs/prose.mdx":  "Intro text, edited.\n\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+	})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
+	if run.err != nil || run.doc.Selection.Profile != "mintlify" {
+		t.Fatalf("imports read differently: err=%v\n%s", run.err, run.stdout)
+	}
+	for _, tc := range []struct {
+		path     string
+		imports  bool
+		touched  []string
+		byImport []string
+	}{
+		{"docs/joined.mdx", true, []string{"(preamble)", "One"}, []string{"One"}},
+		// Line 1 is no declaration at head: it is the (preamble)'s text,
+		// whose <A /> uses a name no longer bound.
+		{"docs/broken.mdx", true, []string{"(preamble)", "One", "Two"}, []string{"(preamble)", "One", "Two"}},
+		{"docs/prose.mdx", false, []string{"(preamble)"}, nil},
+		{"docs/code.mdx", false, []string{"Two"}, nil},
+		{"docs/uncertain.mdx", false, []string{"Title"}, nil},
+		{"docs/tentative.mdx", false, []string{"Title"}, nil},
+	} {
+		file := agentFile(t, run, tc.path)
+		if file.ImportsChanged != tc.imports || !slices.Equal(titles(file.TouchedSections), tc.touched) {
+			t.Errorf("%s: imports_changed=%v touched=%v, want %v %v", tc.path, file.ImportsChanged, titles(file.TouchedSections), tc.imports, tc.touched)
+			continue
+		}
+		var byImport []string
+		for _, s := range file.TouchedSections {
+			if slices.Contains(s.Touch.By, "import_changed") {
+				byImport = append(byImport, s.Title)
+			}
+		}
+		if !slices.Equal(byImport, tc.byImport) {
+			t.Errorf("%s: touched by import_changed: %v, want %v", tc.path, byImport, tc.byImport)
+		}
+	}
+}
+
+// codeExamples returns two <Code> examples, as Starlight pages show code,
+// whose template literals hold a blank line and an export, separated by sep.
+func codeExamples(sep string) string {
+	return "\n<Code code={`\nconst a = 1;\n\nexport default a;\n`} />" + sep +
+		"<Code code={`\nconst b = 2;\n\nexport const c = b;\n`} />\n\nUses <A />.\n"
+}

@@ -5,8 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
-	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,56 +44,15 @@ func Fingerprint(content string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-var sideEffectImport = regexp.MustCompile(`(?m)^[ \t]*import[ \t]+["'][^"'\n]+["']`)
-
-// importDeclaration is one complete import declaration outside fenced code:
-// its byte span, without the line terminator, its one-based line span, and
-// the local names it binds (none for a side-effect import).
-type importDeclaration struct {
-	start, end         int
-	startLine, endLine int
-	bindings           []string
-}
-
-// importDeclarations returns the import declarations maskImports masks, in
-// page order. Fenced examples are documentation, not imports, and a match
-// followed by anything but trailing blanks, semicolons or the line end is
-// ambiguous syntax that stays visible rather than swallowing JSX or prose.
-func importDeclarations(content string) []importDeclaration {
-	fences := fencedSpans(content)
-	var out []importDeclaration
-	add := func(start, end int, bindings []string) {
-		if inSpans(fences, start) {
-			return
-		}
-		for end < len(content) && (content[end] == ' ' || content[end] == '\t' || content[end] == ';' || content[end] == '\r') {
-			end++
-		}
-		if end < len(content) && content[end] != '\n' {
-			return
-		}
-		line := 1 + strings.Count(content[:start], "\n")
-		out = append(out, importDeclaration{
-			start: start, end: end, startLine: line,
-			endLine: line + strings.Count(content[start:end], "\n"), bindings: bindings,
-		})
-	}
-	for _, m := range importStatementPattern.FindAllStringSubmatchIndex(content, -1) {
-		add(m[0], m[1], importedSymbols(content[m[2]:m[3]]))
-	}
-	for _, span := range sideEffectImport.FindAllStringIndex(content, -1) {
-		add(span[0], span[1], nil)
-	}
-	slices.SortFunc(out, func(a, b importDeclaration) int { return a.start - b.start })
-	return out
-}
-
-// Mask complete import declarations only; preserve line positions and rendered
-// content following them. The returned set holds the masked line numbers.
-func maskImports(content string) (string, map[int]bool) {
+// maskImportDeclarations blanks decls, which importDeclarations found in a
+// text of content's length and line structure, preserving line positions and
+// any rendered content around them. The returned set holds the masked line
+// numbers. Callers that mask fenced lines first pass the declarations of the
+// unmasked text, so every caller judges the same text.
+func maskImportDeclarations(content string, decls []importDeclaration) (string, map[int]bool) {
 	ignored := map[int]bool{}
 	masked := []byte(content)
-	for _, d := range importDeclarations(content) {
+	for _, d := range decls {
 		for line := d.startLine; line <= d.endLine; line++ {
 			ignored[line] = true
 		}
@@ -109,17 +66,22 @@ func maskImports(content string) (string, map[int]bool) {
 }
 
 // enrichChunks attaches heading identities, own-content hashes and located references.
-func enrichChunks(chunks []Chunk, original string, rp *ReusablePatterns) {
+// page is original as MDX reads it, read when rp has an import map.
+//
+// Fences are read once, on the whole page: a chunk read alone loses the
+// frontmatter, MDX comments and code lines around it, so a fence a comment
+// opens could hide the references after it.
+func enrichChunks(chunks []Chunk, original string, page mdxReading, rp *ReusablePatterns) {
 	lines := strings.Split(original, "\n")
 	own := original
 	if rp != nil && rp.importMap {
-		own, _ = maskImports(original)
+		own, _ = maskImportDeclarations(original, page.decls)
 	}
 	ownLines := strings.Split(own, "\n")
 	referenceContent := own
 	if rp != nil && (rp.capabilities.MaskFencedChunking || rp.capabilities.SkipFencedCaptures) {
 		masked := []byte(referenceContent)
-		for _, span := range fencedSpans(referenceContent) {
+		for _, span := range fencedSpansFor(referenceContent, page.fenceRules(rp.importMap)) {
 			for i := span[0]; i < span[1]; i++ {
 				if masked[i] != '\n' {
 					masked[i] = ' '
@@ -163,21 +125,29 @@ func enrichChunks(chunks []Chunk, original string, rp *ReusablePatterns) {
 			continue
 		}
 		c.Fingerprint = Fingerprint(strings.Join(ownLines[start:end], "\n"))
-		c.Dependencies = FindDependencies(strings.Join(referenceLines[start:end], "\n"), c.StartLine, rp)
-		// Retain preexisting capture semantics while chunking always masks fences.
-		c.Reusables = FindReusables(strings.Join(referenceLines[start:end], "\n"), rp)
+		// The text is masked already; reading its fences again, without
+		// the page around it, would only lose context.
+		c.Dependencies = findDependencies(strings.Join(referenceLines[start:end], "\n"), c.StartLine, rp, false)
+		c.Reusables = findReusables(strings.Join(referenceLines[start:end], "\n"), rp, false)
 	}
 }
 
 // FindDependencies locates rendered reference captures while retaining their original spelling.
+// content is read on its own: a fence in it hides what follows.
 func FindDependencies(content string, startLine int, rp *ReusablePatterns) []Dependency {
+	return findDependencies(content, startLine, rp, true)
+}
+
+// findDependencies is FindDependencies; readFences false means content's
+// fences are masked already.
+func findDependencies(content string, startLine int, rp *ReusablePatterns, readFences bool) []Dependency {
 	out := []Dependency{}
 	if rp == nil {
 		rp = DefaultReusablePatterns()
 	}
 	var fences [][2]int
-	if rp.capabilities.SkipFencedCaptures {
-		fences = fencedSpans(content)
+	if readFences && rp.capabilities.SkipFencedCaptures {
+		fences = fencedSpansFor(content, fenceRules{mdxComments: rp.importMap})
 	}
 	seen := map[string]bool{}
 	for i, pattern := range rp.patterns {
@@ -199,6 +169,9 @@ func FindDependencies(content string, startLine int, rp *ReusablePatterns) []Dep
 			seen[key] = true
 			before := content[:m[2]]
 			col := m[2] - strings.LastIndex(before, "\n")
+			if startLine == 1 && !strings.Contains(before, "\n") && strings.HasPrefix(content, "\ufeff") {
+				col -= len("\ufeff") // a byte order mark is no part of the line's text
+			}
 			out = append(out, Dependency{Reference: ref, Line: startLine + strings.Count(before, "\n"), Column: col, Files: []DependencyFile{}})
 		}
 	}

@@ -64,12 +64,19 @@ type ReviewFile struct {
 	// import declarations and blank lines between the lead and the first
 	// header (parser.PageLead). ImportBindingsChanged are the sorted local
 	// names bound by a declaration the diff changed at head or removed at
-	// the merge base. The agent context sets them under an import map, for a
-	// side only when the diff changed or removed lines there; they are not
-	// part of review.json.
+	// the merge base, or bound differently at the two sides. The agent
+	// context sets them under an import map, the line ranges for a side
+	// only when the diff changed or removed lines there; they are not part
+	// of review.json.
 	BaseImportLines       []LineRange `json:"-"`
 	HeadImportLines       []LineRange `json:"-"`
 	ImportBindingsChanged []string    `json:"-"`
+	// ImportDeclarationsChanged is true when the import declarations MDX
+	// reads differ between the merge base and head, though no changed or
+	// removed line is one: a binding or a side-effect import gained or
+	// lost. The names bound differently are in ImportBindingsChanged. The
+	// agent context sets it under an import map.
+	ImportDeclarationsChanged bool `json:"-"`
 }
 
 // LineRange is one-based and inclusive in the head version.

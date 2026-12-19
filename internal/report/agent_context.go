@@ -117,8 +117,10 @@ type AgentFile struct {
 	FrontmatterChanged bool `json:"frontmatter_changed"`
 	// ImportsChanged is true when the diff changed or removed an MDX import
 	// declaration, or a line of the import block between the lead and the
-	// first header (ReviewFile's HeadImportLines and BaseImportLines). The
-	// sections the edit reaches are touched by "import_changed".
+	// first header (ReviewFile's HeadImportLines and BaseImportLines), or an
+	// edit elsewhere changed which declarations MDX reads
+	// (ImportDeclarationsChanged). The sections the edit reaches are touched
+	// by "import_changed".
 	ImportsChanged    bool                  `json:"imports_changed"`
 	TouchedSections   []AgentSection        `json:"touched_sections"`
 	UntouchedSections []AgentSection        `json:"untouched_sections"`
@@ -547,7 +549,8 @@ func BuildAgentContext(in AgentContextInput) AgentContext {
 				note("history_partial", historyGap)
 			}
 		}
-		af.ImportsChanged = rangesIntersect(change.ChangedLines, change.HeadImportLines) || rangesIntersect(change.RemovedLines, change.BaseImportLines)
+		af.ImportsChanged = rangesIntersect(change.ChangedLines, change.HeadImportLines) || rangesIntersect(change.RemovedLines, change.BaseImportLines) ||
+			change.ImportDeclarationsChanged
 		if change.Status != "added" && change.Status != AgentFileMovedIn {
 			if !af.FrontmatterChanged {
 				af.FrontmatterChanged = len(intersectRanges(change.RemovedLines, 1, change.BaseLeadLines)) > 0

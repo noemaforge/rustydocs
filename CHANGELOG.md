@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-19
+
+### Fixed
+
+- MDX imports are recognized where MDX reads them: at the start of a line
+  that does not continue a paragraph, list item, block quote, JSX element or
+  MDX comment. Imports after a side-effect import with no `;`, after other
+  statements on the same line, or after a comment or backtick are now bound,
+  so a missing target counts as unresolved instead of being skipped (#68).
+- A page whose import or export blocks MDX cannot compile, such as prose or
+  JSX run into an import block, a name bound twice or two default exports,
+  binds no import, so no snippet's date makes it look fresher. Only clear
+  errors count: where an export's JavaScript cannot be read for sure, the
+  page binds what its imports declare, and exports using keywords as names
+  (`x.default`, `export const from`) bind normally. Some JSX and expression
+  errors elsewhere on a page are still not detected.
+- A fence line inside frontmatter no longer hides the headings below it. On
+  MDX profiles, headings and fences inside MDX comments, export blocks and
+  JSX or expressions spanning lines no longer start sections or hide the
+  references after them; one running past a blank line is still read as
+  Markdown, unless it is an MDX comment, but a fence line inside it no longer
+  hides the headings after it. This holds too where rustydocs cannot be sure
+  where the tag or expression ends, such as `{a}/2` in an attribute: the
+  import on the line after it is bound, and its own lines no longer start
+  import blocks or make the page look uncompilable.
+- An import line inside a JSX tag or expression that runs past a blank line,
+  such as example code in ``<Code code={`…`} />``, is no longer bound: MDX
+  reads it as text. Where rustydocs cannot be sure where the tag or
+  expression ends, such a line binds what 0.9.0 bound from it and nothing
+  more, as 0.9.0 read it: a blank line before it no longer decides, and
+  nothing inside a fenced block, an MDX comment or inline code binds.
+- A UTF-8 byte order mark no longer hides first-line frontmatter, imports or
+  headings, or shifts the first line's reference columns.
+- `review --agent-context` reports edits that change which imports MDX
+  reads even when no import line changed: `imports_changed` is set and the
+  sections using an affected name are touched by `import_changed`.
+- Reading a page's imports takes time linear in the page. Deeply nested
+  lists, long pages with many fences and long export blocks took seconds.
+
 ## [0.9.0] - 2026-12-19
 
 ### Added
@@ -753,7 +792,8 @@ Earlier releases predate this changelog; see the
 [git history](https://github.com/noemaforge/rustydocs/commits/main) and
 [releases](https://github.com/noemaforge/rustydocs/releases).
 
-[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/noemaforge/rustydocs/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/noemaforge/rustydocs/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/noemaforge/rustydocs/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/noemaforge/rustydocs/compare/v0.7.0...v0.7.1

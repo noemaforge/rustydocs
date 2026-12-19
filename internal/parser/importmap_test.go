@@ -14,36 +14,50 @@ import (
 	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
-// TestImportedSymbols covers the clause parser: which local bindings each
-// import form introduces, and that unrecognised junk binds nothing rather than
-// being guessed at.
+// TestImportedSymbols covers the bindings each import clause form introduces,
+// and that a malformed clause is no declaration rather than a guess.
 func TestImportedSymbols(t *testing.T) {
 	tests := []struct {
 		name   string
 		clause string
 		want   []string
+		ok     bool
 	}{
-		{"default", "Button", []string{"Button"}},
-		{"named one", "{ Alpha }", []string{"Alpha"}},
-		{"named several", "{ Alpha, Beta, Gamma }", []string{"Alpha", "Beta", "Gamma"}},
-		{"named with alias", "{ Alpha as A, Beta }", []string{"A", "Beta"}},
-		{"default plus named", "Default, { Alpha }", []string{"Alpha", "Default"}},
-		{"namespace alias", "* as NS", []string{"NS"}},
-		{"named multiline", "{\n\tAlpha,\n\tBeta,\n}", []string{"Alpha", "Beta"}},
-		{"trailing comma", "{ Alpha, }", []string{"Alpha"}},
-		{"empty braces", "{}", nil},
-		{"bare star binds nothing", "*", nil},
-		{"junk", "{ 1nvalid, ok }", []string{"ok"}},
-		{"empty", "", nil},
+		{"default", "Button", []string{"Button"}, true},
+		{"named one", "{ Alpha }", []string{"Alpha"}, true},
+		{"named several", "{ Alpha, Beta, Gamma }", []string{"Alpha", "Beta", "Gamma"}, true},
+		{"named with alias", "{ Alpha as A, Beta }", []string{"A", "Beta"}, true},
+		{"default plus named", "Default, { Alpha }", []string{"Alpha", "Default"}, true},
+		{"default plus namespace", "Default, * as NS", []string{"Default", "NS"}, true},
+		{"namespace alias", "* as NS", []string{"NS"}, true},
+		{"named multiline", "{\n\tAlpha,\n\tBeta,\n}", []string{"Alpha", "Beta"}, true},
+		{"trailing comma", "{ Alpha, }", []string{"Alpha"}, true},
+		{"string import name", "{ \"a-b\" as AB }", []string{"AB"}, true},
+		{"comments between tokens", "/* c */ { Alpha, // first\n Beta /* b */ }", []string{"Alpha", "Beta"}, true},
+		{"unicode identifier", "{ Ünïcode }", []string{"Ünïcode"}, true},
+		{"empty braces", "{}", nil, true},
+		{"bare star", "*", nil, false},
+		{"junk", "{ 1nvalid, ok }", nil, false},
+		{"string name without alias", "{ \"a-b\" }", nil, false},
+		{"two defaults", "A, B", nil, false},
+		{"prose", "the thing", nil, false},
+		{"empty", "", nil, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := importedSymbols(tt.clause)
+			decls := importDeclarations("import " + tt.clause + " from './x.mdx'\n")
+			if (len(decls) == 1) != tt.ok {
+				t.Fatalf("declarations = %+v, want recognized %v", decls, tt.ok)
+			}
+			var got []string
+			if tt.ok {
+				got = append(got, decls[0].bindings...)
+			}
 			sort.Strings(got)
 			want := append([]string(nil), tt.want...)
 			sort.Strings(want)
 			if !reflect.DeepEqual(got, want) {
-				t.Errorf("importedSymbols(%q) = %v, want %v", tt.clause, got, want)
+				t.Errorf("bindings of %q = %v, want %v", tt.clause, got, want)
 			}
 		})
 	}
@@ -599,13 +613,6 @@ func TestBuildImportMap_CodeSpansDoNotStartMDXComments(t *testing.T) {
 				comment = "{/*\nimport Commented from \"/snippets/other.mdx\";\n*/}"
 			}
 			body := tc.prefix + comment + "\nimport Real from \"/snippets/shared.mdx\";\n"
-			wantSpans := [][2]int{{len(tc.prefix), len(tc.prefix) + len(comment)}}
-			fences := fencedSpans(body)
-			frontmatterEnd := frontmatterByteEnd(body)
-			inlineCode := markdownInlineCodeSpans(body, fences, frontmatterEnd)
-			if got := mdxCommentSpans(body, fences, inlineCode, frontmatterEnd); !reflect.DeepEqual(got, wantSpans) {
-				t.Fatalf("mdxCommentSpans = %v, want original offsets %v", got, wantSpans)
-			}
 			page := ir.page(fmt.Sprintf("guides/code-span-%d.mdx", i), body)
 			m := ir.rp.buildImportMap(page)
 			want := ir.repo.Path("snippets/shared.mdx")
@@ -649,15 +656,15 @@ func TestBuildImportMap_InlineCodeDoesNotStartMDXComment(t *testing.T) {
 	}{
 		{
 			name: "single backtick span",
-			body: "Literal `{/* code` opener.\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal `{/* code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
 		},
 		{
 			name: "multiline multi-backtick span",
-			body: "Literal ``{/* code\nstill code`` opener.\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ``{/* code\nstill code`` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
 		},
 		{
 			name: "four-backtick span",
-			body: "Literal ````{/* code```` opener.\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ````{/* code```` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
 		},
 		{
 			name: "unmatched run leaves JSX comments active",
@@ -687,19 +694,19 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 	}{
 		{
 			name: "escaped single ticks leave comment active",
-			body: "Literal \\` opener.\n{/*\nimport Foo from \"./snippets/other.mdx\";\n*/}\n\\` closer.\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal \\` opener.\n{/*\nimport Foo from \"./snippets/other.mdx\";\n*/}\n\\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n",
 		},
 		{
 			name: "even backslashes do not escape delimiter",
-			body: "Literal \\\\`{/* inline code` opener.\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\\\`{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "backslash does not escape closer inside code span",
-			body: "Literal `{/* inline \\` closer.\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal `{/* inline \\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "escaped multi-run leaves remaining delimiter",
-			body: "Literal \\``{/* inline code` opener.\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\``{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 	}
 	for i, tc := range tests {
@@ -722,7 +729,7 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 
 func TestBuildImportMap_ImportInsideInlineCodeIsSkipped(t *testing.T) {
 	ir := newImportRepo(t)
-	page := ir.repo.Write("docs/inline-import.mdx", "`{/*\nimport Fake from \"./snippets/other.mdx\";\n*/}`\nimport Real from \"./snippets/shared.mdx\";\n\n# Guide\n\n<Fake /><Real />\n")
+	page := ir.repo.Write("docs/inline-import.mdx", "`{/*\nimport Fake from \"./snippets/other.mdx\";\n*/}`\n\nimport Real from \"./snippets/shared.mdx\";\n\n# Guide\n\n<Fake /><Real />\n")
 	m := ir.rp.buildImportMap(page)
 	if _, ok := m["Fake"]; ok {
 		t.Fatalf("inline-code import was bound: %+v", m["Fake"])
@@ -754,24 +761,27 @@ func TestCalculateSectionStaleness_FencedImportDoesNotRefresh(t *testing.T) {
 	}
 }
 
-// TestImportMap_FirstImportWins pins the tie-break the map documents. A page
-// that binds one name twice is invalid JavaScript, but the rule still has to be
-// deterministic — and "last wins" would let a trailing example or a stray
-// duplicate silently retarget a symbol.
-func TestImportMap_FirstImportWins(t *testing.T) {
+// TestImportMap_DuplicateBindingBindsNothing pins what a page that binds one
+// name twice gets: MDX's parser rejects the second declaration, so the page
+// does not compile and nothing on it is bound — no import can fold a date,
+// whichever came first. It used to keep the first import.
+func TestImportMap_DuplicateBindingBindsNothing(t *testing.T) {
 	ir := newImportRepo(t)
-	page := ir.page("guides/dup.mdx", `import Dup from "/snippets/shared.mdx";
-import Dup from "/snippets/other.mdx";
-
-<Dup />
-`)
-	info, res := ResolveReusable("Dup", page, ir.rp)
-	if res != ResolutionResolved || info == nil {
-		t.Fatalf("ResolveReusable(Dup) = %v %+v", res, info)
+	for i, body := range []string{
+		"import Dup from \"/snippets/shared.mdx\";\nimport Dup from \"/snippets/other.mdx\";\n\n<Dup />\n",
+		"import Dup from \"/snippets/shared.mdx\";\n\nimport { x as Dup } from \"/snippets/other.mdx\";\n\n<Dup />\n",
+		"import Dup from \"/snippets/shared.mdx\";\nexport const Dup = 1\n\n<Dup />\n",
+	} {
+		page := ir.page(fmt.Sprintf("guides/dup-%d.mdx", i), body)
+		if info, res := ResolveReusable("Dup", page, ir.rp); res != ResolutionSkipped {
+			t.Errorf("%q: ResolveReusable(Dup) = %v %+v, want skipped: MDX does not compile the page", body, res, info)
+		}
 	}
-	if !info.LastModified.Equal(ir.snippetDate) {
-		t.Errorf("Dup resolved to the date %s, want the first import's %s "+
-			"(the second import's is %s)", info.LastModified, ir.snippetDate, ir.otherDate)
+	// An export var may redeclare an earlier block's import, which MDX
+	// declares as a var.
+	page := ir.page("guides/dup-var.mdx", "import Dup from \"/snippets/shared.mdx\"\n\nexport var Dup = 1\n\n<Dup />\n")
+	if _, res := ResolveReusable("Dup", page, ir.rp); res != ResolutionResolved {
+		t.Errorf("ResolveReusable(Dup) = %v, want resolved", res)
 	}
 }
 
