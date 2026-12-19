@@ -32,29 +32,35 @@ type importDeclaration struct {
 // Each of those reads a page once (readMDX).
 //
 // It follows how MDX (micromark-extension-mdxjs-esm with acorn, as in
-// @mdx-js/mdx 3.1.1) reads ESM, approximately and failing closed. An ESM block
+// @mdx-js/mdx 3.1.1) reads ESM, approximately. An ESM block
 // starts with a line that begins at column one with "import " or "export "
 // where the line before leaves nothing to continue (flowState): not inside a
 // paragraph, block quote or list item, fenced code, a JSX tag or expression
 // spanning lines, or an MDX comment. It runs to the next blank line, or past
-// it while its JavaScript is still open (esmLexer) or exports a name nothing
-// declared yet. Every statement in the block must be an import or export
+// it while its JavaScript is left unclosed (esmLexer) or exports a name
+// nothing declared yet. Every statement in the block must be an import or export
 // declaration; a declaration must parse as an ECMAScript import (a
 // side-effect import, or a default, namespace or named import clause, then
 // "from" and a quoted specifier; whitespace, newlines and comments may sit
 // between tokens; import attributes are rejected, as acorn at ecmaVersion
 // 2024 rejects them), and an import may follow other statements on its line.
 //
-// The block is read by a token-level JavaScript lexer, not a parser. When it
-// finds what acorn would reject — prose or JSX after a declaration, a
+// The block is read by a token-level JavaScript lexer, not a parser, so the
+// page is rejected only on evidence the lexer reads for sure. When it finds
+// what acorn would reject — prose, a fence or JSX after a declaration, a
 // statement that is neither import nor export, an empty statement, a
-// duplicate binding, an exported name nothing declares, an unclosed literal —
-// MDX would not compile the page, so the page binds nothing at all and none
-// of its lines is read as code: a declaration above the line that breaks the
-// block is not trusted either. The lexer cannot catch every error acorn
-// raises; where it misses one, the page binds what it declares, as a page
-// that compiled would. Errors outside ESM (a malformed JSX tag or
-// expression) are not detected and do not change what is bound.
+// duplicate binding, an exported name nothing declares — MDX would not
+// compile the page, so the page binds nothing at all and none of its lines
+// is read as code: a declaration above the line that breaks the block is not
+// trusted either. What depends on reading a token it cannot classify for sure
+// (esmLexer.uncertain) never rejects, and a block still open at the end of
+// the page binds what it declares: a page MDX compiles must never lose its
+// imports, which would hide broken includes (#68) and make its sections look
+// staler. A block read on past a blank line that then fails is read again
+// ending at that line (readMDXBlocks), so a misread line never hides the
+// Markdown after it. Where the lexer misses an error, or fails open, the page
+// binds what it declares, as v0.9.0 did. Errors outside ESM (a malformed JSX
+// tag or expression) are not detected and do not change what is bound.
 //
 // The scan starts after the frontmatter, by the rule section parsing uses
 // (frontmatterLines), and a byte order mark at offset 0 is not part of the
@@ -95,6 +101,22 @@ func (r mdxReading) fenceRules(importMap bool) fenceRules {
 // readMDX reads src's import declarations and code lines; see
 // importDeclarations.
 func readMDX(src string) mdxReading {
+	r, retry := readMDXBlocks(src, true)
+	if retry {
+		// A block read on past a blank line was rejected or never closed:
+		// perhaps the lexer misread it. Read the page again with every
+		// block ending at its first blank line, so the Markdown after it
+		// is read as Markdown.
+		r, _ = readMDXBlocks(src, false)
+	}
+	return r
+}
+
+// readMDXBlocks is readMDX, reading a block on past a blank line while its
+// JavaScript is open only when readOn is set. It reports retry when a block
+// it read on never closed, or the lexer then found in it what acorn rejects:
+// either may come of misreading the line before the blank one.
+func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 	fences := newFenceTracker(fenceRules{mdxComments: true, anyIndent: true})
 	body := frontmatterByteEnd(src)
 	text := &jsText{src: src}
@@ -105,6 +127,7 @@ func readMDX(src string) mdxReading {
 		rejected   bool                // an ESM block MDX's parser rejects
 		imported   = map[string]bool{} // the names accepted blocks import
 		hasDefault bool                // an accepted block exports a default
+		exprBroken bool                // an expression MDX cannot read was met
 	)
 	line := 1 + strings.Count(src[:body], "\n")
 	for pos := body; pos < len(src); {
@@ -128,8 +151,17 @@ func readMDX(src string) mdxReading {
 		}
 		switch {
 		case isMarkdownBlank(src[start:eol]):
-			if block != nil && !block.lex.open() {
+			if block != nil && readOn && block.lex.open() && !block.lex.uncertain {
+				// MDX reads on while the JavaScript is unclosed.
+				block.readOn = true
+			} else if block != nil {
 				switch block.verdict(imported, false) {
+				case blockUndeclaredExport:
+					if readOn {
+						block.readOn = true
+						break
+					}
+					fallthrough
 				case blockAccepted:
 					// One default export per page: MDX takes it for the
 					// page's layout.
@@ -138,7 +170,9 @@ func readMDX(src string) mdxReading {
 					block.accept(&out, imported)
 					block = nil
 				case blockRejected:
-					rejected, block = true, nil
+					rejected = true
+					retry = retry || block.retry(imported)
+					block = nil
 				}
 			}
 			if block == nil {
@@ -151,24 +185,20 @@ func readMDX(src string) mdxReading {
 			next = block.read(text, pos, start, eol, line)
 		default:
 			i := skipMarkdownSpace(src, start, eol)
-			exprEnd, closed := len(src), true
-			if src[i] == '{' {
-				if exprEnd, closed = mdxExpressionEnd(src, i, len(src)); !closed {
-					// An expression that never closes: MDX does not
-					// compile the page.
-					return mdxReading{}
-				}
-			}
-			if c := src[i]; c == '<' || c == '{' {
+			if c := src[i]; c == '<' || c == '{' && !exprBroken {
 				// JSX and expressions may span lines; what they hold is
 				// never a declaration. Either way the reading resumes after
-				// them, so no byte is read twice.
+				// them, so no byte is read twice. An expression that never
+				// closes, or one a paragraph's blank line cuts off, fails
+				// MDX's compile; it is read as text here, binding what the
+				// page declares, since a misread quote can cause either.
+				// Later expressions are text too, so none is read to the
+				// end of the page again.
 				end, flow := mdxFlowEnd(src, i, len(src))
-				if c == '{' && !flow && hasBlankLine(src[i:exprEnd]) {
-					// Text after the expression makes it a paragraph's, and
-					// a paragraph ends at a blank line: the expression is
-					// cut off, and MDX does not compile the page.
-					return mdxReading{}
+				if c == '{' && !flow {
+					if exprEnd, closed := mdxExpressionEnd(src, i, len(src)); !closed || hasBlankLine(src[i:exprEnd]) {
+						end, exprBroken = eol, true
+					}
 				}
 				switch {
 				case flow:
@@ -194,18 +224,21 @@ func readMDX(src string) mdxReading {
 		pos = next
 	}
 	if block != nil {
+		// A block still open at the end of the page fails MDX's compile,
+		// but the lexer may have misread it: it binds what it declares.
 		if block.verdict(imported, true) == blockAccepted && !(hasDefault && block.exportsDefault()) {
 			block.accept(&out, imported)
 		} else {
 			rejected = true
 		}
+		retry = retry || rejected && block.retry(imported) || block.readOn && block.lex.open()
 	}
 	if rejected {
 		// MDX does not compile the page: nothing is bound, and every line
 		// is read as Markdown.
-		return mdxReading{}
+		return mdxReading{}, retry
 	}
-	return out
+	return out, retry
 }
 
 // esmBlock is an ESM block being read: its declarations are kept only if MDX
@@ -214,6 +247,10 @@ type esmBlock struct {
 	lex                 esmLexer
 	decls               []importDeclaration
 	startLine, lastLine int
+	// readOn: the block was read on past a blank line; suspect, that the
+	// lexer then found what acorn rejects, which may be Markdown the block
+	// was read on into by mistake.
+	readOn, suspect bool
 }
 
 // read reads the block's line at pos, on line number line, its text running
@@ -221,6 +258,9 @@ type esmBlock struct {
 // last line of a declaration that spans lines.
 func (b *esmBlock) read(t *jsText, pos, start, eol, line int) int {
 	src := t.src
+	if b.readOn && !b.lex.invalid {
+		defer func() { b.suspect = b.lex.invalid }()
+	}
 	b.lex.lineStart = true
 	for p := start; ; {
 		b.lex.semicolon = -1
@@ -240,7 +280,7 @@ func (b *esmBlock) read(t *jsText, pos, start, eol, line int) int {
 		if !ok {
 			// acorn rejects it: an import call or import.meta as a
 			// statement, attributes, or text after the declaration.
-			b.lex.invalid = true
+			b.lex.reject()
 			b.lex.stmt, b.lex.export = stmtIn, exportExpression
 			p = at + len("import")
 			continue
@@ -282,9 +322,18 @@ const (
 // holds the names the page's earlier blocks imported, which MDX declares to
 // acorn as vars.
 func (b *esmBlock) verdict(imported map[string]bool, eof bool) blockVerdict {
-	if b.lex.invalid || eof && b.lex.open() {
+	if b.lex.invalid {
 		return blockRejected
 	}
+	if b.lex.uncertain {
+		return blockAccepted // the names read may be wrong
+	}
+	return b.namesVerdict(imported, eof)
+}
+
+// namesVerdict is verdict's judgement of the names the block declares and
+// exports.
+func (b *esmBlock) namesVerdict(imported map[string]bool, eof bool) blockVerdict {
 	names := append([]esmBinding(nil), b.lex.names...)
 	for _, d := range b.decls {
 		for _, name := range d.bindings {
@@ -330,6 +379,13 @@ func (b *esmBlock) verdict(imported map[string]bool, eof bool) blockVerdict {
 		}
 	}
 	return blockAccepted
+}
+
+// retry reports whether the rejected block should be read again ending at
+// its first blank line: the lexer's evidence against it came after it was
+// read on, and its names alone do not reject it.
+func (b *esmBlock) retry(imported map[string]bool) bool {
+	return b.suspect && b.namesVerdict(imported, false) != blockRejected
 }
 
 // exportsDefault reports whether the block has a default export.

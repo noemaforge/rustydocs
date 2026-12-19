@@ -24,7 +24,12 @@ import (
 // whitespace after the keyword, exports, and multi-line declarations — and
 // from gen-blocks.py (seed 7, 1500 pages): ESM blocks running into Markdown,
 // JSX or code, statement sequences, duplicate and undeclared names, and CRLF
-// pages. It also holds pages whose ESM MDX rejects, or that export two
+// pages; esm-shapes (mkc5.py) and review4 hold exports a token lexer easily
+// misreads: keywords as property names (x.default, obj?.from === true) and
+// declared names (export const from), "export * as ns" taking "from" on the
+// next line, backslash-continued strings, a regular expression after
+// "if (…)", JSX text with quotes, async, class and function bodies, and blank
+// lines inside an export. It also holds pages whose ESM MDX rejects, or that export two
 // defaults ("compiles": false; from gen.py seed 1001, gen-blocks.py and the
 // review's repros), on which nothing may be bound. oracle.mjs produced the
 // answers, with frontmatter blanked as remark-frontmatter consumes it;
@@ -407,6 +412,12 @@ var flowScalingCases = []struct {
 	}},
 	{"unclosed JSX strings", func(n int) string { return strings.Repeat("<A b=\"x />\n", n/10) }},
 	{"open braces", func(n int) string { return strings.Repeat("{\n", n/2) }},
+	{"open braces with text", func(n int) string { return strings.Repeat("{ a\n\nb }\n", n/8) }},
+	{"escaped quotes in an expression", func(n int) string { return "{" + strings.Repeat("\\'", n/2) + "\n" }},
+	{"strings in an expression", func(n int) string { return "{" + strings.Repeat("'a' ", n/4) + "\n" }},
+	{"keyword properties in an export", func(n int) string {
+		return "export const a = x" + strings.Repeat(".default", n/8) + "\n\nimport A from './a.mdx'\n"
+	}},
 	{"deep braces in an export", func(n int) string {
 		return "export const a = " + strings.Repeat("{", n) + "\n\nimport A from './a.mdx'\n"
 	}},

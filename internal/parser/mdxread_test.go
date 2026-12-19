@@ -163,3 +163,81 @@ func TestParseChunks_CodeLinesAreNoMarkdown(t *testing.T) {
 		t.Errorf("no import map: sections %v", titles)
 	}
 }
+
+// A block MDX compiles binds what it declares, whatever words its JavaScript
+// uses: a keyword is a property name after "." or "?.", any word an export
+// declares is a name, and "from", "as", "of" and "async" are keywords only
+// where they act as one. A string may continue onto the next line after a
+// backslash, "export * as ns" may take its "from" on the next line, and a
+// "/" after "if (…)" opens a regular expression. The lexer once read each of
+// these as an error, so the page bound nothing and its headings went missing.
+// Each page here compiles in MDX 3.1.1 (testdata/mdx-esm-oracle holds more).
+func TestImportDeclarations_ValidBlocksBind(t *testing.T) {
+	for _, stmt := range []string{
+		"export const Comp = (await import('./c.js')).default",
+		"export const X = mod.default\nexport const Y = 2",
+		"export const a = x.from", "export const a = obj?.default", "export const a = x.in",
+		"export const a = x.new", "export const a = x.class", "export const a = b.delete",
+		"export const a = x.async\nexport const b = 1", "export const a = x.let", "export const a = x.return",
+		"export const a = x.typeof", "export const kk = o.import + o.export",
+		"export const isDefault = variant.default === true", "export const items = data.from || []",
+		"export const v = cfg.default ? 1 : 2", "export const o = { from: 1 }.from",
+		"export const from = 1", "export const as = 1", "export const of = 2", "export const async = 3",
+		"export let from = 1, b = from", "export const x = 1\nexport { x as as }",
+		"export const f = async x => await x",
+		"export * as ns\n  from './x.js'", "export *\n  from './x.js'",
+		"export const s = 'a\\\n b'", "export const s = \"a\\\r\n b\"",
+		"export function t(x) {\n  if (x) /'/.test(x)\n  return 1\n}",
+		"export function t(x) {\n  if (x) /`/.test(x)\n  return 1\n}",
+		"export const r = (a + b) / 2", "export const A = () => <p>Don't stop</p>",
+		"export function f()\n{\n  return 1\n}",
+		"export const e = obj.return\n\n\n",
+	} {
+		page := "import Note from '/snippets/note.mdx'\n" + stmt + "\n\n# H\n\n<Note />\n"
+		got := viewDecls(importDeclarations(page))
+		if len(got) != 1 || !slices.Equal(got[0].bindings, []string{"Note"}) {
+			t.Errorf("%q: declarations %+v, want Note", page, got)
+		}
+		blame := blameEveryLine(page, time.Now(), nil)
+		if chunks := ParseChunks(page, blame, false, mustImportMapRP(t)); len(chunks) != 2 || chunks[1].Title != "H" {
+			t.Errorf("%q: sections %+v, want the preamble and H", page, viewChunks(chunks))
+		}
+	}
+}
+
+// What the lexer cannot read for sure never rejects a page, and never hides
+// the Markdown after it: an MDX expression whose quote does not close on its
+// line, a block still open at the end of the page, and a block read on past
+// a blank line into Markdown all bind what the page's imports declare, as
+// v0.9.0 did. MDX does not compile the last three; the first compiles.
+func TestImportDeclarations_UnsureFailsOpen(t *testing.T) {
+	for _, tc := range []struct {
+		page    string
+		want    []string
+		heading string
+	}{
+		{"{a && <p>it's</p>}\n\nimport A from '/snippets/a.mdx'\n\n# H\n\n<A />\n", []string{"A"}, "H"},
+		{"import A from '/snippets/a.mdx'\nexport const x = {\n", []string{"A"}, ""},
+		{"import A from '/snippets/a.mdx'\nexport const o = {\n\n# H\n\n<A />\n", []string{"A"}, "H"},
+		{"import A from '/snippets/a.mdx'\nexport const t = `\n\n# H\n\n<A />\n", []string{"A"}, "H"},
+		{"import A from '/snippets/a.mdx'\nexport function f() {\n  if (a) {}\n  /x'/.test(b)\n}\nSome text.\n\n# H\n", []string{"A"}, "H"},
+	} {
+		var got []string
+		for _, d := range importDeclarations(tc.page) {
+			got = append(got, d.bindings...)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%q: bound %v, want %v", tc.page, got, tc.want)
+		}
+		if tc.heading == "" {
+			continue
+		}
+		var titles []string
+		for _, c := range ParseChunks(tc.page, blameEveryLine(tc.page, time.Now(), nil), false, mustImportMapRP(t)) {
+			titles = append(titles, c.Title)
+		}
+		if !slices.Contains(titles, tc.heading) {
+			t.Errorf("%q: sections %v, want %q", tc.page, titles, tc.heading)
+		}
+	}
+}
