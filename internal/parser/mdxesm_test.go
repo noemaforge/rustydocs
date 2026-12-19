@@ -557,9 +557,18 @@ func TestReadMDX_LinearTime(t *testing.T) {
 			}
 			return best
 		}
-		small, large := elapsed(20000), elapsed(80000)
-		if large > 10*small+20*time.Millisecond {
-			t.Errorf("%s: %v for 20000, %v for 80000: not linear", tc.name, small, large)
+		// 8x the input: linear costs about 8x, quadratic about 64x. A shared
+		// CI runner can stall one measurement, so only a ratio that holds
+		// on every one of three attempts fails.
+		var small, large time.Duration
+		for range 3 {
+			small, large = elapsed(20000), elapsed(160000)
+			if large <= 24*small+20*time.Millisecond {
+				break
+			}
+		}
+		if large > 24*small+20*time.Millisecond {
+			t.Errorf("%s: %v for 20000, %v for 160000: not linear", tc.name, small, large)
 		}
 	}
 }
