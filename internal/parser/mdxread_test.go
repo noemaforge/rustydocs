@@ -310,14 +310,16 @@ func TestReadMDX_BlankLinesInFlow(t *testing.T) {
 			[]string{"A", "B"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {8, 8}}},
 		{"MDX comment", "import A from './a.mdx'\n\nText {a && <a href=\"https://x\">y</a>} more.\n\n{/* a\n\n# not a heading\n\n*/}\nimport B from './b.mdx'\n\n# Real\n",
 			[]string{"A", "B"}, []string{"(preamble)", "Real"}, [][2]int{{1, 1}, {5, 9}, {10, 10}}},
+		// An import in a tag or expression read for sure on past a blank
+		// line is its text, whatever follows it.
 		{"import in a template literal", "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n`}\n\n## H\n",
 			[]string{"A"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}}},
 		{"default export in a template literal", "import A from './a.mdx'\n\n{`\n\nexport default 1\n`}\n\nexport default function L() {}\n\n## H\n",
-			[]string{"A"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {5, 6}, {8, 8}}},
+			[]string{"A"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {8, 8}}},
 		{"name imported again", "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n\n`}\n\nimport X from './x2.mdx'\n\n## H\n",
-			[]string{"A", "X"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {5, 5}, {9, 9}}},
-		{"import kept in a template literal", "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n\n`}\n\n## H\n",
-			[]string{"A", "X"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {5, 5}}},
+			[]string{"A", "X"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}, {9, 9}}},
+		{"import and blank in a template literal", "import A from './a.mdx'\n\n{`\n\nimport X from './x.mdx'\n\n`}\n\n## H\n",
+			[]string{"A"}, []string{"(preamble)", "H"}, [][2]int{{1, 1}}},
 	} {
 		r := readMDX(tc.page)
 		var bound []string
@@ -357,5 +359,132 @@ func TestReadMDX_UnclosedExpressionKeepsMasking(t *testing.T) {
 	}
 	if !slices.Equal(titles, []string{"(preamble)", "H"}) {
 		t.Errorf("sections %v, want the preamble and H", titles)
+	}
+}
+
+// A tag or expression MDX reads on past a blank line holds no ESM block: an
+// import or export line in it once started one that read on through the
+// tag's last line and the lines after it, so the imports below it were lost
+// (round 6, finding 1), and one read at all bound a name MDX reads none of.
+// The line after it starts fresh.
+func TestReadMDX_NoBlockInsideConstruct(t *testing.T) {
+	for _, tc := range []struct {
+		name, page string
+		bindings   []string
+		sections   []string
+	}{
+		{"attribute template", "<Foo x={`\n\nimport A from './a.mdx'\n`} />\nimport B from './b.mdx'\n\n## Heading\n\n<B />\n",
+			[]string{"B"}, []string{"(preamble)", "Heading"}},
+		{"expression template", "{`\n\nimport A from './a.mdx'\n`}\nimport B from './b.mdx'\n\n## Heading\n",
+			[]string{"B"}, []string{"(preamble)", "Heading"}},
+		{"export in a template", "import A from './a.mdx'\n\n<Code code={`\nconst a = 1;\n\nexport default a;\n`} />\nimport B from './b.mdx'\n\n## H\n",
+			[]string{"A", "B"}, []string{"(preamble)", "H"}},
+		// Starlight's <Code>: two of them, each with a blank line and an
+		// export, between the imports and the snippet that uses one.
+		{"adjacent code blocks", "---\ntitle: Example\n---\nimport { Code } from '@astrojs/starlight/components';\nimport Snip from './_snip.mdx';\n\n## Usage\n\n<Code lang=\"js\" code={`\nconst a = 1;\n\nexport default a;\n`} />\n<Code lang=\"js\" code={`\nconst b = 2;\n\nexport const c = b;\n`} />\n\n<Snip />\n\n## More\n",
+			[]string{"Code", "Snip"}, []string{"Usage", "More"}},
+		// A tag or expression read for sure binds nothing inside it, with
+		// or without a blank line after the import (round 6, finding 3).
+		{"import, then text", "<Code code={`\n${'{'}\n\nimport Ee from './ee.mdx'\n`} />\n\n## H\n",
+			nil, []string{"(preamble)", "H"}},
+		{"import, then a blank line", "<Code code={`\n${'{'}\n\nimport Ee from './ee.mdx'\n\n`} />\n\n## H\n",
+			nil, []string{"(preamble)", "H"}},
+		{"import right after the tag's line", "{`\nimport Ee from './ee.mdx'\n${<b>x</b>}\n\n`}\n\n## H\n",
+			nil, []string{"(preamble)", "H"}},
+		{"blank, then the import", "{`\n\nimport Ee from './ee.mdx'\n${<b>x</b>}\n\n`}\n\n## H\n",
+			nil, []string{"(preamble)", "H"}},
+	} {
+		r := readMDX(tc.page)
+		var bound []string
+		for _, d := range r.decls {
+			bound = append(bound, d.bindings...)
+		}
+		if !slices.Equal(bound, tc.bindings) {
+			t.Errorf("%s: bound %v, want %v", tc.name, bound, tc.bindings)
+		}
+		var titles []string
+		for _, c := range ParseChunks(tc.page, blameEveryLine(tc.page, time.Now(), nil), false, mustImportMapRP(t)) {
+			titles = append(titles, c.Title)
+		}
+		if !slices.Equal(titles, tc.sections) {
+			t.Errorf("%s: sections %v, want %v", tc.name, titles, tc.sections)
+		}
+	}
+}
+
+// A tag or expression read on past a blank line whose close the lexer reads
+// on a token it cannot classify for sure ("/" after "}") still ends where it
+// closes: the import on the line after it is read (round 6, finding 2). An
+// import inside it binds on its own, tentatively, as v0.9.0 bound it: it
+// ends with its statement, reads nothing after it, never runs past the
+// expression's last line, rejects nothing and is shadowed by any other
+// block's import of its name. (MDX compiles none of the pages with an
+// import or export inside: in an array literal it is no JavaScript. They
+// pin how a misread expression fails open.)
+func TestReadMDX_UncertainCloseStartsFresh(t *testing.T) {
+	for _, tc := range []struct {
+		name, page string
+		bindings   []string
+		tentative  []bool
+	}{
+		{"expression", "{[{}\n\n/ 1]}\nimport B from \"./b.mdx\"\n\n## H\n\n<B />\n", []string{"B"}, []bool{false}},
+		{"blank after the operand", "{[{}\n/ 1,\n\n2]}\nimport B from \"./b.mdx\"\n\n## H\n", []string{"B"}, []bool{false}},
+		{"attribute", "<A b={[{}\n\n/ 1]} />\nimport B from \"./b.mdx\"\n\n## H\n", []string{"B"}, []bool{false}},
+		{"element", "<A b={[{}\n\n/ 1]}>\n\n</A>\nimport B from \"./b.mdx\"\n\n## H\n", []string{"B"}, []bool{false}},
+		{"template in an attribute", "<A b={`\n\n${[{}\n/ 1]}`} />\nimport B from \"./b.mdx\"\n\n## H\n", []string{"B"}, []bool{false}},
+		{"import inside", "{[{}\n/ 1,\n\nimport A from './a.mdx'\n]}\nimport B from './b.mdx'\n\n## H\n", []string{"A", "B"}, []bool{true, false}},
+		{"import inside, blank after", "{[{}\n/ 1,\n\nimport A from './a.mdx'\n\n]}\nimport B from './b.mdx'\n\n## H\n", []string{"A", "B"}, []bool{true, false}},
+		// The declaration's comment would run past the expression's last
+		// line: it is not read (MDX compiles this page, binding B only).
+		{"import running out", "{`${[{}\n/ 1]}\n\nimport A from './a.mdx' /*\n`}\n*/\n\nimport B from './b.mdx'\n\n## H\n", []string{"B"}, []bool{false}},
+		// A name imported there neither shadows nor rejects another
+		// block's, and a default export there is text.
+		{"name imported again", "{[{}\n/ 1,\n\nimport A from './x.mdx'\n]}\n\nimport A from './a.mdx'\n\n## H\n", []string{"A"}, []bool{false}},
+		{"default exported twice", "{[{}\n/ 1,\n\nexport default 1\n]}\n\nexport default function L() {}\nimport B from './b.mdx'\n\n## H\n", []string{"B"}, []bool{false}},
+	} {
+		r := readMDX(tc.page)
+		var bound []string
+		var tentative []bool
+		for _, d := range r.decls {
+			bound = append(bound, d.bindings...)
+			tentative = append(tentative, d.tentative)
+		}
+		if !slices.Equal(bound, tc.bindings) || !slices.Equal(tentative, tc.tentative) {
+			t.Errorf("%s: bound %v (tentative %v), want %v (%v)", tc.name, bound, tentative, tc.bindings, tc.tentative)
+		}
+		if tc.name == "name imported again" && len(r.decls) == 1 && r.decls[0].specifier != "./a.mdx" {
+			t.Errorf("%s: A imported from %q, want ./a.mdx", tc.name, r.decls[0].specifier)
+		}
+		var titles []string
+		for _, c := range ParseChunks(tc.page, blameEveryLine(tc.page, time.Now(), nil), false, mustImportMapRP(t)) {
+			titles = append(titles, c.Title)
+		}
+		if !slices.Equal(titles, []string{"(preamble)", "H"}) {
+			t.Errorf("%s: sections %v, want the preamble and H", tc.name, titles)
+		}
+	}
+}
+
+// A fence opener in a tag or expression MDX reads on past a blank line is
+// its text: it once opened a fence that hid every heading after it (round 6,
+// finding 4). Headings in it still start sections.
+func TestReadMDX_NoFenceInsideConstruct(t *testing.T) {
+	for _, tc := range []struct {
+		name, page string
+		sections   []string
+	}{
+		{"attribute string", "<Foo a=\"\n\n```\n\" />\n\n## Heading\n", []string{"(preamble)", "Heading"}},
+		{"template", "{`\n\n~~~\n`}\n\n## Heading\n", []string{"(preamble)", "Heading"}},
+		{"uncertain close", "<A b={[{}\n\n/ 1]} c=\"\n\n```\n\" />\n\n## H\n", []string{"(preamble)", "H"}},
+		{"heading inside", "<Foo a=\"\n\n## Inside\n```\n\" />\n\n## After\n", []string{"(preamble)", "Inside", "After"}},
+		{"fence after it", "<Foo a=\"\n\n\" />\n\n```\n## Hidden\n```\n\n## After\n", []string{"(preamble)", "After"}},
+	} {
+		var titles []string
+		for _, c := range ParseChunks(tc.page, blameEveryLine(tc.page, time.Now(), nil), false, mustImportMapRP(t)) {
+			titles = append(titles, c.Title)
+		}
+		if !slices.Equal(titles, tc.sections) {
+			t.Errorf("%s: sections %v, want %v", tc.name, titles, tc.sections)
+		}
 	}
 }

@@ -25,7 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MDX profiles, headings and fences inside MDX comments, export blocks and
   JSX or expressions spanning lines no longer start sections or hide the
   references after them; one running past a blank line is still read as
-  Markdown, unless it is an MDX comment.
+  Markdown, unless it is an MDX comment, but a fence line inside it no longer
+  hides the headings after it.
+- An import line inside a JSX tag or expression that runs past a blank line,
+  such as example code in ``<Code code={`…`} />``, is no longer bound: MDX
+  reads it as text. Where rustydocs cannot be sure where the tag or
+  expression ends, it binds such a line as 0.9.0 did.
 - A UTF-8 byte order mark no longer hides first-line frontmatter, imports or
   headings, or shifts the first line's reference columns.
 - `review --agent-context` reports edits that change which imports MDX

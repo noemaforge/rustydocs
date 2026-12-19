@@ -186,6 +186,10 @@ type fenceRules struct {
 	// line is read, as import recognition reads it, before it is known to
 	// start code.
 	code [][2]int
+	// noFence holds line ranges, disjoint from code's, read as Markdown but
+	// where, as on code's, no fence opens or closes on a range's later
+	// lines (mdxReading's noFence).
+	noFence [][2]int
 }
 
 // A container prefix is consumed on the opening line and then required on
@@ -307,21 +311,30 @@ func fencedSpans(content string) [][2]int {
 func fencedSpansFor(content string, rules fenceRules) [][2]int {
 	ft := newFenceTracker(rules)
 	body := frontmatterByteEnd(content)
-	line, code := 1+strings.Count(content[:body], "\n"), rules.code
+	line, code, noFence := 1+strings.Count(content[:body], "\n"), rules.code, rules.noFence
 	for pos := body; pos < len(content); {
 		for len(code) > 0 && code[0][1] < line {
 			code = code[1:]
 		}
+		for len(noFence) > 0 && noFence[0][1] < line {
+			noFence = noFence[1:]
+		}
 		eol := lineEnd(content, pos)
 		next := min(eol+1, len(content))
 		resume := next
-		if len(code) == 0 || line <= code[0][0] || line > code[0][1] {
+		if !laterLine(code, line) && !laterLine(noFence, line) {
 			resume, _ = ft.line(content, pos, eol, next)
 		}
 		line += strings.Count(content[pos:resume], "\n")
 		pos = resume
 	}
 	return ft.finish(len(content))
+}
+
+// laterLine reports whether line is one of the later lines of ranges' first
+// range, the first one not ending before it.
+func laterLine(ranges [][2]int, line int) bool {
+	return len(ranges) > 0 && line > ranges[0][0] && line <= ranges[0][1]
 }
 
 // fenceTracker reads fences a line at a time, so a reader that knows lines

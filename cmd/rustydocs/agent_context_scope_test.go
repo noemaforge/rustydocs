@@ -670,7 +670,9 @@ func TestAgentContextImportTrailingText(t *testing.T) {
 // paragraph's text, and text added after one makes MDX reject the page, so
 // nothing on it is bound. imports_changed is set and the sections using a
 // binding MDX no longer reads alike are touched by import_changed. An edit
-// that leaves the declarations alike reports neither.
+// that leaves the declarations alike reports neither: a blank line added
+// between two examples whose template literals hold blank lines and exports
+// once made the import above them read differently.
 func TestAgentContextImportsReadDifferently(t *testing.T) {
 	pinReviewClock(t)
 	repo := testutil.NewRepo(t)
@@ -683,8 +685,10 @@ func TestAgentContextImportsReadDifferently(t *testing.T) {
 		"docs/joined.mdx": "Intro text.\n\nimport A from '/snippets/a.mdx'\n" + body,
 		"docs/broken.mdx": "import A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
 		"docs/prose.mdx":  "Intro text.\n\nimport A from '/snippets/a.mdx'\nimport B from '/snippets/b.mdx'\n" + body,
+		"docs/code.mdx":   "import A from '/snippets/a.mdx'\n" + body + codeExamples("\n"),
 	})
 	repo.Commit(agentRecent, "edits", map[string]string{
+		"docs/code.mdx": "import A from '/snippets/a.mdx'\n" + body + codeExamples("\n\n"),
 		// The blank line above the import deleted: it is the intro's text.
 		"docs/joined.mdx": "Intro text.\nimport A from '/snippets/a.mdx'\n" + body,
 		// JSX after the first import: acorn rejects the block, and MDX the
@@ -707,6 +711,7 @@ func TestAgentContextImportsReadDifferently(t *testing.T) {
 		// whose <A /> uses a name no longer bound.
 		{"docs/broken.mdx", true, []string{"(preamble)", "One", "Two"}, []string{"(preamble)", "One", "Two"}},
 		{"docs/prose.mdx", false, []string{"(preamble)"}, nil},
+		{"docs/code.mdx", false, []string{"Two"}, nil},
 	} {
 		file := agentFile(t, run, tc.path)
 		if file.ImportsChanged != tc.imports || !slices.Equal(titles(file.TouchedSections), tc.touched) {
@@ -723,4 +728,11 @@ func TestAgentContextImportsReadDifferently(t *testing.T) {
 			t.Errorf("%s: touched by import_changed: %v, want %v", tc.path, byImport, tc.byImport)
 		}
 	}
+}
+
+// codeExamples returns two <Code> examples, as Starlight pages show code,
+// whose template literals hold a blank line and an export, separated by sep.
+func codeExamples(sep string) string {
+	return "\n<Code code={`\nconst a = 1;\n\nexport default a;\n`} />" + sep +
+		"<Code code={`\nconst b = 2;\n\nexport const c = b;\n`} />\n\nUses <A />.\n"
 }

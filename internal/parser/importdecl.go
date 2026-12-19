@@ -22,7 +22,8 @@ type importDeclaration struct {
 	startLine, endLine  int
 	bindings            []string
 	specifier           string
-	// tentative: read in a tentative ESM block (esmBlock.tentative).
+	// tentative: read inside a JSX tag or expression MDX reads on past a
+	// blank line, whose close the lexer is unsure of (tentativeImports).
 	tentative bool
 }
 
@@ -68,10 +69,14 @@ type importDeclaration struct {
 // element's text and tags, "//", "/*", quotes and backticks are text. Its
 // lines are code, where no heading, fence or import starts, only when the
 // reading is certain: it closes before the next blank line, or it is an MDX
-// comment, which may hold blank lines. MDX may read one on past a blank line,
+// comment, which may hold blank lines. MDX reads one on past a blank line,
 // but one misread so would hide the Markdown after it, so its lines are read
-// as Markdown and only the line after it starts fresh; an ESM block starting
-// in it is tentative (esmBlock.tentative).
+// as Markdown (a heading there starts a section) and only the line after it
+// starts fresh, even when the lexer is unsure of where it closes. No ESM
+// block starts and no fence opens inside one (mdxReading.noFence). Where its
+// close is read for sure, an import line there is text; where not, each
+// import declaration there binds on its own, tentatively, as v0.9.0 bound it
+// (tentativeImports), and changes nothing else on the page.
 //
 // The scan starts after the frontmatter, by the rule section parsing uses
 // (frontmatterLines), and a byte order mark at offset 0 is not part of the
@@ -97,6 +102,11 @@ type mdxReading struct {
 	// that runs over several lines and closes before the next blank line,
 	// or is an MDX comment.
 	code [][2]int
+	// noFence holds the line ranges, ascending and disjoint, of each JSX tag
+	// or expression MDX reads on past a blank line to where it closes: its
+	// lines are read as Markdown, so a heading there still starts a
+	// section, but no fence opens or closes on a range's later lines.
+	noFence [][2]int
 }
 
 // isCode reports whether the one-based line is one MDX reads as code: a line
@@ -107,10 +117,10 @@ func (r mdxReading) isCode(line int) bool {
 }
 
 // fenceRules returns the rules section parsing reads fences by: under an
-// import map, none opens inside an MDX comment or on a line MDX reads as
-// code.
+// import map, none opens inside an MDX comment, on a line MDX reads as code
+// or inside a tag or expression read on past a blank line.
 func (r mdxReading) fenceRules(importMap bool) fenceRules {
-	return fenceRules{mdxComments: importMap, code: r.code}
+	return fenceRules{mdxComments: importMap, code: r.code, noFence: r.noFence}
 }
 
 // readMDX reads src's import declarations and code lines; see
@@ -149,8 +159,13 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 		broken, frontier int
 		// fresh: the offset of the line after a tag or expression that MDX
 		// reads on past a blank line, which starts fresh as the line after
-		// any flow line does.
+		// any flow line does. The lines before it, back to the tag's or
+		// expression's first, are its text: no ESM block starts and no
+		// fence opens there. When its reading was certain, sealed, an
+		// import line there is text too; when not, it is tentative
+		// (tentativeImports).
 		fresh  = -1
+		sealed bool
 		blanks = blankLines{src: src}
 	)
 	line := 1 + strings.Count(src[:body], "\n")
@@ -161,13 +176,16 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 			start = len(byteOrderMark(src))
 		}
 		eol := lineEnd(src, pos)
-		if pos == fresh && block == nil {
+		if pos == fresh {
 			state = flowStart
 		}
+		inside := pos < fresh
 		// A line of an ESM block is JavaScript, never a fence; every other
-		// line MDX reads as Markdown goes to the fence tracker.
+		// line MDX reads as Markdown goes to the fence tracker, except in a
+		// tag or expression read on past a blank line: the fence openers in
+		// its text open nothing.
 		resume := next
-		if block == nil {
+		if block == nil && !inside {
 			var fenced bool
 			if resume, fenced = fences.line(src, pos, eol, next); fenced {
 				state = flowStart
@@ -178,13 +196,13 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 		}
 		switch {
 		case isMarkdownBlank(src[start:eol]):
-			if block != nil && readOn && !block.tentative && block.lex.open() && !block.lex.uncertain {
+			if block != nil && readOn && block.lex.open() && !block.lex.uncertain {
 				// MDX reads on while the JavaScript is unclosed.
 				block.readOn = true
 			} else if block != nil {
 				switch block.verdict(imported, false) {
 				case blockUndeclaredExport:
-					if readOn && !block.tentative {
+					if readOn {
 						block.readOn = true
 						break
 					}
@@ -193,15 +211,15 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 					// One default export per page: MDX takes it for the
 					// page's layout.
 					if hasDefault && block.exportsDefault() {
-						rejected = rejected || !block.tentative
+						rejected = true
 					} else {
-						hasDefault = hasDefault || !block.tentative && block.exportsDefault()
+						hasDefault = hasDefault || block.exportsDefault()
 						block.accept(&out, imported)
 					}
 					block = nil
 				case blockRejected:
-					rejected = rejected || !block.tentative
-					retry = retry || !block.tentative && block.retry(imported)
+					rejected = true
+					retry = retry || block.retry(imported)
 					block = nil
 				}
 			}
@@ -210,8 +228,13 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 			}
 		case block != nil:
 			next = block.read(text, pos, start, eol, line)
-		case !state.inParagraph() && (strings.HasPrefix(src[start:], "import ") || strings.HasPrefix(src[start:], "export ")):
-			block = &esmBlock{startLine: line, tentative: pos < fresh}
+		case inside && !sealed && !state.inParagraph() && strings.HasPrefix(src[start:], "import "):
+			var decls []importDeclaration
+			decls, next = tentativeImports(text, pos, start, eol, line, fresh)
+			out.decls = append(out.decls, decls...)
+			state = flowStart
+		case !inside && !state.inParagraph() && (strings.HasPrefix(src[start:], "import ") || strings.HasPrefix(src[start:], "export ")):
+			block = &esmBlock{startLine: line}
 			next = block.read(text, pos, start, eol, line)
 		default:
 			i := skipMarkdownSpace(src, start, eol)
@@ -219,18 +242,22 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 				// JSX and expressions may span lines; what they hold is
 				// never a declaration. Their lines are skipped, as code,
 				// only when all of them close before the next blank line,
-				// or are MDX comments. MDX may read one on past a blank
-				// line, but a tag or expression misread so would hide the
+				// or are MDX comments. MDX reads one on past a blank line,
+				// but a tag or expression misread so would hide the
 				// Markdown after it: its lines are read as Markdown, and
 				// only the line after its end starts fresh, as after any
 				// flow line, so an import there is still read.
 				lim := blanks.after(eol)
 				done, end, flow := mdxFlowEnd(src, i, lim, text)
 				if !flow && end >= lim && lim < len(src) && i >= frontier {
-					if d, e, f := mdxFlowEnd(src, i, len(src), text); f {
-						frontier, broken, fresh = d, d, lineEndAfter(src, d-1)
+					// Read on to where it closes, if it does: when that
+					// reading is uncertain (mdxFlowRead), the line after
+					// it still starts fresh, failing open.
+					if r := mdxFlowRead(src, i, text); r.closed {
+						frontier, broken, fresh, sealed = r.done, r.done, lineEndAfter(src, r.done-1), r.certain
+						out.noFence = append(out.noFence, [2]int{line, line + strings.Count(src[pos:r.done], "\n")})
 					} else {
-						frontier = max(e, lim)
+						frontier = max(r.end, lim)
 					}
 				}
 				switch {
@@ -264,10 +291,10 @@ func readMDXBlocks(src string, readOn bool) (_ mdxReading, retry bool) {
 		// but the lexer may have misread it: it binds what it declares.
 		if block.verdict(imported, true) == blockAccepted && !(hasDefault && block.exportsDefault()) {
 			block.accept(&out, imported)
-		} else if !block.tentative {
+		} else {
 			rejected = true
 		}
-		retry = retry || !block.tentative && (rejected && block.retry(imported) || block.readOn && block.lex.open())
+		retry = retry || rejected && block.retry(imported) || block.readOn && block.lex.open()
 	}
 	if rejected {
 		// MDX does not compile the page: nothing is bound, and every line
@@ -288,14 +315,7 @@ type esmBlock struct {
 	// lexer then found what acorn rejects, which may be Markdown the block
 	// was read on into by mistake.
 	readOn, suspect bool
-	// tentative: the block starts inside a JSX tag or expression MDX may
-	// read on past a blank line (readMDXBlocks), where MDX reads no ESM if
-	// the tag or expression was read right. It binds what it declares, but
-	// ends at its first blank line and changes nothing else: the page does
-	// not fail for it, and later blocks may declare its names and export a
-	// default.
-	tentative bool
-	names     esmNames
+	names           esmNames
 }
 
 // read reads the block's line at pos, on line number line, its text running
@@ -487,6 +507,37 @@ func (b *esmBlock) retry(imported map[string]bool) bool {
 	return b.suspect && b.namesVerdict(imported, false) != blockRejected
 }
 
+// tentativeImports reads the import declarations on the line at pos, on line
+// number line, its text running from start to eol, inside a JSX tag or
+// expression MDX reads on past a blank line, whose last line ends before
+// limit, and whose close the lexer found on a reading it is unsure of
+// (mdxFlowRead). If MDX reads that tag or expression as the scan does, the
+// line is its text and holds no ESM; if not, it may start an ESM block. So
+// the declarations are read as v0.9.0 read them: each on its own, binding
+// what it declares if it parses. A tentative declaration ends with its own
+// statement and never runs past the tag's or expression's last line; it
+// forms no block with the lines after it, so blank lines after it change
+// nothing; it rejects nothing else on the page, and another block's import
+// of one of its names shadows it (dropShadowed). It returns the declarations
+// and the offset of the line after them.
+func tentativeImports(t *jsText, pos, start, eol, line, limit int) ([]importDeclaration, int) {
+	var b esmBlock
+	next := b.read(t, pos, start, eol, line)
+	var decls []importDeclaration
+	last := eol
+	for _, d := range b.decls {
+		if d.end < limit {
+			d.tentative = true
+			decls = append(decls, d)
+			last = max(last, d.end)
+		}
+	}
+	if next > limit {
+		next = lineEndAfter(t.src, last)
+	}
+	return decls, next
+}
+
 // dropShadowed drops each tentative declaration binding a name imported,
 // the names the page's other blocks import: MDX reads only theirs, and the
 // first import of a name is the one the import map keeps.
@@ -510,13 +561,10 @@ func (b *esmBlock) exportsDefault() bool {
 func (b *esmBlock) accept(out *mdxReading, imported map[string]bool) {
 	for _, d := range b.decls {
 		for _, name := range d.bindings {
-			imported[name] = imported[name] || !b.tentative
+			imported[name] = true
 		}
 	}
-	for _, d := range b.decls {
-		d.tentative = b.tentative
-		out.decls = append(out.decls, d)
-	}
+	out.decls = append(out.decls, b.decls...)
 	out.code = append(out.code, [2]int{b.startLine, b.lastLine})
 }
 

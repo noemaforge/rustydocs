@@ -40,7 +40,10 @@ import (
 // defaults ("compiles": false; from gen.py seed 1001, gen-blocks.py and the
 // review's repros), on which nothing may be bound. oracle.mjs produced the
 // answers, with frontmatter blanked as remark-frontmatter consumes it;
-// mkfixture.py chose the pages.
+// mkfixture.py chose the pages. review6 holds JSX tags and expressions that
+// run past a blank line holding imports, exports and fence lines, ones the
+// lexer reads an uncertain close of, and a page before and after a blank line
+// is added in its body (round 6's repros, answered by the same oracle).
 func TestImportDeclarations_AgreeWithMDX(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "mdx-esm-oracle", "pages.json"))
 	if err != nil {
@@ -507,6 +510,15 @@ var flowScalingCases = []struct {
 	{"expressions in one comment", func(n int) string {
 		return strings.Repeat("{/*\n\n", n/10) + "*/" + strings.Repeat("\n", n/2) + "x\n"
 	}},
+	// Imports in expressions read on past a blank line to an uncertain
+	// close are each read on their own (tentativeImports).
+	{"imports in uncertain expressions", func(n int) string {
+		return strings.Repeat("{[{}\n/ 1,\n\nimport A from './a.mdx'\n]}\nimport B from './b.mdx'\n", n/60)
+	}},
+	{"long import in an uncertain expression", func(n int) string {
+		return "{[{}\n/ 1,\n\nimport {\n" + strings.Repeat("  a,\n", n/5) + "]}\nimport B from './b.mdx'\n"
+	}},
+	{"fences in tags over blank lines", func(n int) string { return strings.Repeat("<A b=\"\n\n```\n\" />\n", n/16) }},
 }
 
 // TestReadMDX_LinearTime guards against reading a page in time quadratic in

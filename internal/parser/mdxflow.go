@@ -206,6 +206,48 @@ func isThematicBreak(s string) bool {
 // flow is true — and done, the offset after the last tag or expression read
 // whole.
 func mdxFlowEnd(src string, i, lim int, comments *jsText) (done, end int, flow bool) {
+	var r jsxReader
+	return r.flowEnd(src, i, lim, comments)
+}
+
+// flowRead is what mdxFlowRead reads.
+type flowRead struct {
+	done, end int
+	// closed: the tags and expressions close and end the line; certain: no
+	// expression among them closed on a reading the lexer is unsure of.
+	closed, certain bool
+}
+
+// mdxFlowRead is mdxFlowEnd with no limit, for a tag or expression that runs
+// past a blank line: it reports one closed whose expressions close on a
+// token the lexer cannot classify for sure (esmLexer.uncertain), but not
+// certain, so the caller can fail open — start the line after it fresh —
+// without hiding the Markdown in it.
+func mdxFlowRead(src string, i int, comments *jsText) flowRead {
+	r := jsxReader{lenient: true}
+	done, end, flow := r.flowEnd(src, i, len(src), comments)
+	return flowRead{done: done, end: end, closed: flow, certain: flow && !r.uncertain}
+}
+
+// jsxReader reads JSX tags and expressions. A lenient reader takes an
+// expression that closes on an uncertain reading for closed, and records
+// that it did in uncertain.
+type jsxReader struct {
+	lenient, uncertain bool
+}
+
+// expressionEnd is mdxExpressionEnd, but lenient as the reader is.
+func (r *jsxReader) expressionEnd(src string, i, lim int) (int, bool) {
+	end, closed, certain := mdxExpressionRead(src, i, lim)
+	if r.lenient && closed && !certain {
+		r.uncertain = true
+		return end, true
+	}
+	return end, certain
+}
+
+// flowEnd is mdxFlowEnd.
+func (r *jsxReader) flowEnd(src string, i, lim int, comments *jsText) (done, end int, flow bool) {
 	p := i
 	done = i
 	afterExpression := false
@@ -213,10 +255,10 @@ func mdxFlowEnd(src string, i, lim int, comments *jsText) (done, end int, flow b
 		var ok bool
 		switch {
 		case src[p] == '<':
-			p, ok = jsxTagEnd(src, p, lim)
+			p, ok = r.tagEnd(src, p, lim)
 			afterExpression = false
 		case src[p] == '{' && !afterExpression:
-			p, ok = mdxFlowExpressionEnd(src, p, lim, comments)
+			p, ok = r.flowExpressionEnd(src, p, lim, comments)
 			afterExpression = true
 		}
 		if !ok {
@@ -233,9 +275,9 @@ func mdxFlowEnd(src string, i, lim int, comments *jsText) (done, end int, flow b
 	}
 }
 
-// mdxFlowExpressionEnd is mdxExpressionEnd for an expression mdxFlowEnd
-// reads: one holding only block comments may run past lim (see mdxFlowEnd).
-func mdxFlowExpressionEnd(src string, i, lim int, comments *jsText) (int, bool) {
+// flowExpressionEnd is mdxExpressionEnd for an expression mdxFlowEnd reads:
+// one holding only block comments may run past lim (see mdxFlowEnd).
+func (r *jsxReader) flowExpressionEnd(src string, i, lim int, comments *jsText) (int, bool) {
 	if comments != nil {
 		switch end, kind := mdxCommentEnd(src, i, comments); kind {
 		case commentClosed:
@@ -244,7 +286,7 @@ func mdxFlowExpressionEnd(src string, i, lim int, comments *jsText) (int, bool) 
 			return i, false
 		}
 	}
-	return mdxExpressionEnd(src, i, lim)
+	return r.expressionEnd(src, i, lim)
 }
 
 // mdxComment is what mdxCommentEnd finds in an expression.
@@ -336,6 +378,12 @@ func jsxNameEnd(src string, i, lim int) int {
 // attributes. It returns the offset after the tag's ">", or where reading
 // stopped and false. It never reads past lim.
 func jsxTagEnd(src string, i, lim int) (int, bool) {
+	var r jsxReader
+	return r.tagEnd(src, i, lim)
+}
+
+// tagEnd is jsxTagEnd, but lenient as the reader is.
+func (r *jsxReader) tagEnd(src string, i, lim int) (int, bool) {
 	// No whitespace may follow the "<": "a < b" is text.
 	p := i + 1
 	closing := p < lim && src[p] == '/'
@@ -375,7 +423,7 @@ func jsxTagEnd(src string, i, lim int) (int, bool) {
 			return p, false
 		case c == '{':
 			var ok bool
-			if p, ok = mdxExpressionEnd(src, p, lim); !ok {
+			if p, ok = r.expressionEnd(src, p, lim); !ok {
 				return p, false
 			}
 		default:
@@ -408,7 +456,7 @@ func jsxTagEnd(src string, i, lim int) (int, bool) {
 				p += q + 2
 			case '{':
 				var ok bool
-				if p, ok = mdxExpressionEnd(src, p, lim); !ok {
+				if p, ok = r.expressionEnd(src, p, lim); !ok {
 					return p, false
 				}
 			default:
@@ -427,17 +475,26 @@ func jsxTagEnd(src string, i, lim int) (int, bool) {
 // not close before lim, or the lexer met what it cannot read for sure: a
 // string left open at its line end, or a token it cannot classify.
 func mdxExpressionEnd(src string, i, lim int) (int, bool) {
+	end, _, certain := mdxExpressionRead(src, i, lim)
+	return end, certain
+}
+
+// mdxExpressionRead reads the MDX expression whose "{" is at i as
+// mdxExpressionEnd does. closed reports that it closes before lim with
+// nothing the lexer is sure acorn rejects; certain, that the lexer also met
+// no token it cannot classify (esmLexer.uncertain) on the way.
+func mdxExpressionRead(src string, i, lim int) (end int, closed, certain bool) {
 	l := esmLexer{expression: true}
 	l.push(esmBrace)
 	for p := i + 1; p < lim; {
 		j := lineEnd(src[:lim], p)
 		end, _ := l.scan(src, p, j)
 		if l.closed {
-			return end, !l.invalid && !l.uncertain
+			return end, !l.invalid, !l.invalid && !l.uncertain
 		}
 		p = j + 1
 	}
-	return lim, false
+	return lim, false, false
 }
 
 // esmLexer reads the JavaScript of an ESM block, a line at a time, to tell

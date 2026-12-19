@@ -34087,5 +34087,557 @@
 14,
 17
 ]
+},
+{
+"name": "review6/t01",
+"page": "<Foo x={`\n\nimport A from './a.mdx'\n`} />\nimport B from './b.mdx'\n\n## Heading\n\n<B />\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "review6/t02",
+"page": "{`\n\nimport A from './a.mdx'\n`}\nimport B from './b.mdx'\n\n## Heading\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "review6/t03",
+"page": "<Tabs>\n  <Tab title=\"One\">\n\n## Inside tab\n\ntext\n\n  </Tab>\n</Tabs>\n\n## After\n",
+"imports": [],
+"headings": [
+4,
+11
+]
+},
+{
+"name": "review6/t05",
+"page": "export const C = () => (\n  <div>\n\n## in jsx\n\n  </div>\n)\n\n## Real\n",
+"imports": [],
+"headings": [
+9
+]
+},
+{
+"name": "review6/t06",
+"page": "<Foo\n  a=\"1\"\n\n  b=\"2\" />\nimport B from './b.mdx'\n\n## H\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "review6/t07",
+"page": "{(() => {\n  const x = `${<b>hi</b>}`\n\n  return x\n})()}\nimport B from './b.mdx'\n\n## H\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+8
+]
+},
+{
+"name": "review6/t08",
+"page": "- item <X a={1\n\n}/>\nimport B from './b.mdx'\n\n## H\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "review6/t09",
+"page": "> <Foo>\n> \n> ## quoted heading\n> </Foo>\n\n## H\n",
+"imports": [],
+"headings": [
+6
+]
+},
+{
+"name": "review6/t10",
+"page": "{a}\n{b\n\n}\nimport B from './b.mdx'\n# H\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "review6/t04",
+"page": "{/* comment\n\n# not heading\n```\n*/}\nimport B from './b.mdx'\n\n# Real\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+8
+]
+},
+{
+"name": "review6/f8",
+"page": "<Foo a=\"\n\n```\n\" />\n\n## Heading\n",
+"imports": [],
+"headings": [
+6
+]
+},
+{
+"name": "review6/r1",
+"page": "---\ntitle: Example\n---\nimport { Code } from '@astrojs/starlight/components';\nimport Snip from './_snip.mdx';\n\n## Usage\n\n<Code lang=\"js\" code={`\nconst a = 1;\n\nexport default a;\n`} />\n<Code lang=\"js\" code={`\nconst b = 2;\n\nexport const c = b;\n`} />\n\n<Snip />\n\n## More\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "@astrojs/starlight/components",
+"bindings": [
+"Code"
+]
+},
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./_snip.mdx",
+"bindings": [
+"Snip"
+]
+}
+],
+"headings": [
+7,
+22
+]
+},
+{
+"name": "review6/r2",
+"page": "import Snip from './_snip.mdx';\n\n<Code lang=\"js\" code={`\nconst a = 1;\n\nimport x from \"y\";\n`} />\nimport Other from './_other.mdx';\n\n<Snip />\n<Other />\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./_snip.mdx",
+"bindings": [
+"Snip"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./_other.mdx",
+"bindings": [
+"Other"
+]
+}
+],
+"headings": []
+},
+{
+"name": "review6/u1",
+"page": "{[{}\n\n/ 1]}\nimport B from \"./b.mdx\"\n\n## H\n\n<B />\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+6
+]
+},
+{
+"name": "review6/u2",
+"page": "{[{}\n/ 1,\n\n2]}\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "review6/u3",
+"page": "<A b={[{}\n\n/ 1]} />\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+6
+]
+},
+{
+"name": "review6/u4",
+"page": "{a\n\n}\n{b\n\n}\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+9
+]
+},
+{
+"name": "review6/u5",
+"page": "{[{}\n\n/ 1]}\n{b\n\n}\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+9
+]
+},
+{
+"name": "review6/v01",
+"page": "{a\n\n} text\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "review6/v02",
+"page": "<A\n\n/> text\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "review6/v03",
+"page": "{a\n\n}{b}\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [],
+"compiles": false
+},
+{
+"name": "review6/v04",
+"page": "<A b={[{}\n\n/ 1]}>\n\n</A>\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+8
+]
+},
+{
+"name": "review6/v05",
+"page": "<A b={[{}\n\n/ 1]} /> {c}\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+6
+]
+},
+{
+"name": "review6/v06",
+"page": "{x}  <A b={[{}\n\n/ 1]} />\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+6
+]
+},
+{
+"name": "review6/v07",
+"page": "<A b={a}\n\nc={[{}\n/ 1]} />\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "review6/v08",
+"page": "{(() => {\n  if (x) {}\n\n  /re/.test(y)\n})()}\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 6,
+"end_line": 6,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+8
+]
+},
+{
+"name": "review6/v09",
+"page": "<A b={`\n\n${[{}\n/ 1]}`} />\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 5,
+"end_line": 5,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+7
+]
+},
+{
+"name": "review6/v10",
+"page": "{[{}\n\n/ 1]}\nimport B from \"./b.mdx\"\n\n```\n\n## H\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": []
+},
+{
+"name": "review6/v11",
+"page": "{[{}\n\n/ 1]}\n\n## H\n\n```js\nx\n```\n\n## H2\n",
+"imports": [],
+"headings": [
+5,
+11
+]
+},
+{
+"name": "review6/v12",
+"page": "<A b={[{}\n\n/ 1]} c=\"\n\n```\n\" />\n\n## H\n",
+"imports": [],
+"headings": [
+8
+]
+},
+{
+"name": "review6/v13",
+"page": "<A b=\"\n\n```\n\" c={[{}\n/ 1]} />\n\n## H\n",
+"imports": [],
+"headings": [
+7
+]
+},
+{
+"name": "review6/v14",
+"page": "{[{}\n\n/ 1]}\n<A b=\"\n\n\" />\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 7,
+"end_line": 7,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+9
+]
+},
+{
+"name": "review6/v15",
+"page": "<A b={[{}\n\n/1/g]} />\nimport B from \"./b.mdx\"\n\n## H\n",
+"imports": [
+{
+"line": 4,
+"end_line": 4,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+6
+]
+},
+{
+"name": "review6/w03",
+"page": "{`${[{}\n/ 1]}\n\nimport A from './a.mdx' /*\n`}\n*/\n\nimport B from './b.mdx'\n\n## H\n",
+"imports": [
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "review6/w08",
+"page": "{`\n\n~~~\n`}\n\n## Heading\n",
+"imports": [],
+"headings": [
+6
+]
+},
+{
+"name": "review6/w09",
+"page": "<Code code={`\n${'{'}\n\nimport Ee from './ee.mdx'\n`} />\n\n## H\n",
+"imports": [],
+"headings": [
+7
+]
+},
+{
+"name": "review6/w10",
+"page": "<Code code={`\n${'{'}\n\nimport Ee from './ee.mdx'\n\n`} />\n\n## H\n",
+"imports": [],
+"headings": [
+8
+]
+},
+{
+"name": "review6/w11",
+"page": "{`\nimport Ee from './ee.mdx'\n${<b>x</b>}\n\n`}\n\n## H\n",
+"imports": [],
+"headings": [
+7
+]
+},
+{
+"name": "review6/w12",
+"page": "{`\n\nimport Ee from './ee.mdx'\n${<b>x</b>}\n\n`}\n\n## H\n",
+"imports": [],
+"headings": [
+8
+]
+},
+{
+"name": "review6/w13",
+"page": "import A from './a.mdx'\n\n<Code code={`\nconst a = 1;\n\nexport default a;\n`} />\nimport B from './b.mdx'\n\n## H\n",
+"imports": [
+{
+"line": 1,
+"end_line": 1,
+"specifier": "./a.mdx",
+"bindings": [
+"A"
+]
+},
+{
+"line": 8,
+"end_line": 8,
+"specifier": "./b.mdx",
+"bindings": [
+"B"
+]
+}
+],
+"headings": [
+10
+]
+},
+{
+"name": "review6/g00352",
+"page": "<Foo />\n<Foo\n  a=\"1\"\n  b={`\n# Top gamma\n`} />\n<Bar x={1} />\n\n<Foo bar={'x'}\n/>\n<Code code={`\n${'{'}\n\nimport Ee from './ee.mdx'\n`} />\n\n",
+"imports": [],
+"headings": []
+},
+{
+"name": "review6/g00352e",
+"page": "<Foo />\n<Foo\n  a=\"1\"\n  b={`\n# Top gamma\n`} />\n<Bar x={1} />\n\n<Foo bar={'x'}\n/>\n<Code code={`\n${'{'}\n\nimport Ee from './ee.mdx'\n\n`} />\n\n",
+"imports": [],
+"headings": []
 }
 ]
