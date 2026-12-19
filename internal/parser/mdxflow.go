@@ -373,16 +373,10 @@ func jsxNameEnd(src string, i, lim int) int {
 	return j
 }
 
-// jsxTagEnd reads the JSX tag whose "<" is at i: an opening, closing or
+// tagEnd reads the JSX tag whose "<" is at i: an opening, closing or
 // self-closing tag, or a fragment, with string, expression and spread
 // attributes. It returns the offset after the tag's ">", or where reading
-// stopped and false. It never reads past lim.
-func jsxTagEnd(src string, i, lim int) (int, bool) {
-	var r jsxReader
-	return r.tagEnd(src, i, lim)
-}
-
-// tagEnd is jsxTagEnd, but lenient as the reader is.
+// stopped and false, lenient as the reader is. It never reads past lim.
 func (r *jsxReader) tagEnd(src string, i, lim int) (int, bool) {
 	// No whitespace may follow the "<": "a < b" is text.
 	p := i + 1

@@ -719,10 +719,10 @@ func parseImportStatement(t *jsText, i int) (importDeclaration, bool) {
 		return d, false
 	}
 	if c != '"' && c != '\'' {
-		switch {
-		case c == '{':
+		switch c {
+		case '{':
 			ok = l.namedImports(&d.bindings)
-		case c == '*':
+		case '*':
 			ok = l.namespaceImport(&d.bindings)
 		default:
 			var name string
