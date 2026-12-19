@@ -77,7 +77,7 @@ func enrichChunks(chunks []Chunk, original string, decls []importDeclaration, rp
 	referenceContent := own
 	if rp != nil && (rp.capabilities.MaskFencedChunking || rp.capabilities.SkipFencedCaptures) {
 		masked := []byte(referenceContent)
-		for _, span := range fencedSpans(referenceContent) {
+		for _, span := range fencedSpansFor(referenceContent, fenceRules{mdxComments: rp.importMap}) {
 			for i := span[0]; i < span[1]; i++ {
 				if masked[i] != '\n' {
 					masked[i] = ' '
@@ -135,7 +135,7 @@ func FindDependencies(content string, startLine int, rp *ReusablePatterns) []Dep
 	}
 	var fences [][2]int
 	if rp.capabilities.SkipFencedCaptures {
-		fences = fencedSpans(content)
+		fences = fencedSpansFor(content, fenceRules{mdxComments: rp.importMap})
 	}
 	seen := map[string]bool{}
 	for i, pattern := range rp.patterns {

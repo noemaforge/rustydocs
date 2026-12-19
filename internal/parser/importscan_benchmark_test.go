@@ -13,8 +13,9 @@ import (
 // times per page: section parsing, review's page lead and the import map each
 // ask for the page's declarations. These benchmarks pin its cost on a long
 // page dense with fences and inline code (the span lookups that once
-// rescanned every span per byte), on pathological import-looking lines, and
-// on the per-page work a scan and a review do.
+// rescanned every span per byte), on pathological import-looking lines (an
+// import ending in an export once copied the rest of the page), and on the
+// per-page work a scan and a review do.
 //
 // Reproduce: go test ./internal/parser -run '^$' -bench BenchmarkImportScanning -benchmem
 
@@ -36,6 +37,9 @@ func BenchmarkImportScanning(b *testing.B) {
 		{"unterminated clause comments", strings.Repeat("import /*\n", 16000)},
 		{"open named imports", strings.Repeat("import { A,\n", 16000)},
 		{"prose", strings.Repeat("import the module from the package, then\n", 16000)},
+		{"imports ending in an export", strings.Repeat("import A from './a.mdx'; export const x = 1\n", 16000)},
+		{"comment lines holding backticks", strings.Repeat("{/* the ` key */}\nimport A from './a.mdx' // `\n", 8000)},
+		{"JSX and paragraphs", strings.Repeat("<Card title=\"x\">\n\ntext\nimport the module\n\n</Card>\n", 4000)},
 	} {
 		b.Run("declarations/"+bc.name, func(b *testing.B) {
 			b.SetBytes(int64(len(bc.src)))

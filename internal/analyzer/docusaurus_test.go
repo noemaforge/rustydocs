@@ -262,7 +262,7 @@ func TestAnalyze_DocusaurusInlineCodeOpenerPreservesImportFreshness(t *testing.T
 	repo := testutil.NewRepo(t)
 	repo.Commit(old, "page and partial", map[string]string{
 		"docusaurus.config.js": "export default {};\n",
-		"docs/page.mdx":        "---\ntitle: Guide\n---\nLiteral `{/* inline code` opener.\nimport Foo from './_foo.mdx';\n\n# Guide\n\n<Foo />\n",
+		"docs/page.mdx":        "---\ntitle: Guide\n---\nLiteral `{/* inline code` opener.\n\nimport Foo from './_foo.mdx';\n\n# Guide\n\n<Foo />\n",
 		"docs/_foo.mdx":        "old partial body\n",
 	})
 	repo.Commit(recent, "update partial", map[string]string{
@@ -288,8 +288,8 @@ func TestAnalyze_DocusaurusInlineCodeOpenerPreservesImportFreshness(t *testing.T
 			}
 			for _, dependency := range section.Dependencies {
 				if dependency.Reference == "Foo" {
-					if dependency.Line != 9 || dependency.Status != "resolved" || len(dependency.Files) != 1 || dependency.Files[0].Path != repo.Path("docs/_foo.mdx") {
-						t.Fatalf("Foo provenance = %+v; want resolved use on original line 9", dependency)
+					if dependency.Line != 10 || dependency.Status != "resolved" || len(dependency.Files) != 1 || dependency.Files[0].Path != repo.Path("docs/_foo.mdx") {
+						t.Fatalf("Foo provenance = %+v; want resolved use on original line 10", dependency)
 					}
 					return
 				}
@@ -358,7 +358,7 @@ func TestAnalyze_DocusaurusInlineCodeImportDoesNotRefreshButRealImportDoes(t *te
 	repo := testutil.NewRepo(t)
 	repo.Commit(old, "page and partials", map[string]string{
 		"docusaurus.config.js": "export default {};\n",
-		"docs/page.mdx":        "`{/*\nimport Fake from './_foo.mdx';\n*/}`\nimport Real from './_real.mdx';\n\n# Guide\n\n<Fake />\n\n# Legitimate\n\n<Real />\n",
+		"docs/page.mdx":        "`{/*\nimport Fake from './_foo.mdx';\n*/}`\n\nimport Real from './_real.mdx';\n\n# Guide\n\n<Fake />\n\n# Legitimate\n\n<Real />\n",
 		"docs/_foo.mdx":        "old fake partial\n",
 		"docs/_real.mdx":       "old real partial\n",
 	})
@@ -399,7 +399,7 @@ func TestAnalyze_DocusaurusInlineCodeImportDoesNotRefreshButRealImportDoes(t *te
 				for _, dependency := range section.Dependencies {
 					if dependency.Reference == "Real" {
 						realFound = true
-						if dependency.Status != "resolved" || len(dependency.Files) != 1 || dependency.Files[0].Path != repo.Path("docs/_real.mdx") || dependency.Line != 12 {
+						if dependency.Status != "resolved" || len(dependency.Files) != 1 || dependency.Files[0].Path != repo.Path("docs/_real.mdx") || dependency.Line != 13 {
 							t.Fatalf("real import provenance = %+v", dependency)
 						}
 					}

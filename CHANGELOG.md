@@ -25,31 +25,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepts there: blanks, block comments, one `;`, a line comment and, after
   the `;`, another import or an `export`. Any other text, such as JSX, prose
   or a second `;`, makes the line ordinary page text that binds nothing.
-  Imports inside MDX comments and inline code are page text too. Lines MDX
-  cannot compile are no longer read as imports: `import type { A } from …`
-  and `import A, B from …` bind nothing.
+- Imports are now recognized exactly where MDX reads them: an `import`
+  followed by a space at the start of a line that does not continue a
+  paragraph. An import line that MDX renders as text no longer binds a
+  component: one indented, inside a list item, block quote or JSX element,
+  directly under a paragraph line, or with a tab or line break after
+  `import`. Lines that continue an import or export block are still read as
+  JavaScript reads them, so an example import inside an export's template
+  literal or JSX binds nothing, and a fence-like line there no longer hides
+  the imports after it. Declarations with import attributes
+  (`with { type: "json" }`), which MDX rejects, and lines MDX cannot compile,
+  such as `import type { A } from …` and `import A, B from …`, bind nothing.
 - An MDX import on the line after a side-effect import with no semicolon, such
   as `import '/snippets/s.css'` followed by `import A from '/snippets/a.mdx'`,
   was ignored, so `<A />` was treated as an unimported component. It is now
   recognized: the snippet's date folds into the section that uses it, and a
   missing target counts as an unresolved reference. This affected scans and
   `review` since the import map was added in 0.5.0 (#68).
-- A backtick or `{/*` in an import's comment no longer hides the imports
-  after it. A backtick in one import's `// comment` paired with one on the
-  next import line, and a `{/*` there hid every later import, as inline code
-  or an MDX comment would. Inline code and MDX comments in page text still
-  hide an import-looking line.
+- Backticks no longer hide imports. A backtick in an MDX comment such as
+  ``{/* press the ` key */}``, or in an import's `// comment`, paired with a
+  later one as inline code would, and the imports between them were ignored,
+  so their components were skipped instead of folded or counted unresolved.
+  A `{/*` in an import's comment no longer hides the imports after it either.
+- A code-fence line inside frontmatter, such as a fenced example in a YAML
+  block scalar, opened a fence that hid every heading below it, so the page
+  was reported as a single section. On MDX profiles, a fence line inside an
+  MDX comment did the same. Fences now start after the frontmatter, and none
+  opens inside an MDX comment.
 - A page saved with a UTF-8 byte order mark keeps its first line: a
   first-line import, frontmatter block, heading or code fence is recognized
   as it is without the mark. Before, such frontmatter was reported as a
   `(preamble)` section, with any `#` comment lines in it read as headings.
 - Import-looking lines inside frontmatter, such as an indented YAML block
   scalar, no longer bind components.
-- Import declarations accept every whitespace character JavaScript does, such
-  as a no-break space before a `// comment`.
-- Recognizing a page's imports now takes time linear in the page. A long page
-  with many code fences and inline code spans, or many import-looking lines
-  with unclosed `/*` comments, took up to seconds per page.
+- Import declarations accept every whitespace character JavaScript does
+  between their parts, such as a no-break space before a `// comment`.
+- Recognizing a page's imports takes time linear in the page. A long page
+  with many code fences and inline code spans took up to seconds per page.
 
 ## [0.9.0] - 2026-12-19
 

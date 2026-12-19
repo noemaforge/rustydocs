@@ -244,7 +244,7 @@ func FindReusables(content string, rp *ReusablePatterns) []string {
 		// or imported component on a page that really uses it would
 		// otherwise be counted unresolved (include captures are never
 		// skipped) or fold a date it should not (components).
-		fences = fencedSpans(content)
+		fences = fencedSpansFor(content, fenceRules{mdxComments: rp.importMap})
 	}
 	for i, pattern := range rp.patterns {
 		matches := pattern.FindAllStringSubmatchIndex(content, -1)

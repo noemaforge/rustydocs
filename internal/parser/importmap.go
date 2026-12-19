@@ -139,230 +139,48 @@ func (rp *ReusablePatterns) buildImportMap(sourceFile string) map[string]importT
 	return out
 }
 
-// proseScanner tells importDeclarations whether an import-looking line starts
-// inside Markdown inline code or an MDX {/* comment */}: then it is page text,
-// not a declaration. It is asked about increasing offsets and reads the page
-// once, in step with those questions, so recognizing a page's imports stays
-// linear in its length however many fences, code spans and comments it holds.
-//
-// Inline code follows CommonMark's pairing, as before: within each paragraph
-// of each stretch between fences (after the frontmatter), a backtick run opens
-// a span when a later run of the same length closes it, and a backslash
-// escapes a run's first backtick outside a span. An MDX comment opens at a
-// "{/*" outside fences and inline code and runs to the next "*/}", or to the
-// end of the page when there is none. The two are read independently of each
-// other, as they always were.
-//
-// What the scanner adds is the declarations: text inside a recognized one —
-// its specifier, its comments, the rest of its line — is JavaScript, not
-// Markdown, so a backtick or "{/*" there opens nothing. Without that, a
-// backtick in one import's // comment paired with one on the next import line
-// and hid that import, and a "{/*" in a // comment hid every import after it.
-// importDeclarations reports each recognized declaration (skip) before it
-// asks about any later offset, and only a span that opened before a candidate
-// can hide it; a span that would open inside the candidate is the
-// candidate's own text. Inline code or a comment in real prose still hides an
-// import-looking line, and fences still mask imports.
-//
-// The answers cannot depend on a later decision: a span opened before an
-// offset and closing after it hides every candidate in between, so no
-// recognized declaration ever lies between a span's delimiters, and the
-// pairing read from the unmodified text is the pairing of the text with every
-// declaration removed.
-type proseScanner struct {
-	src    string
-	fences [][2]int
-	// runs are the backtick runs outside fences after the frontmatter, in page
-	// order; closer[i] is the run that closes runs[i] as an opener, or -1.
-	runs   []backtickRun
-	closer []int
-	run    int      // the next run to read
-	code   [][2]int // inline code spans read so far, ascending
-	// open is the next "{/*" not yet read, or -1 when there is none.
-	open     int
-	comments [][2]int // MDX comment spans read so far, ascending
-	skips    [][2]int // recognized declarations, ascending
-}
-
-type backtickRun struct {
-	start        int
-	end          int
-	escapedFirst bool
-}
-
-func newProseScanner(src string, fences [][2]int, start int) *proseScanner {
-	s := &proseScanner{src: src, fences: fences}
-	cursor := start
-	for _, fence := range fences {
-		if fence[1] <= cursor {
-			continue
-		}
-		if fence[0] > cursor {
-			s.readParagraphs(cursor, fence[0])
-		}
-		cursor = fence[1]
-	}
-	if cursor < len(src) {
-		s.readParagraphs(cursor, len(src))
-	}
-	s.open = s.nextCommentOpener(start)
-	return s
-}
-
-// readParagraphs collects the backtick runs of each blank-line separated
-// paragraph in [start, end).
-func (s *proseScanner) readParagraphs(start, end int) {
-	paragraphStart := start
-	for pos := start; pos < end; {
-		lineEnd, nextLine := end, end
-		if newline := strings.IndexByte(s.src[pos:end], '\n'); newline >= 0 {
-			lineEnd = pos + newline
-			nextLine = lineEnd + 1
-		}
-		if strings.Trim(s.src[pos:lineEnd], " \t\r") == "" {
-			s.readParagraph(paragraphStart, pos)
-			paragraphStart = nextLine
-		}
-		pos = nextLine
-	}
-	s.readParagraph(paragraphStart, end)
-}
-
-// readParagraph appends the backtick runs of one paragraph and pairs each with
-// the next run of its opening length. Closing runs are indexed by their raw
-// length: inside an already-open code span, backslashes are literal and do
-// not escape a closing delimiter.
-func (s *proseScanner) readParagraph(start, end int) {
-	first := len(s.runs)
-	for pos := start; pos < end; {
-		next := strings.IndexByte(s.src[pos:end], '`')
-		if next < 0 {
-			break
-		}
-		pos += next
-		runEnd := pos + 1
-		for runEnd < end && s.src[runEnd] == '`' {
-			runEnd++
-		}
-		backslashes := 0
-		for i := pos - 1; i >= start && s.src[i] == '\\'; i-- {
-			backslashes++
-		}
-		s.runs = append(s.runs, backtickRun{start: pos, end: runEnd, escapedFirst: backslashes%2 == 1})
-		pos = runEnd
-	}
-	s.closer = append(s.closer, make([]int, len(s.runs)-first)...)
-	lastByLength := map[int]int{}
-	for i := len(s.runs) - 1; i >= first; i-- {
-		r := s.runs[i]
-		openingLength := r.end - r.start
-		if r.escapedFirst {
-			openingLength--
-		}
-		s.closer[i] = -1
-		if openingLength > 0 {
-			if next, ok := lastByLength[openingLength]; ok {
-				s.closer[i] = next
-			}
-		}
-		lastByLength[r.end-r.start] = i
-	}
-}
-
-func (s *proseScanner) nextCommentOpener(from int) int {
-	if i := strings.Index(s.src[from:], "{/*"); i >= 0 {
-		return from + i
-	}
-	return -1
-}
-
-// skip records a recognized declaration spanning [start, end). Nothing in it
-// opens inline code or a comment.
-func (s *proseScanner) skip(start, end int) {
-	s.skips = append(s.skips, [2]int{start, end})
-}
-
-// hidden reports whether offset p lies inside inline code or an MDX comment
-// that opened before it. Successive calls must not decrease p.
-func (s *proseScanner) hidden(p int) bool {
-	return s.inCode(p) || s.inComment(p)
-}
-
-func (s *proseScanner) inCode(p int) bool {
-	if n := len(s.code); n > 0 && s.code[n-1][1] > p {
-		return true
-	}
-	for s.run < len(s.runs) && s.runs[s.run].start < p {
-		r, close := s.runs[s.run], s.closer[s.run]
-		if close < 0 || inSpans(s.skips, r.start) {
-			s.run++
-			continue
-		}
-		spanStart := r.start
-		if r.escapedFirst {
-			// Outside a code span, the preceding backslash escapes the first
-			// tick; any remaining ticks can still open a shorter delimiter.
-			spanStart++
-		}
-		s.code = append(s.code, [2]int{spanStart, s.runs[close].end})
-		s.run = close + 1
-		if s.runs[close].end > p {
-			return true
-		}
-	}
-	return false
-}
-
-// inComment must be asked only after inCode(p) reported false, so that every
-// code span opening before p has been read.
-func (s *proseScanner) inComment(p int) bool {
-	if n := len(s.comments); n > 0 && s.comments[n-1][1] > p {
-		return true
-	}
-	for s.open >= 0 && s.open < p {
-		q := s.open
-		if inSpans(s.fences, q) || inSpans(s.code, q) || inSpans(s.skips, q) {
-			s.open = s.nextCommentOpener(q + 1)
-			continue
-		}
-		end := len(s.src)
-		if close := strings.Index(s.src[q+3:], "*/}"); close >= 0 {
-			end = q + 3 + close + len("*/}")
-		}
-		s.comments = append(s.comments, [2]int{q, end})
-		s.open = s.nextCommentOpener(end)
-		if end > p {
-			return true
-		}
-	}
-	return false
-}
-
-// frontmatterByteEnd returns the original-source byte offset after a closed
-// YAML or TOML frontmatter block, using the same boundary rules as section
-// parsing. Normalize only for delimiter detection; offsets remain in content.
+// frontmatterByteEnd returns the byte offset after a closed YAML or TOML
+// frontmatter block: after the line frontmatterLines would count last, by the
+// same delimiter rules (frontmatterDelimiter), so the two agree on every page.
+// A "\r" before a line's "\n" is not part of the line, as CRLF-normalized
+// section parsing reads it.
 func frontmatterByteEnd(content string) int {
-	normalized := strings.ReplaceAll(content, "\r\n", "\n")
-	lineCount := frontmatterLines(strings.Split(normalized, "\n"))
-	if lineCount == 0 {
+	first := lineEndAfter(content, 0)
+	delim := frontmatterDelimiter(strings.TrimSuffix(strings.TrimSuffix(content[:first], "\n"), "\r"))
+	if delim == "" {
 		return 0
 	}
-
-	offset := 0
-	for i := 0; i < lineCount; i++ {
-		newline := strings.IndexByte(content[offset:], '\n')
-		if newline < 0 {
-			return len(content)
+	for pos := first; pos < len(content); {
+		next := lineEndAfter(content, pos)
+		if closesFrontmatter(strings.TrimSuffix(strings.TrimSuffix(content[pos:next], "\n"), "\r"), delim) {
+			return next
 		}
-		offset += newline + 1
+		pos = next
 	}
-	return offset
+	return 0
 }
 
 // fenceLinePattern matches a fenced code-block delimiter: CommonMark allows up
 // to three spaces of indent, then three or more backticks or tildes, then an
-// optional info string ("```mdx").
-var fenceLinePattern = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+// optional info string ("```mdx"). mdxFenceLinePattern allows any indent, as
+// MDX does: it has no indented code.
+var (
+	fenceLinePattern    = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+	mdxFenceLinePattern = regexp.MustCompile("^ *(`{3,}|~{3,})(.*)$")
+)
+
+// fenceRules selects how fencedSpansFor reads fences beyond CommonMark.
+type fenceRules struct {
+	// mdxComments: no fence opens inside an MDX comment, {/* … */}, that
+	// starts a line (after any container prefix and indent) outside a fence.
+	// The comment runs to its closing brace (mdxExpressionEnd), or to the end
+	// of the page when it never closes. Set where the profile reads MDX
+	// comments: under an import map.
+	mdxComments bool
+	// anyIndent: a fence line may be indented any amount, as in MDX. Only
+	// import recognition sets it; section parsing keeps CommonMark's limit.
+	anyIndent bool
+}
 
 // A container prefix is consumed on the opening line and then required on
 // each continuation line. List markers become indentation on continuation;
@@ -452,7 +270,12 @@ func continuedFenceLine(line string, containers []fenceContainer) (string, int) 
 }
 
 // fencedSpans returns the byte ranges of content that sit inside a fenced code
-// block, fence lines included, in ascending order.
+// block, fence lines included, in ascending order, read by CommonMark's rules;
+// fencedSpansFor reads them by the given rules.
+//
+// Fences are read after the frontmatter (frontmatterByteEnd): a fence-like
+// line in a YAML block scalar is metadata and opens nothing, so it cannot
+// swallow the closing delimiter and every heading after it.
 //
 // Why the import scanner cares: an import shown *as an example* inside a fence
 // is documentation about an import, not one. Following it folds the imported
@@ -472,63 +295,102 @@ func continuedFenceLine(line string, containers []fenceContainer) (string, int) 
 // and carries no info string. Blockquote and list prefixes are tracked, so a
 // fence ends at its container boundary or, at top level, the document's end.
 func fencedSpans(content string) [][2]int {
-	var (
-		spans      [][2]int
-		open       bool
-		fenceChar  byte
-		fenceLen   int
-		spanStart  int
-		containers []fenceContainer
-	)
-	for pos := 0; pos < len(content); {
-		lineEnd, next := len(content), len(content)
-		if nl := strings.IndexByte(content[pos:], '\n'); nl >= 0 {
-			lineEnd = pos + nl
-			next = lineEnd + 1
-		}
-		text := content[pos:lineEnd]
-		if pos == 0 {
-			// A byte order mark is not part of the first line (pageLines).
-			text = strings.TrimPrefix(text, byteOrderMark(text))
-		}
-		line := expandFenceTabs(text)
-		if open || len(containers) > 0 {
-			var matched int
-			line, matched = continuedFenceLine(line, containers)
-			if matched < len(containers) {
-				if open {
-					spans = append(spans, [2]int{spanStart, pos})
-				}
-				open = false
-				containers = containers[:matched]
-			}
-		}
-		if !open {
-			var added []fenceContainer
-			line, added = openingFenceLine(line)
-			containers = append(containers, added...)
-		}
-		if m := fenceLinePattern.FindStringSubmatch(line); m != nil {
-			char, length := m[1][0], len(m[1])
-			info := strings.TrimSpace(m[2])
-			switch {
-			case open:
-				if char == fenceChar && length >= fenceLen && info == "" {
-					spans = append(spans, [2]int{spanStart, next})
-					open = false
-				}
-			case char == '`' && strings.Contains(info, "`"):
-				// Not an opening fence: "`` `x` ``" and friends.
-			default:
-				open, fenceChar, fenceLen, spanStart = true, char, length, pos
-			}
-		}
-		pos = next
+	return fencedSpansFor(content, fenceRules{})
+}
+
+func fencedSpansFor(content string, rules fenceRules) [][2]int {
+	ft := newFenceTracker(rules)
+	for pos := frontmatterByteEnd(content); pos < len(content); {
+		eol := lineEnd(content, pos)
+		next := min(eol+1, len(content))
+		pos, _ = ft.line(content, pos, eol, next)
 	}
-	if open {
-		spans = append(spans, [2]int{spanStart, len(content)})
+	return ft.finish(len(content))
+}
+
+// fenceTracker reads fences a line at a time, so a reader that knows lines
+// MDX does not read as Markdown — an ESM block, a multi-line JSX tag — can
+// leave them out (importDeclarations); fencedSpansFor feeds it every line.
+type fenceTracker struct {
+	rules      fenceRules
+	pattern    *regexp.Regexp
+	open       bool
+	fenceChar  byte
+	fenceLen   int
+	spanStart  int
+	containers []fenceContainer
+	spans      [][2]int
+}
+
+func newFenceTracker(rules fenceRules) *fenceTracker {
+	pattern := fenceLinePattern
+	if rules.anyIndent {
+		pattern = mdxFenceLinePattern
 	}
-	return spans
+	return &fenceTracker{rules: rules, pattern: pattern}
+}
+
+// line reads the line at pos, which ends at eol; next is the offset of the
+// line after it. It returns where reading resumes — next, or past an MDX
+// comment the line opens — and whether the line belongs to a fence, its
+// opening and closing lines included.
+func (f *fenceTracker) line(content string, pos, eol, next int) (resume int, fenced bool) {
+	text := content[pos:eol]
+	if pos == 0 {
+		// A byte order mark is not part of the first line (pageLines).
+		text = strings.TrimPrefix(text, byteOrderMark(text))
+	}
+	line := expandFenceTabs(text)
+	if f.open || len(f.containers) > 0 {
+		var matched int
+		line, matched = continuedFenceLine(line, f.containers)
+		if matched < len(f.containers) {
+			if f.open {
+				f.spans = append(f.spans, [2]int{f.spanStart, pos})
+			}
+			f.open = false
+			f.containers = f.containers[:matched]
+		}
+	}
+	wasOpen := f.open
+	if !f.open {
+		var added []fenceContainer
+		line, added = openingFenceLine(line)
+		f.containers = append(f.containers, added...)
+	}
+	if !f.open && f.rules.mdxComments && strings.HasPrefix(strings.TrimLeft(line, " \t"), "{/*") {
+		// The comment's lines are its text, whatever they look like.
+		at := pos + strings.Index(content[pos:eol], "{/*")
+		end, _ := mdxExpressionEnd(content, at, len(content))
+		return lineEndAfter(content, max(end-1, at)), false
+	}
+	if m := f.pattern.FindStringSubmatch(line); m != nil {
+		char, length := m[1][0], len(m[1])
+		info := strings.TrimSpace(m[2])
+		switch {
+		case f.open:
+			if char == f.fenceChar && length >= f.fenceLen && info == "" {
+				f.spans = append(f.spans, [2]int{f.spanStart, next})
+				f.open = false
+				return next, true
+			}
+		case char == '`' && strings.Contains(info, "`"):
+			// Not an opening fence: "`` `x` ``" and friends.
+		default:
+			f.open, f.fenceChar, f.fenceLen, f.spanStart = true, char, length, pos
+			return next, true
+		}
+	}
+	return next, wasOpen
+}
+
+// finish closes a fence still open at the end, and returns the spans.
+func (f *fenceTracker) finish(end int) [][2]int {
+	if f.open {
+		f.spans = append(f.spans, [2]int{f.spanStart, end})
+		f.open = false
+	}
+	return f.spans
 }
 
 // inSpans reports whether offset falls inside any of the (ascending, disjoint)

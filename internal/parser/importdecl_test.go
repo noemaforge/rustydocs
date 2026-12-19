@@ -54,13 +54,9 @@ func TestImportDeclarations_TrailingText(t *testing.T) {
 			[]declView{a(1, 1), {1, 1, []string{"B"}, "/snippets/b.mdx"}}},
 		{"side effect then named on one line", "import '/snippets/s.css'; import A from '/snippets/a.mdx';\n",
 			[]declView{{1, 1, nil, "/snippets/s.css"}, a(1, 1)}},
-		{"import attributes", "import data from './d.json' with { type: 'json' } // data\n",
-			[]declView{{1, 1, []string{"data"}, "./d.json"}}},
-		{"attributes over lines", "import data from './d.json' with {\n  \"type\": 'json',\n};\n",
-			[]declView{{1, 3, []string{"data"}, "./d.json"}}},
-		{"empty attributes", "import '/s.css' with {}\n", []declView{{1, 1, nil, "/s.css"}}},
 		{"escaped quote in specifier", "import A from './a\\'b.mdx'\n", []declView{{1, 1, []string{"A"}, "./a\\'b.mdx"}}},
-		{"indented", "  import A from '/snippets/a.mdx'\n", []declView{a(1, 1)}},
+		{"line separator ends the statement", "import A from '/snippets/a.mdx'\u2028import B from '/snippets/b.mdx'\n",
+			[]declView{a(1, 1), {1, 1, []string{"B"}, "/snippets/b.mdx"}}},
 		{"export after semicolon", "import A from '/snippets/a.mdx'; export const meta = { a: 1 } // m\n", []declView{a(1, 1)}},
 		{"export after a chain", "import '/s.css'; import A from '/snippets/a.mdx'; export { A }\n",
 			[]declView{{1, 1, nil, "/s.css"}, a(1, 1)}},
@@ -70,16 +66,15 @@ func TestImportDeclarations_TrailingText(t *testing.T) {
 		{"prose without semicolon", "import A from '/snippets/a.mdx' and more\n", nil},
 		{"two semicolons", "import A from '/snippets/a.mdx';;\n", nil},
 		{"export without a semicolon", "import A from '/snippets/a.mdx' export const x = 1\n", nil},
+		{"import attributes", "import data from './d.json' with { type: 'json' } // data\n", nil},
+		{"attributes over lines", "import data from './d.json' with {\n  \"type\": 'json',\n};\n", nil},
+		{"empty attributes", "import '/s.css' with {}\n", nil},
 		{"assert attributes", "import data from './d.json' assert { type: 'json' }\n", nil},
+		{"empty statement after a line separator", "import A from '/snippets/a.mdx';\u2028;\n", nil},
 		{"two statements without a semicolon", "import A from '/snippets/a.mdx' import B from '/snippets/b.mdx'\n", nil},
 		{"incomplete second statement", "import A from '/snippets/a.mdx'; import B\n", nil},
 		{"text after a multi-line block comment", "import A from '/snippets/a.mdx' /* a\n b */ text\n", nil},
 		{"unterminated block comment", "import A from '/snippets/a.mdx' /* never closed\n", nil},
-		{"malformed attributes", "import A from '/snippets/a.mdx' with care\n", nil},
-		{"attribute without a value", "import A from '/snippets/a.mdx' with { type }\n", nil},
-		{"attribute value not a string", "import A from '/snippets/a.mdx' with { type: json }\n", nil},
-		{"attribute key not a name", "import A from '/snippets/a.mdx' with { 1: 'json' }\n", nil},
-		{"unclosed attributes", "import A from '/snippets/a.mdx' with { type: 'json'\n", nil},
 		{"not the keyword", "imports A from '/snippets/a.mdx'\nimportA from '/snippets/a.mdx'\n", nil},
 		{"no whitespace after the keyword", "import{A} from '/snippets/a.mdx'\n", nil},
 		{"empty specifier", "import A from ''\n", nil},
@@ -127,8 +122,9 @@ func TestImportDeclarations_SideEffectImports(t *testing.T) {
 	}
 }
 
-// TestImportDeclarations_Hidden keeps imports that do not render out: in a
-// fence, inside a multi-line inline code span, or inside an MDX comment.
+// TestImportDeclarations_Hidden keeps import-looking lines MDX does not read
+// as ESM out: in a fence, continuing a paragraph (here one holding inline
+// code), or inside an MDX comment.
 func TestImportDeclarations_Hidden(t *testing.T) {
 	for _, content := range []string{
 		"```mdx\nimport A from '/snippets/a.mdx'\n```\n",
@@ -248,13 +244,14 @@ func TestImportDeclarations_DeclarationTextOpensNoProseSpan(t *testing.T) {
 			[]declView{a(1), b(2)}},
 		{"MDX comment opener after an export", "import A from '/snippets/a.mdx'; export const x = '{/*'\nimport B from '/snippets/b.mdx'\n",
 			[]declView{a(1), b(2)}},
-		{"inline code in prose still hides", "Use `x\nimport A from '/snippets/a.mdx' // y\n` here.\nimport B from '/snippets/b.mdx'\n",
+		{"imports continuing a paragraph are text", "Use `x\nimport A from '/snippets/a.mdx' // y\n` here.\nimport B from '/snippets/b.mdx'\n",
+			nil},
+		{"an import after the paragraph", "Use `x\nimport A from '/snippets/a.mdx' // `\n\nimport B from '/snippets/b.mdx'\n",
 			[]declView{b(4)}},
-		{"prose span closing in a later import hides it", "Use `x\nimport A from '/snippets/a.mdx' // `\n\nimport B from '/snippets/b.mdx'\n",
+		{"MDX comment line hides", "{/* note\nimport A from '/snippets/a.mdx'\n*/}\nimport B from '/snippets/b.mdx'\n",
 			[]declView{b(4)}},
-		{"MDX comment in prose still hides", "{/* note\nimport A from '/snippets/a.mdx'\n*/}\nimport B from '/snippets/b.mdx'\n",
-			[]declView{b(4)}},
-		{"unclosed MDX comment in prose hides the rest", "Text {/* never closed\n\nimport A from '/snippets/a.mdx'\n", nil},
+		{"backtick in an MDX comment line", "{/* TODO: the ` key */}\nimport A from '/snippets/a.mdx' // or `\nimport B from '/snippets/b.mdx' // `\n",
+			[]declView{a(2), b(3)}},
 		{"prose spans after a declaration", "import A from '/snippets/a.mdx' // `\n\nUse `\nimport B from '/snippets/b.mdx'\n` here.\n",
 			[]declView{a(1)}},
 		{"fence after a declaration with a backtick", "import A from '/snippets/a.mdx' // `\n```mdx\nimport B from '/snippets/b.mdx'\n```\n",
@@ -290,7 +287,7 @@ func TestImportDeclarations_ByteOrderMark(t *testing.T) {
 		want          []declView
 	}{
 		{"first-line import", bom + "import A from '/snippets/a.mdx'\n\n## One\n\n<A />\n", a},
-		{"indented first-line import", bom + "  import A from '/snippets/a.mdx'\n", a},
+		{"indented first-line import", bom + "  import A from '/snippets/a.mdx'\n", nil},
 		{"frontmatter", bom + "---\ndescription: |\n  import B from '/snippets/b.mdx'\n---\nimport A from '/snippets/a.mdx'\n",
 			[]declView{{5, 5, []string{"A"}, "/snippets/a.mdx"}}},
 		{"fence", bom + "```mdx\nimport B from '/snippets/b.mdx'\n```\n", nil},
@@ -377,17 +374,22 @@ func TestImportDeclarations_ECMAScriptWhiteSpace(t *testing.T) {
 		want          []declView
 	}{
 		{"no-break space before a comment", "import A from './a.mdx'\u00a0// nbsp\n", a},
-		{"no-break space after the keyword", "import\u00a0A from './a.mdx'\n", a},
-		{"ideographic space", "import\u3000A\u3000from\u3000'./a.mdx'\u3000\n", a},
-		{"thin and narrow no-break spaces", "import\u2009A\u202ffrom './a.mdx'\u205f\n", a},
+		{"no-break space between tokens", "import A\u00a0from './a.mdx'\n", a},
+		{"ideographic space", "import A\u3000from\u3000'./a.mdx'\u3000\n", a},
+		{"thin and narrow no-break spaces", "import A\u202ffrom './a.mdx'\u205f\n", a},
 		{"byte order mark mid-line", "import A from './a.mdx'\ufeff;\n", a},
-		{"vertical tab and form feed", "import\vA\ffrom './a.mdx'\n", a},
+		{"vertical tab and form feed", "import A\vfrom\f'./a.mdx'\n", a},
 		{"line separator between tokens", "import A\u2028from './a.mdx'\n", a},
 		{"paragraph separator in named imports", "import {\u2029A } from './a.mdx'\n", a},
+		{"line separator after the statement", "import A from './a.mdx'\u2028\n", a},
+		{"any whitespace after the keyword later in a block", "import B from './b.mdx'\nimport\u00a0A from './a.mdx'\n",
+			[]declView{{1, 1, []string{"B"}, "./b.mdx"}, {2, 2, []string{"A"}, "./a.mdx"}}},
 
+		{"no-break space after the keyword", "import\u00a0A from './a.mdx'\n", nil},
+		{"ideographic space after the keyword", "import\u3000A from './a.mdx'\n", nil},
+		{"tab after the keyword", "import\tA from './a.mdx'\n", nil},
 		{"zero-width space is no whitespace", "import\u200bA from './a.mdx'\n", nil},
 		{"next line is no whitespace", "import A from './a.mdx'\u0085\n", nil},
-		{"line separator after the statement", "import A from './a.mdx'\u2028\n", nil},
 		{"paragraph separator before JSX", "import A from './a.mdx'\u2029<A />\n", nil},
 		{"line separator ends a line comment", "import A from './a.mdx' // note\u2028<A />\n", nil},
 	} {

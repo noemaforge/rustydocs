@@ -140,7 +140,7 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 	// Normalize CRLF so Windows line endings don't leave a trailing \r in
 	// section titles or content. Line counts are unchanged (split is still on
 	// "\n"), so git-blame line-number alignment is preserved.
-	content = maskFencedLines(original)
+	content = maskFencedLines(original, rp != nil && rp.importMap)
 	if rp != nil && rp.importMap {
 		var ignored map[int]bool
 		content, ignored = maskImportDeclarations(content, decls)
@@ -244,10 +244,15 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 
 // maskFencedLines hides headings and references inside fenced code while
 // keeping nonblank fenced lines nonblank, so paragraph chunks retain their
-// blame history. content must already use "\n" line endings.
-func maskFencedLines(content string) string {
+// blame history. content must already use "\n" line endings. Under an import
+// map (mdx), no fence opens inside an MDX comment.
+//
+// Fences start after the frontmatter, so masking never changes a frontmatter
+// line: frontmatterLines reads the same block on the masked text as on the
+// original, which is what lets section parsing read it from either.
+func maskFencedLines(content string, mdx bool) string {
 	masked := []byte(content)
-	for _, span := range fencedSpans(content) {
+	for _, span := range fencedSpansFor(content, fenceRules{mdxComments: mdx}) {
 		lineHasContent := false
 		for i := span[0]; i < span[1]; i++ {
 			if masked[i] == '\n' {
@@ -288,7 +293,7 @@ func LeadLines(content string, importMap bool) int {
 // leadLines is LeadLines for CRLF-normalized content whose declarations,
 // under an import map, have been read already.
 func leadLines(original string, decls []importDeclaration, importMap bool) int {
-	content := maskFencedLines(original)
+	content := maskFencedLines(original, importMap)
 	lines := pageLines(content)
 	start := frontmatterLines(lines)
 	body := lines[start:]
@@ -341,7 +346,7 @@ func PageLead(content string, importMap bool) PageLeadInfo {
 	for _, d := range decls {
 		lead.Imports = append(lead.Imports, ImportDeclaration{StartLine: d.startLine, EndLine: d.endLine, Bindings: d.bindings})
 	}
-	masked, ignored := maskImportDeclarations(maskFencedLines(content), decls)
+	masked, ignored := maskImportDeclarations(maskFencedLines(content, true), decls)
 	lines := pageLines(masked)
 	physical := len(lines)
 	if strings.HasSuffix(masked, "\n") {
@@ -503,16 +508,32 @@ func frontmatterLines(contentLines []string) int {
 	if len(contentLines) == 0 {
 		return 0
 	}
-	delim := strings.TrimRight(strings.TrimPrefix(contentLines[0], "\ufeff"), " \t")
-	if delim != "---" && delim != "+++" {
+	delim := frontmatterDelimiter(contentLines[0])
+	if delim == "" {
 		return 0
 	}
 	for i := 1; i < len(contentLines); i++ {
-		if strings.TrimRight(contentLines[i], " \t") == delim {
+		if closesFrontmatter(contentLines[i], delim) {
 			return i + 1
 		}
 	}
 	return 0
+}
+
+// frontmatterDelimiter returns the delimiter a page's first line opens
+// frontmatter with, "---" or "+++", or "" when it opens none. A byte order
+// mark and trailing blanks are not part of it.
+func frontmatterDelimiter(first string) string {
+	delim := strings.TrimRight(strings.TrimPrefix(first, "\ufeff"), " \t")
+	if delim != "---" && delim != "+++" {
+		return ""
+	}
+	return delim
+}
+
+// closesFrontmatter reports whether line closes frontmatter opened with delim.
+func closesFrontmatter(line, delim string) bool {
+	return strings.TrimRight(line, " \t") == delim
 }
 
 // hasContent reports whether any line is more than whitespace.

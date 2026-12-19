@@ -613,10 +613,6 @@ func TestBuildImportMap_CodeSpansDoNotStartMDXComments(t *testing.T) {
 				comment = "{/*\nimport Commented from \"/snippets/other.mdx\";\n*/}"
 			}
 			body := tc.prefix + comment + "\nimport Real from \"/snippets/shared.mdx\";\n"
-			wantSpans := [][2]int{{len(tc.prefix), len(tc.prefix) + len(comment)}}
-			if _, got := proseSpans(body); !reflect.DeepEqual(got, wantSpans) {
-				t.Fatalf("MDX comment spans = %v, want original offsets %v", got, wantSpans)
-			}
 			page := ir.page(fmt.Sprintf("guides/code-span-%d.mdx", i), body)
 			m := ir.rp.buildImportMap(page)
 			want := ir.repo.Path("snippets/shared.mdx")
@@ -660,15 +656,15 @@ func TestBuildImportMap_InlineCodeDoesNotStartMDXComment(t *testing.T) {
 	}{
 		{
 			name: "single backtick span",
-			body: "Literal `{/* code` opener.\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal `{/* code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
 		},
 		{
 			name: "multiline multi-backtick span",
-			body: "Literal ``{/* code\nstill code`` opener.\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ``{/* code\nstill code`` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
 		},
 		{
 			name: "four-backtick span",
-			body: "Literal ````{/* code```` opener.\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ````{/* code```` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
 		},
 		{
 			name: "unmatched run leaves JSX comments active",
@@ -698,19 +694,19 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 	}{
 		{
 			name: "escaped single ticks leave comment active",
-			body: "Literal \\` opener.\n{/*\nimport Foo from \"./snippets/other.mdx\";\n*/}\n\\` closer.\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal \\` opener.\n{/*\nimport Foo from \"./snippets/other.mdx\";\n*/}\n\\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n",
 		},
 		{
 			name: "even backslashes do not escape delimiter",
-			body: "Literal \\\\`{/* inline code` opener.\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\\\`{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "backslash does not escape closer inside code span",
-			body: "Literal `{/* inline \\` closer.\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal `{/* inline \\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "escaped multi-run leaves remaining delimiter",
-			body: "Literal \\``{/* inline code` opener.\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\``{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
 		},
 	}
 	for i, tc := range tests {
@@ -733,7 +729,7 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 
 func TestBuildImportMap_ImportInsideInlineCodeIsSkipped(t *testing.T) {
 	ir := newImportRepo(t)
-	page := ir.repo.Write("docs/inline-import.mdx", "`{/*\nimport Fake from \"./snippets/other.mdx\";\n*/}`\nimport Real from \"./snippets/shared.mdx\";\n\n# Guide\n\n<Fake /><Real />\n")
+	page := ir.repo.Write("docs/inline-import.mdx", "`{/*\nimport Fake from \"./snippets/other.mdx\";\n*/}`\n\nimport Real from \"./snippets/shared.mdx\";\n\n# Guide\n\n<Fake /><Real />\n")
 	m := ir.rp.buildImportMap(page)
 	if _, ok := m["Fake"]; ok {
 		t.Fatalf("inline-code import was bound: %+v", m["Fake"])
@@ -870,13 +866,4 @@ func slicesContains(haystack []string, needle string) bool {
 		}
 	}
 	return false
-}
-
-// proseSpans reads every inline code and MDX comment span of a page that
-// recognizes no declarations, the way the scanner reads them for one.
-func proseSpans(src string) (code, comments [][2]int) {
-	s := newProseScanner(src, fencedSpans(src), frontmatterByteEnd(src))
-	s.inCode(len(src) + 1)
-	s.inComment(len(src) + 1)
-	return s.code, s.comments
 }
