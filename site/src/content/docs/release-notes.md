@@ -4,6 +4,47 @@ description: What changed in each Rustydocs release and what to check when you u
 ---
 To upgrade, follow the [installation guide](../installation/) for your platform. The [changelog](https://github.com/noemaforge/rustydocs/blob/main/CHANGELOG.md) lists every change, and [GitHub releases](https://github.com/noemaforge/rustydocs/releases) has the downloads and checksums.
 
+## v0.9.1
+
+_Released December 19, 2026._
+
+This patch fixes how Rustydocs reads MDX imports on Mintlify, Starlight and Docusaurus sites. Rustydocs uses imports to fold a snippet's last change into the sections that use it, and to report snippets that point at missing files. It now finds imports where MDX itself reads them, so fewer broken snippets go unreported and fewer sections get a snippet's date by mistake.
+
+### Imports Rustydocs now finds
+
+- An import with a trailing comment, such as `import Note from '/snippets/note.mdx' // shared`.
+- An import on the line after a side-effect import with no `;`, such as `import './styles.css'`.
+- A second import after a `;` on the same line, or an import after an `export` statement.
+- An import on the first line of a file that starts with a UTF-8 byte order mark.
+
+Each one now dates the sections that use it. If its file is missing, the scan reports it as unresolved instead of skipping it.
+
+### Lines that are no longer read as imports
+
+MDX renders these lines as text, so Rustydocs no longer binds them:
+
+- An indented import.
+- An import right below a paragraph line.
+- An import inside a list item, block quote, MDX comment or inline code.
+- An import inside example code, such as in ``<Code code={`…`} />``.
+- An import line in frontmatter.
+
+A page whose import or export block MDX cannot compile binds no imports.
+
+### Headings and fences
+
+- A code fence inside frontmatter, an MDX comment or a multi-line JSX attribute no longer hides the headings after it.
+- On MDX profiles, `#` lines inside export blocks, MDX comments and multi-line JSX no longer start sections.
+
+### Pull request reviews
+
+`review --agent-context` now reports an import change even when no import line changed. One example is deleting the blank line above an import, which turns it into paragraph text.
+
+### Upgrade notes
+
+- Most pages report exactly what they did in v0.9.0. Section text and fingerprints change only on pages with the shapes above.
+- In the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml), set `VERSION` to `0.9.1`. The container image is `ghcr.io/noemaforge/rustydocs:v0.9.1`.
+
 ## v0.9.0
 
 _Released December 19, 2026._
