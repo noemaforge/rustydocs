@@ -23,7 +23,7 @@ make build                                          # build with version ldflags
 go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest
 ```
 
-CI (`.github/workflows/ci.yml`) runs `go build`, `go test`, and `go vet` on Linux, Windows, and macOS, plus a `gofmt` check. The release workflow (`.github/workflows/release.yml`) fires on a `v*` tag and cross-builds linux/darwin/windows × amd64/arm64 with SHA256 checksums. All actions are pinned to commit SHAs.
+CI (`.github/workflows/ci.yml`) runs the build, tests, vet, lint, and formatting checks on Ubuntu. The release workflow (`.github/workflows/release.yml`) runs native Linux, Windows and macOS tests plus snapshot validation on a `v*` tag, then cross-builds linux/darwin/windows × amd64/arm64 with SHA256 checksums. All actions are pinned to commit SHAs.
 
 ## Architecture
 
