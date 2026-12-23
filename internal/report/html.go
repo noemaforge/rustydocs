@@ -51,12 +51,17 @@ type SectionData struct {
 
 type sectionAge struct {
 	Date, Days, Status string
+	SortDays           string
 }
 
-func readableAge(date *time.Time, days *int, stale bool) sectionAge {
+func readableAge(date *time.Time, days *int, stale bool, lowerBound *bool) sectionAge {
 	age := sectionAge{Date: displayDate(date), Days: "—", Status: "Unknown"}
 	if days != nil {
 		age.Days = fmt.Sprint(*days)
+		if lowerBound != nil && *lowerBound {
+			age.SortDays = age.Days
+			age.Days = fmt.Sprintf("at least %d days", *days)
+		}
 		age.Status = "Fresh"
 		if stale {
 			age.Status = "Stale"
@@ -151,8 +156,8 @@ func readableData(results *analyzer.Results, cfg *config.Config) TemplateData {
 			}
 			row := SectionData{
 				StartLine: s.StartLine, Title: s.Title, Author: displayAuthors(s.EffectiveLastChange.Authors),
-				Own:            readableAge(s.OwnLastChange.Date, s.OwnAgeDays, ownStale),
-				Effective:      readableAge(s.EffectiveLastChange.Date, s.AgeDays, s.IsStale),
+				Own:            readableAge(s.OwnLastChange.Date, s.OwnAgeDays, ownStale, s.OwnAgeIsLowerBound),
+				Effective:      readableAge(s.EffectiveLastChange.Date, s.AgeDays, s.IsStale, s.AgeIsLowerBound),
 				StalenessClass: s.Level, Evidence: strings.Join(unique(evidence), " · "),
 			}
 			if s.IsStale {

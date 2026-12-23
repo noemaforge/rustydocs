@@ -101,6 +101,8 @@
           ],
           "start_line": 1,
           "end_line": 3,
+          "own_age_is_lower_bound": true,
+          "age_is_lower_bound": true,
           "own_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -177,6 +179,8 @@
           ],
           "start_line": 1,
           "end_line": 3,
+          "own_age_is_lower_bound": false,
+          "age_is_lower_bound": false,
           "own_last_change": {
             "date": "2026-03-26T12:00:00Z",
             "authors": [
@@ -232,6 +236,8 @@
           ],
           "start_line": 1,
           "end_line": 3,
+          "own_age_is_lower_bound": true,
+          "age_is_lower_bound": true,
           "own_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -302,6 +308,8 @@
           ],
           "start_line": 1,
           "end_line": 3,
+          "own_age_is_lower_bound": true,
+          "age_is_lower_bound": true,
           "own_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -345,6 +353,8 @@
           ],
           "start_line": 4,
           "end_line": 6,
+          "own_age_is_lower_bound": true,
+          "age_is_lower_bound": false,
           "own_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -405,6 +415,8 @@
           ],
           "start_line": 7,
           "end_line": 9,
+          "own_age_is_lower_bound": false,
+          "age_is_lower_bound": false,
           "own_last_change": {
             "date": "2026-06-19T12:00:00Z",
             "authors": [
@@ -460,6 +472,8 @@
           ],
           "start_line": 3,
           "end_line": 5,
+          "own_age_is_lower_bound": true,
+          "age_is_lower_bound": false,
           "own_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [
@@ -525,6 +539,8 @@
           ],
           "start_line": 1,
           "end_line": 3,
+          "own_age_is_lower_bound": null,
+          "age_is_lower_bound": null,
           "own_last_change": {
             "date": null,
             "authors": [],
@@ -567,6 +583,8 @@
           ],
           "start_line": 1,
           "end_line": 5,
+          "own_age_is_lower_bound": true,
+          "age_is_lower_bound": true,
           "own_last_change": {
             "date": "2025-12-06T12:00:00Z",
             "authors": [

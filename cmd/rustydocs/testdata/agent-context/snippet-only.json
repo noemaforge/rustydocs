@@ -61,6 +61,7 @@
     "base": null,
     "snippets": [
       {
+        "broken_consumers": null,
         "path": "snippets/setup.mdx",
         "status": "modified",
         "head": {

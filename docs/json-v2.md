@@ -48,7 +48,17 @@ It can list pages that are absent from the changed-file review. The `head`
 and `base` entries identify the revisions and coverage for the lookup.
 Each changed supporting path in `snippets` includes any available consumers
 on the head or merge-base side. A rename can include both paths. A deletion
-uses the old path and merge-base locations. The index includes changed paths
+uses the old path and merge-base locations.
+
+For a deletion or rename, `broken_consumers` lists head sections with
+unresolved references to the old path, including missing inputs that a
+surviving Hugo shortcode still reads. It has the same shape as `consumers`.
+Locations identify rendered uses, including uses on new or untouched pages.
+The lookup follows resolver precedence when several possible targets disappeared.
+An empty array means the scan found none. A null value means the head lookup
+was unavailable or the change was neither a deletion nor a rename.
+
+The index includes changed paths
 with observed consumers, so an unused changed file produces no impact row.
 An unavailable or incomplete index cannot establish that no consumers exist.
 `omitted_tree_entries` counts symlinks and submodules in scope that the pinned
@@ -132,6 +142,12 @@ coverage diagnostics and repository inventory.
   `is_stale`, `severity`, `content_fingerprint`, `dependency_fingerprint`,
   `freshness_sources`, `made_fresh_by_reusables`, `dependencies` and
   `dependency_evidence_incomplete`.
+- `own_age_is_lower_bound` and `age_is_lower_bound` are true when every
+  commit supplying the own or effective date, respectively, is a root of
+  its owning repository. A later non-root snippet change can clear the
+  effective flag alone. Unknown dates or unverifiable roots (including
+  shallow history) yield null unless a known non-root proves false.
+  Markdown and HTML show lower bounds as “at least N days”.
 - Both ages use `generated_at` and count whole elapsed days. A known date is
   stale when it falls strictly before `generated_at` minus the configured
   threshold. A date exactly at the cutoff is fresh. The two own fields are

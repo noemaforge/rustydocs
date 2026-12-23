@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,11 +18,14 @@ import (
 // ReusablePatterns holds compiled regex patterns for detecting reusables and
 // the settings that decide how a detected reference is resolved to a file.
 type ReusablePatterns struct {
-	traceFiles      []string
-	traceRoots      map[string]string
-	supportIssues   []SupportIssue
-	shortcodeIssues map[string][]SupportIssue
-	collectTrace    bool
+	removedPaths     *RemovedPaths
+	traceFiles       []string
+	traceRoots       map[string]string
+	supportIssues    []SupportIssue
+	shortcodeIssues  map[string][]SupportIssue
+	shortcodeMissing map[string][]string // old Git paths referenced by each surviving template
+	traceMissing     []string
+	collectTrace     bool
 
 	patterns     []*regexp.Regexp
 	extensions   []string
@@ -114,6 +118,9 @@ const (
 // legacy reusables directory, the profile's project root and the resolver that
 // says what a capture means (see config.Resolver).
 type ReusableConfig struct {
+	// RemovedPaths maps absolute candidates to old Git paths in a pinned
+	// consumer scan. Nil disables the scan, an empty map still masks examples.
+	RemovedPaths *RemovedPaths
 	Patterns     []string
 	Extensions   []string
 	ReusablesDir string
@@ -140,16 +147,18 @@ type ReusableConfig struct {
 // reusable settings. Returns an error if any pattern fails to compile.
 func NewReusablePatternsFor(rc ReusableConfig) (*ReusablePatterns, error) {
 	rp := &ReusablePatterns{
-		extensions:      slices.Clone(rc.Extensions),
-		capabilities:    rc.Capabilities,
-		root:            rc.Root,
-		resolver:        rc.Resolver,
-		reusablesDir:    rc.ReusablesDir,
-		filePaths:       make(map[string]string),
-		shortcodeCache:  make(map[string][]string),
-		shortcodeIssues: make(map[string][]SupportIssue),
-		cache:           rc.Cache,
-		importMap:       rc.ImportMap,
+		extensions:       slices.Clone(rc.Extensions),
+		capabilities:     rc.Capabilities,
+		root:             rc.Root,
+		resolver:         rc.Resolver,
+		reusablesDir:     rc.ReusablesDir,
+		filePaths:        make(map[string]string),
+		shortcodeCache:   make(map[string][]string),
+		shortcodeIssues:  make(map[string][]SupportIssue),
+		shortcodeMissing: make(map[string][]string),
+		cache:            rc.Cache,
+		importMap:        rc.ImportMap,
+		removedPaths:     rc.RemovedPaths,
 	}
 	// Retain nil versus empty capability lists while isolating this parser
 	// from later mutations to the caller's configuration.
@@ -507,55 +516,67 @@ func (rp *ReusablePatterns) lookupDirectPath(ref, sourceFile string) *git.FileIn
 // path in exactly that case so two uncommitted files referenced by the same
 // relative capture do not collapse into one reported row (#7).
 func (rp *ReusablePatterns) resolveDirectPath(ref, sourceFile string) (string, bool) {
-	ref = filepath.ToSlash(strings.TrimSpace(ref))
-	if rp.capabilities.StripCaptureFragments {
-		ref = strings.SplitN(ref, "#", 2)[0]
-		ref = strings.SplitN(ref, "?", 2)[0]
-	}
-	if ref == "" || rp.root == "" {
-		return "", false
-	}
-	if !explicitExtensionAllowed(rp.capabilities, filepath.Ext(ref)) {
-		return "", false
-	}
-
-	bases, ref := rp.directPathBases(ref, sourceFile)
-	if ref == "" {
-		return "", false
-	}
-
-	for _, base := range bases {
-		for _, candidate := range rp.pathCandidates(base, ref) {
-			if !rp.withinRoot(candidate) {
-				// A reference that leaves the docs project — with "..", or
-				// through a symlink that points out of the tree — must not
-				// pull an arbitrary file of the machine into a report. This
-				// also filters candidates that do not exist at all.
-				continue
-			}
-			if info, err := os.Stat(candidate); err != nil || info.IsDir() {
-				continue
-			}
-			// Check from the project root, not from base: for a page-relative
-			// "../Snippets/note.mdx" the candidate climbs out of the page's
-			// directory, and caseExactUnder would then verify only the file
-			// name — letting a mis-cased *directory* through, which is the
-			// same defect this gate exists to close. withinRoot has already
-			// established the candidate is under the root.
-			if !rp.caseExactUnder(rp.root, candidate) {
-				// A case-insensitive filesystem said yes to a spelling the
-				// file does not actually have — <Note /> finding
-				// snippets/note.mdx. Accepting it would make the report
-				// depend on which operating system ran rustydocs; see
-				// caseExactUnder.
-				continue
-			}
-			// The file exists; it is the answer, so no further candidate is
-			// tried.
-			return candidate, true
+	for candidate := range rp.directCandidates(ref, sourceFile) {
+		if !rp.withinRoot(candidate) {
+			// A reference that leaves the docs project — with "..", or
+			// through a symlink that points out of the tree — must not
+			// pull an arbitrary file of the machine into a report. This
+			// also filters candidates that do not exist at all.
+			continue
 		}
+		if info, err := os.Stat(candidate); err != nil || info.IsDir() {
+			continue
+		}
+		// Check from the project root, not from base: for a page-relative
+		// "../Snippets/note.mdx" the candidate climbs out of the page's
+		// directory, and caseExactUnder would then verify only the file
+		// name — letting a mis-cased *directory* through, which is the
+		// same defect this gate exists to close. withinRoot has already
+		// established the candidate is under the root.
+		if !rp.caseExactUnder(rp.root, candidate) {
+			// A case-insensitive filesystem said yes to a spelling the
+			// file does not actually have — <Note /> finding
+			// snippets/note.mdx. Accepting it would make the report
+			// depend on which operating system ran rustydocs; see
+			// caseExactUnder.
+			continue
+		}
+		// The file exists; it is the answer, so no further candidate is
+		// tried.
+		return candidate, true
 	}
 	return "", false
+}
+
+// directCandidates also supplies the possible targets of a missing path,
+// before existence and exact-case checks require a file on disk.
+func (rp *ReusablePatterns) directCandidates(ref, sourceFile string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		ref = filepath.ToSlash(strings.TrimSpace(ref))
+		if rp.capabilities.StripCaptureFragments {
+			ref = strings.SplitN(ref, "#", 2)[0]
+			ref = strings.SplitN(ref, "?", 2)[0]
+		}
+		if ref == "" || rp.root == "" {
+			return
+		}
+		if !explicitExtensionAllowed(rp.capabilities, filepath.Ext(ref)) {
+			return
+		}
+
+		bases, ref := rp.directPathBases(ref, sourceFile)
+		if ref == "" {
+			return
+		}
+
+		for _, base := range bases {
+			for _, candidate := range rp.pathCandidates(base, ref) {
+				if !yield(candidate) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // explicitExtensionAllowed reports whether the path resolver may look up a
@@ -949,6 +970,7 @@ func (rp *ReusablePatterns) lookupShortcode(name string) *git.FileInfo {
 
 	// Check cache first
 	if paths, ok := rp.shortcodeCache[name]; ok {
+		rp.traceMissing = rp.shortcodeMissing[name]
 		for _, issue := range rp.shortcodeIssues[name] {
 			rp.noteSupportIssue(issue.Code, issue.Reference)
 		}
@@ -985,7 +1007,9 @@ func (rp *ReusablePatterns) lookupShortcode(name string) *git.FileInfo {
 	}
 
 	// Parse the shortcode template for data file references
-	dataFiles := rp.parseShortcodeDataRefs(shortcodePath)
+	dataFiles, missing := rp.parseShortcodeDataRefs(shortcodePath)
+	rp.shortcodeMissing[name] = missing
+	rp.traceMissing = missing
 
 	// Collect all paths: shortcode template + data files
 	allPaths := append([]string{shortcodePath}, dataFiles...)
@@ -994,23 +1018,32 @@ func (rp *ReusablePatterns) lookupShortcode(name string) *git.FileInfo {
 	return rp.mostRecentFile(allPaths)
 }
 
+// Hugo template comments may span lines and use whitespace trimming.
+var hugoTemplateComment = regexp.MustCompile(`(?s)\{\{-?\s*/\*.*?\*/\s*-?\}\}`)
+
 // parseShortcodeDataRefs parses a Hugo shortcode HTML for data file references.
 // Every path it derives from the template's text is case-exact-checked for the
 // same reason resolution is: the date it contributes must not depend on the
 // case-folding rules of the filesystem the run happened on.
-func (rp *ReusablePatterns) parseShortcodeDataRefs(shortcodePath string) []string {
+func (rp *ReusablePatterns) parseShortcodeDataRefs(shortcodePath string) ([]string, []string) {
 	target, ok := rp.supportingFile(shortcodePath, rp.root, "shortcode template", true)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	data, err := os.ReadFile(target)
 	if err != nil {
 		rp.noteSupportIssue("reusable_support_missing", "shortcode template")
-		return nil
+		return nil, nil
 	}
 
-	content := string(data)
-	var dataFiles []string
+	content := hugoTemplateComment.ReplaceAllString(string(data), " ")
+	var dataFiles, missing []string
+	// Only record a removed target when no usable alternative remains.
+	recordMissing := func(path string) {
+		if old := rp.removedPaths.lookup(path); old != "" && relWithin(rp.root, path) {
+			missing = append(missing, old)
+		}
+	}
 
 	// Pattern 1: readFile "path"
 	readFileRe := regexp.MustCompile(`readFile\s+"([^"]+)"`)
@@ -1019,6 +1052,8 @@ func (rp *ReusablePatterns) parseShortcodeDataRefs(shortcodePath string) []strin
 			fullPath := filepath.Join(rp.root, match[1])
 			if target, ok := rp.supportingFile(fullPath, rp.root, match[1], true); ok {
 				dataFiles = append(dataFiles, target)
+			} else {
+				recordMissing(fullPath)
 			}
 		}
 	}
@@ -1033,6 +1068,8 @@ func (rp *ReusablePatterns) parseShortcodeDataRefs(shortcodePath string) []strin
 			}
 			if target, ok := rp.supportingFile(partialPath, rp.root, "partial "+match[1], true); ok {
 				dataFiles = append(dataFiles, target)
+			} else {
+				recordMissing(partialPath)
 			}
 		}
 	}
@@ -1045,14 +1082,21 @@ func (rp *ReusablePatterns) parseShortcodeDataRefs(shortcodePath string) []strin
 			// Try common extensions without inventing a missing issue for each
 			// fallback; qualify the concrete .Site.Data reference once.
 			found := false
+			removed := ""
 			issueStart := len(rp.supportIssues)
 			for _, ext := range []string{".yaml", ".yml", ".json", ".toml"} {
 				dataPath := filepath.Join(rp.root, "data", match[1]+ext)
+				if removed == "" && rp.removedPaths.lookup(dataPath) != "" {
+					removed = dataPath
+				}
 				if target, ok := rp.supportingFile(dataPath, rp.root, ".Site.Data."+match[1], false); ok {
 					dataFiles = append(dataFiles, target)
 					found = true
 					break
 				}
+			}
+			if !found && removed != "" {
+				recordMissing(removed)
 			}
 			if !found && len(rp.supportIssues) == issueStart {
 				rp.noteSupportIssue("reusable_support_missing", ".Site.Data."+match[1])
@@ -1060,7 +1104,7 @@ func (rp *ReusablePatterns) parseShortcodeDataRefs(shortcodePath string) []strin
 		}
 	}
 
-	return dataFiles
+	return dataFiles, missing
 }
 
 // mostRecentFile returns git info for the most recently modified file in the list.
@@ -1129,34 +1173,42 @@ func (rp *ReusablePatterns) buildDirCache(dir string) {
 			return nil
 		}
 
-		base := strings.TrimSuffix(d.Name(), ext)
-		rel, relErr := filepath.Rel(cleanDir, path)
-		if relErr == nil {
-			relNoExt := strings.TrimSuffix(rel, ext)
-			rp.storePath(relNoExt, path)
-		}
-		rp.storePath(base, path)
-
-		if base == "index" {
-			parent := filepath.Base(filepath.Dir(path))
-			if parent != "" && parent != "." {
-				rp.storePath(parent, path)
-			}
-		}
+		legacyPaths(rp.filePaths).add(cleanDir, path, ext)
 		return nil
 	})
 }
 
+// legacyPaths indexes both existing files and removed review candidates
+// under the same relative names, basenames and parent aliases for index files.
+type legacyPaths map[string]string
+
+func (cache legacyPaths) add(cleanDir, path, ext string) {
+	base := strings.TrimSuffix(filepath.Base(path), ext)
+	rel, relErr := filepath.Rel(cleanDir, path)
+	if relErr == nil {
+		relNoExt := strings.TrimSuffix(rel, ext)
+		cache.storePath(relNoExt, path)
+	}
+	cache.storePath(base, path)
+
+	if base == "index" {
+		parent := filepath.Base(filepath.Dir(path))
+		if parent != "" && parent != "." {
+			cache.storePath(parent, path)
+		}
+	}
+}
+
 // storePath records one cache key, first writer wins.
-func (rp *ReusablePatterns) storePath(key, path string) {
+func (cache legacyPaths) storePath(key, path string) {
 	if key == "" {
 		return
 	}
 	key = strings.TrimPrefix(key, "./")
 	key = strings.TrimPrefix(key, "/")
 	key = filepath.ToSlash(key)
-	if _, exists := rp.filePaths[key]; !exists {
-		rp.filePaths[key] = filepath.Clean(path)
+	if _, exists := cache[key]; !exists {
+		cache[key] = filepath.Clean(path)
 	}
 }
 

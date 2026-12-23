@@ -77,6 +77,8 @@
             ]
           },
           "age_evidence": {
+            "own_age_is_lower_bound": false,
+            "age_is_lower_bound": false,
             "own_last_change": "2026-05-30T12:00:00Z",
             "own_age_days": 1,
             "own_is_stale": false,
@@ -109,6 +111,8 @@
           "start_line": 1,
           "end_line": 3,
           "age_evidence": {
+            "own_age_is_lower_bound": true,
+            "age_is_lower_bound": true,
             "own_last_change": "2024-01-15T09:00:00Z",
             "own_age_days": 867,
             "own_is_stale": true,
@@ -140,6 +144,8 @@
           "start_line": 8,
           "end_line": 9,
           "age_evidence": {
+            "own_age_is_lower_bound": true,
+            "age_is_lower_bound": true,
             "own_last_change": "2024-01-15T09:00:00Z",
             "own_age_days": 867,
             "own_is_stale": true,

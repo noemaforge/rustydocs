@@ -135,11 +135,35 @@ type JSONSource struct {
 
 // JSONDependency retains an original reference occurrence and its supporting-file IDs.
 type JSONDependency struct {
-	Reference   string   `json:"reference"`
-	Line        int      `json:"line"`
-	Column      int      `json:"column"`
-	Status      string   `json:"status"`
-	ReusableIDs []string `json:"reusable_ids"`
+	missingPaths []string
+	Reference    string   `json:"reference"`
+	Line         int      `json:"line"`
+	Column       int      `json:"column"`
+	Status       string   `json:"status"`
+	ReusableIDs  []string `json:"reusable_ids"`
+}
+
+// rootEvidence combines all sources tied for the latest timestamp.
+// A known non-root rules out a lower bound even if another source is unknown.
+type rootEvidence struct{ seen, unknown, nonRoot bool }
+
+func (e *rootEvidence) add(results *analyzer.Results, repo *string, hash string) {
+	if repo == nil || hash == "" || results.RootCommits[*repo] == nil {
+		e.unknown = true
+		return
+	}
+	e.seen = true
+	if !results.RootCommits[*repo][hash] {
+		e.nonRoot = true
+	}
+}
+
+func (e rootEvidence) bound() *bool {
+	if !e.seen || (e.unknown && !e.nonRoot) {
+		return nil
+	}
+	bound := !e.nonRoot
+	return &bound
 }
 
 // JSONSection separates owned content, effective evidence and dependency fingerprints.
@@ -149,6 +173,8 @@ type JSONSection struct {
 	HeadingPath           []string         `json:"heading_path"`
 	StartLine             int              `json:"start_line"`
 	EndLine               int              `json:"end_line"`
+	OwnAgeIsLowerBound    *bool            `json:"own_age_is_lower_bound"`
+	AgeIsLowerBound       *bool            `json:"age_is_lower_bound"`
 	OwnLastChange         JSONChange       `json:"own_last_change"`
 	EffectiveLastChange   JSONChange       `json:"effective_last_change"`
 	AgeDays               *int             `json:"age_days"`
@@ -490,11 +516,13 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 				FreshnessSources: []JSONSource{}, Dependencies: []JSONDependency{},
 				JSONFreshnessAttribution: &JSONFreshnessAttribution{},
 			}
+			var ownRoots, effectiveRoots rootEvidence
 			ownDate := s.LastUpdated()
 			authors, commits := []string{}, []string{}
 			if ownDate != nil {
 				for _, line := range s.Lines {
 					if line.Timestamp.Equal(*ownDate) {
+						ownRoots.add(results, loc.RepositoryID, line.CommitHash)
 						authors = append(authors, line.Author)
 						commits = append(commits, line.CommitHash)
 					}
@@ -503,12 +531,14 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			js.OwnLastChange = change(ownDate, authors, commits)
 			ownAge, ownStale, _ := classification(ownDate, now, cfg)
 			js.OwnAgeDays = ownAge
+			js.OwnAgeIsLowerBound = ownRoots.bound()
 			if ownAge != nil {
 				js.OwnIsStale = &ownStale
 			}
 			effective := s.DisplayDate()
 			js.EffectiveLastChange = change(effective, nil, nil)
 			if ownDate != nil && effective != nil && ownDate.Equal(*effective) {
+				effectiveRoots = ownRoots
 				js.FreshnessSources = append(js.FreshnessSources, JSONSource{Kind: "own"})
 				js.EffectiveLastChange.Authors = append(js.EffectiveLastChange.Authors, authors...)
 				js.EffectiveLastChange.Commits = append(js.EffectiveLastChange.Commits, commits...)
@@ -517,7 +547,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			sourceSeen := map[string]bool{}
 			dependencyGapBeyondUnresolved := false
 			for _, d := range s.Dependencies {
-				jd := JSONDependency{Reference: d.Reference, Line: d.Line, Column: d.Column, Status: d.Status, ReusableIDs: []string{}}
+				jd := JSONDependency{missingPaths: d.MissingPaths, Reference: d.Reference, Line: d.Line, Column: d.Column, Status: d.Status, ReusableIDs: []string{}}
 				// Deliberately skipped components and aliases have no expected evidence.
 				if d.Status != "skipped" || len(d.Files) > 0 || len(d.Issues) > 0 {
 					gap := d.Status != "resolved" || len(d.Files) == 0 || len(d.Issues) > 0
@@ -561,6 +591,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 						addDiagnostic("reusable_revision_unverified", message, depLoc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
 					}
 					if dep.Info != nil && effective != nil && dep.Info.LastModified.Equal(*effective) && !sourceSeen[id] {
+						effectiveRoots.add(results, depLoc.RepositoryID, dep.Info.LastCommit)
 						sourceSeen[id] = true
 						js.FreshnessSources = append(js.FreshnessSources, JSONSource{Kind: "reusable", ReusableID: &id})
 						js.EffectiveLastChange.Authors = append(js.EffectiveLastChange.Authors, dep.Info.LastAuthor)
@@ -601,6 +632,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 				}
 				return *a.ReusableID < *b.ReusableID
 			})
+			js.AgeIsLowerBound = effectiveRoots.bound()
 			js.AgeDays, js.IsStale, js.Level = classification(effective, now, cfg)
 			js.MadeFreshByReusables = ownStale && !js.IsStale && js.AgeDays != nil && len(sourceSeen) > 0 &&
 				!jf.ownHistoryPartial && !f.HistoryMissing && !js.DependencyEvidenceIncomplete

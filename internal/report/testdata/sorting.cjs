@@ -14,7 +14,7 @@ const tables = Array.from(html.matchAll(/<table class="sections-table[^"]*">([\s
       getAttribute(name) {return attributes.get(name);}, setAttribute(name,value) {attributes.set(name,value);}, removeAttribute(name) {attributes.delete(name);}, button };
   });
   const bodyMarkup = markup.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
-  const rows = Array.from(bodyMarkup.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g), match => ({ cells:Array.from(match[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g), cell => ({textContent:text(cell[1])})) }));
+  const rows = Array.from(bodyMarkup.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g), match => ({ cells:Array.from(match[1].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g), cell => ({textContent:text(cell[2]),dataset:{days:cell[1].match(/data-days="([^"]+)"/)?.[1]}})) }));
   const body = { rows, appendChild(row) {this.rows.splice(this.rows.indexOf(row),1);this.rows.push(row);} };
   return { headers, tBodies:[body], querySelectorAll(selector) {assert.equal(selector,'thead th');return headers;} };
 });
@@ -24,13 +24,17 @@ vm.runInNewContext(script, {document:{querySelectorAll(selector) {if(selector===
 const values = (table,column) => table.tBodies[0].rows.map(row=>row.cells[column].textContent);
 const another = tables.find(table=>values(table,1).includes('Zebra'));
 assert.ok(another);
+// Exercise the lower-bound label in a column alongside exact ages.
+const bound = another.tBodies[0].rows.find(row=>row.cells[3].textContent==='200').cells[3];
+bound.dataset.days = '200';
+bound.textContent = 'at least 200 days';
 const untouched = tables.filter(table=>table!==another).map(table=>values(table,0));
 another.headers[0].button.click();assert.deepEqual(values(another,0),['2','3','10']);
 another.headers[0].button.click();assert.deepEqual(values(another,0),['10','3','2']);
 another.headers[1].button.click();assert.deepEqual(values(another,1),['apple','Beta','Zebra']);
-another.headers[2].button.click();assert.deepEqual(values(another,3),['400','200','100']);
-another.headers[2].button.click();assert.deepEqual(values(another,3),['100','200','400']);
-another.headers[3].button.click();assert.deepEqual(values(another,3),['100','200','400']);
+another.headers[2].button.click();assert.deepEqual(values(another,3),['400','at least 200 days','100']);
+another.headers[2].button.click();assert.deepEqual(values(another,3),['100','at least 200 days','400']);
+another.headers[3].button.click();assert.deepEqual(values(another,3),['100','at least 200 days','400']);
 another.headers[4].button.click();assert.deepEqual(values(another,4),['10','9','Alpha']);
 another.headers[4].button.click();assert.deepEqual(values(another,4),['Alpha','9','10']);
 assert.deepEqual(tables.filter(table=>table!==another).map(table=>values(table,0)),untouched,'sorting affects only owning table');

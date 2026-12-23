@@ -26,11 +26,12 @@ type SnippetImpactEvidence struct {
 // ChangedSnippet carries head usage for a current path and merge-base usage
 // for a removed path. An absent side has no observed consumers.
 type ChangedSnippet struct {
-	Path    string         `json:"path"`
-	OldPath string         `json:"old_path,omitempty"`
-	Status  string         `json:"status"`
-	Head    *ReusableUsage `json:"head,omitempty"`
-	Base    *ReusableUsage `json:"base,omitempty"`
+	BrokenConsumers []ReusableConsumer `json:"broken_consumers"`
+	Path            string             `json:"path"`
+	OldPath         string             `json:"old_path,omitempty"`
+	Status          string             `json:"status"`
+	Head            *ReusableUsage     `json:"head,omitempty"`
+	Base            *ReusableUsage     `json:"base,omitempty"`
 }
 
 // BuildSnippetImpact joins diff paths against each side's root repository by
@@ -53,10 +54,19 @@ func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, h
 		case "added", "modified":
 			entry.Head = headPaths[change.Path]
 		}
-		if impact.Base == nil && (change.Status == "deleted" || change.Status == "renamed") {
-			impact.Base = &SnippetImpactEvidence{Revision: baseRevision, Coverage: impactCoverage(base)}
+		if change.Status == "deleted" || change.Status == "renamed" {
+			if head != nil && head.rootRepository != "" && head.Coverage.Status != "unavailable" {
+				old := change.Path
+				if change.Status == "renamed" {
+					old = change.OldPath
+				}
+				entry.BrokenConsumers = nonnil(head.missing[old])
+			}
+			if impact.Base == nil {
+				impact.Base = &SnippetImpactEvidence{Revision: baseRevision, Coverage: impactCoverage(base)}
+			}
 		}
-		if entry.Head != nil || entry.Base != nil {
+		if entry.Head != nil || entry.Base != nil || len(entry.BrokenConsumers) > 0 {
 			impact.Snippets = append(impact.Snippets, entry)
 		}
 	}
@@ -129,6 +139,15 @@ func WriteSnippetImpactMarkdown(w io.Writer, impact *SnippetImpact) error {
 			writeUsageMarkdown(&sb, "Head", snippet.Head, impact.Head.Coverage)
 		}
 		if snippet.Status == "deleted" || snippet.Status == "renamed" {
+			switch {
+			case snippet.BrokenConsumers == nil:
+				sb.WriteString("**Broken consumers at head** · Lookup unavailable.\n\n")
+			case len(snippet.BrokenConsumers) == 0:
+				sb.WriteString("**Broken consumers at head** · None found.\n\n")
+			default:
+				sb.WriteString("**Broken consumers at head** · Still referencing the old path.\n\n")
+				writeConsumers(&sb, snippet.BrokenConsumers)
+			}
 			writeUsageMarkdown(&sb, "Merge base", snippet.Base, impact.Base.Coverage)
 		}
 	}
@@ -146,8 +165,12 @@ func writeUsageMarkdown(sb *strings.Builder, label string, usage *ReusableUsage,
 		return
 	}
 	fmt.Fprintf(sb, "**%s** · Consuming pages **%d**, consuming sections **%d**\n\n", label, usage.PageCount, usage.SectionCount)
+	writeConsumers(sb, usage.Consumers)
+}
+
+func writeConsumers(sb *strings.Builder, consumers []ReusableConsumer) {
 	sb.WriteString("| Page | Section | Reference locations |\n|---|---|---|\n")
-	for _, consumer := range usage.Consumers {
+	for _, consumer := range consumers {
 		heading := consumer.Title
 		if len(consumer.HeadingPath) > 0 {
 			heading = strings.Join(consumer.HeadingPath, " / ")

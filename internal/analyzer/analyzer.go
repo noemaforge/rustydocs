@@ -105,6 +105,7 @@ type Results struct {
 	ToolVersion   string
 	BuildRevision string
 	Repositories  []Repository
+	RootCommits   map[string]map[string]bool // repository ID -> reachable root hashes
 	Locations     map[string]Location
 	Diagnostics   []Diagnostic
 
@@ -665,10 +666,11 @@ func analyzeFile(filePath string, cfg *config.Config, baseDir string, cache *git
 
 // analyzeFileAt analyzes one file against the shared scan instant and Git cache.
 func analyzeFileAt(filePath string, cfg *config.Config, baseDir string, cache *git.FileInfoCache, now time.Time) (FileAnalysis, error) {
-	return analyzeFileMode(filePath, cfg, baseDir, cache, now, false, false)
+	return analyzeFileMode(filePath, cfg, baseDir, cache, now, false, nil)
 }
 
-func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache *git.FileInfoCache, now time.Time, review, dependenciesOnly bool) (FileAnalysis, error) {
+func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache *git.FileInfoCache, now time.Time, review bool, removedPaths *parser.RemovedPaths) (FileAnalysis, error) {
+	dependenciesOnly := removedPaths != nil
 	thresholdDate := now.Add(-time.Duration(cfg.ThresholdDays) * 24 * time.Hour)
 
 	// Get file-level info
@@ -729,6 +731,7 @@ func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache 
 	// roots happen to be set, so a Mintlify root resolves snippet paths and a
 	// Hugo root traces shortcodes (#7).
 	rp, err := parser.NewReusablePatternsFor(parser.ReusableConfig{
+		RemovedPaths: removedPaths,
 		Patterns:     cfg.Reusables.Patterns,
 		Extensions:   cfg.Reusables.Extensions,
 		ReusablesDir: reusablesDir,
@@ -988,26 +991,46 @@ func Analyze(cfg *config.Config) (*Results, error) {
 
 // AnalyzeWithProgress runs analysis with progress reporting.
 func AnalyzeWithProgress(cfg *config.Config, progress ProgressWriter) (*Results, error) {
-	return analyzeSelected(cfg, progress, nil, "", nowFunc(), false)
+	return analyzeSelected(cfg, progress, nil, "", nowFunc(), nil)
 }
 
 // AnalyzeSelected analyzes only the absolute paths in files. An empty slice
 // is an intentionally empty selection; nil is reserved for ordinary scans.
 func AnalyzeSelected(cfg *config.Config, files []string) (*Results, error) {
-	return analyzeSelected(cfg, nil, selectedPaths(files), "", nowFunc(), false)
+	return analyzeSelected(cfg, nil, selectedPaths(files), "", nowFunc(), nil)
 }
 
 // AnalyzeReviewAt captures repository context relative to a pinned review root.
 // Both sides of a comparison use one analysis time. An empty selection does
 // not require a content directory in the snapshot.
 func AnalyzeReviewAt(cfg *config.Config, files []string, root string, analysisTime time.Time) (*Results, error) {
-	return analyzeSelected(cfg, nil, selectedPaths(files), root, analysisTime, false)
+	return analyzeSelected(cfg, nil, selectedPaths(files), root, analysisTime, nil)
 }
 
 // AnalyzeReviewDependencies finds consumers across the configured pinned tree
 // using the review parser and resolver, without blaming the consuming pages.
-func AnalyzeReviewDependencies(cfg *config.Config, root string, at time.Time) (*Results, error) {
-	return analyzeSelected(cfg, nil, nil, root, at, true)
+func AnalyzeReviewDependencies(cfg *config.Config, root string, at time.Time, changes []git.ReviewFile) (*Results, error) {
+	// A non-nil map selects the dependency-only scan even at the merge base,
+	// where no old targets need to be matched.
+	removed := make(map[string]string)
+	for _, change := range changes {
+		var old string
+		switch change.Status {
+		case "deleted":
+			old = change.Path
+		case "renamed":
+			old = change.OldPath
+		default:
+			continue
+		}
+		removed[filepath.Join(root, filepath.FromSlash(old))] = old
+	}
+	dir := cfg.Reusables.Dir
+	if dir == "" {
+		dir = cfg.ReusablesDir
+	}
+	index := parser.NewRemovedPaths(removed, cfg.ProjectRoot, dir, cfg.Reusables.Extensions)
+	return analyzeSelected(cfg, nil, nil, root, at, index)
 }
 
 func selectedPaths(files []string) map[string]bool {
@@ -1064,7 +1087,8 @@ func ReviewOmittedPaths(cfg *config.Config, root string, entries []git.OmittedEn
 	return count
 }
 
-func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, reviewRoot string, analysisTime time.Time, dependenciesOnly bool) (*Results, error) {
+func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[string]bool, reviewRoot string, analysisTime time.Time, removedPaths *parser.RemovedPaths) (*Results, error) {
+	dependenciesOnly := removedPaths != nil
 	if cfg.ContentDir == "" {
 		return nil, os.ErrInvalid
 	}
@@ -1274,7 +1298,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 	for i := 0; i < workers; i++ {
 		wg.Go(func() {
 			for idx := range fileChan {
-				fa, ferr := analyzeFileMode(mdFiles[idx], cfg, baseDir, fileInfoCache, analysisTime, review, dependenciesOnly)
+				fa, ferr := analyzeFileMode(mdFiles[idx], cfg, baseDir, fileInfoCache, analysisTime, review, removedPaths)
 				if ferr != nil {
 					firstErrM.Lock()
 					if firstErr == nil {
@@ -1377,6 +1401,6 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		unresolvedReusables: unresolved,
 		unresolvedRefs:      unresolvedRefs,
 	}
-	results.captureContext(baseDir, review, reviewRoot)
+	results.captureContext(baseDir, review, reviewRoot, !dependenciesOnly)
 	return results, nil
 }

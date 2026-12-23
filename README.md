@@ -196,7 +196,10 @@ can affect an untouched page. Its consumers appear in the separate impact list,
 with locations tied to the revision that supplied the evidence.
 
 Review checks the configured content tree for references. It uses the merge base
-for deleted snippets and the old paths of renames. Exclusions still apply, and
+to list previous consumers of deleted or renamed snippets. For those changes,
+`broken_consumers` lists only head sections that still reference the missing
+path. It includes newly added pages and leaves out pages the PR fixed.
+Exclusions still apply, and
 unresolved references can make coverage incomplete. Use `--snippet-impact=false`
 to skip this additional scan.
 
@@ -692,6 +695,9 @@ Schema `2.0` exports every analyzed section, including fresh and unknown section
 with portable file/repository IDs, content fingerprints, own and effective change
 evidence, snippet dependencies, repository revision/dirty/shallow context, effective
 configuration, diagnostics and coverage counters. Unknown dates and ages are null.
+When the latest change dates to the start of Git history, Markdown and HTML
+show “at least N days”. JSON marks these ages with `own_age_is_lower_bound`
+for the section text and `age_is_lower_bound` for the age including snippets.
 Files group sections and have no age or last-updated score.
 
 See the [JSON v2 contract and migration guide](docs/json-v2.md) and

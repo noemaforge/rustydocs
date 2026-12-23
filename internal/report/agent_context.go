@@ -151,6 +151,8 @@ type AgentTouch struct {
 // AgentAgeEvidence separates the section's own prose from the effective
 // date that supporting snippets can supply. Null means unknown, not fresh.
 type AgentAgeEvidence struct {
+	OwnAgeIsLowerBound           *bool         `json:"own_age_is_lower_bound"`
+	AgeIsLowerBound              *bool         `json:"age_is_lower_bound"`
 	OwnLastChange                *time.Time    `json:"own_last_change"`
 	OwnAgeDays                   *int          `json:"own_age_days"`
 	OwnIsStale                   *bool         `json:"own_is_stale"`
@@ -237,11 +239,12 @@ type AgentImpactCoverage struct {
 
 // AgentSnippet is a changed supporting file with consumers on either side.
 type AgentSnippet struct {
-	Path    string             `json:"path"`
-	OldPath string             `json:"old_path,omitempty"`
-	Status  string             `json:"status"`
-	Head    *AgentSnippetUsage `json:"head"`
-	Base    *AgentSnippetUsage `json:"base"`
+	BrokenConsumers []AgentConsumer    `json:"broken_consumers"`
+	Path            string             `json:"path"`
+	OldPath         string             `json:"old_path,omitempty"`
+	Status          string             `json:"status"`
+	Head            *AgentSnippetUsage `json:"head"`
+	Base            *AgentSnippetUsage `json:"base"`
 }
 
 // AgentSnippetUsage counts distinct consuming pages and sections.
@@ -853,6 +856,7 @@ func agentSection(js JSONSection, reusablePaths map[string]string) AgentSection 
 	section := AgentSection{
 		ID: js.ID, Title: js.Title, HeadingPath: nonnil(js.HeadingPath), StartLine: js.StartLine, EndLine: js.EndLine,
 		AgeEvidence: AgentAgeEvidence{
+			OwnAgeIsLowerBound: js.OwnAgeIsLowerBound, AgeIsLowerBound: js.AgeIsLowerBound,
 			OwnLastChange: js.OwnLastChange.Date, EffectiveLastChange: js.EffectiveLastChange.Date,
 			EffectiveAgeDays: js.AgeDays, EffectiveIsStale: js.IsStale, FreshnessSources: []AgentSource{},
 		},
@@ -943,7 +947,7 @@ func agentSnippetImpact(impact *SnippetImpact, skipped string) *AgentSnippetImpa
 		}
 	}
 	for _, s := range impact.Snippets {
-		out.Snippets = append(out.Snippets, AgentSnippet{Path: s.Path, OldPath: s.OldPath, Status: s.Status, Head: agentUsage(s.Head), Base: agentUsage(s.Base)})
+		out.Snippets = append(out.Snippets, AgentSnippet{BrokenConsumers: agentConsumers(s.BrokenConsumers), Path: s.Path, OldPath: s.OldPath, Status: s.Status, Head: agentUsage(s.Head), Base: agentUsage(s.Base)})
 	}
 	return out
 }
@@ -960,9 +964,16 @@ func agentUsage(usage *ReusableUsage) *AgentSnippetUsage {
 	if usage == nil {
 		return nil
 	}
-	out := &AgentSnippetUsage{PageCount: usage.PageCount, SectionCount: usage.SectionCount, Consumers: []AgentConsumer{}}
-	for _, c := range usage.Consumers {
-		out.Consumers = append(out.Consumers, AgentConsumer{
+	return &AgentSnippetUsage{PageCount: usage.PageCount, SectionCount: usage.SectionCount, Consumers: agentConsumers(nonnil(usage.Consumers))}
+}
+
+func agentConsumers(consumers []ReusableConsumer) []AgentConsumer {
+	if consumers == nil {
+		return nil
+	}
+	out := make([]AgentConsumer, 0, len(consumers))
+	for _, c := range consumers {
+		out = append(out, AgentConsumer{
 			Path: c.Path, SectionID: c.SectionID, Title: c.Title, HeadingPath: nonnil(c.HeadingPath),
 			StartLine: c.StartLine, References: nonnil(c.References),
 		})

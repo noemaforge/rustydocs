@@ -113,9 +113,10 @@ func (r *Results) SupportingFileAtRevision(path string) (present, known bool) {
 
 // captureContext snapshots repository metadata at analysis time. Export never
 // re-queries Git or rereads content, so later checkout changes cannot alter it.
-func (r *Results) captureContext(baseDir string, review bool, reviewRoot string) {
+func (r *Results) captureContext(baseDir string, review bool, reviewRoot string, captureRoots bool) {
 	r.Locations = map[string]Location{}
 	r.Repositories = []Repository{}
+	r.RootCommits = make(map[string]map[string]bool)
 	r.uncommittedPaths = map[string]bool{}
 	r.supportAtRevision = map[string]bool{}
 	baseDir = physicalPath(baseDir)
@@ -199,6 +200,17 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string)
 				repo.Shallow = &shallow
 			} else {
 				repo.Status = "partial"
+			}
+			// A shallow boundary looks like a parentless commit to rev-list.
+			if captureRoots && repo.Revision != nil && repo.Shallow != nil && !*repo.Shallow {
+				if roots, ok := gitOutput(root, review, "rev-list", "--max-parents=0", *repo.Revision); ok {
+					for _, hash := range strings.Fields(roots) {
+						if r.RootCommits[id] == nil {
+							r.RootCommits[id] = make(map[string]bool)
+						}
+						r.RootCommits[id][hash] = true
+					}
+				}
 			}
 			repositoriesByRoot[root] = repo
 			r.Repositories = append(r.Repositories, repo)
