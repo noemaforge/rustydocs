@@ -163,6 +163,13 @@ func TestSnippetImpactUsesExactPathsAtRelevantRevisions(t *testing.T) {
 		got[2].Base.ReusableID != "old" || got[2].Head.ReusableID != "new" {
 		t.Fatalf("impact = %+v", impact)
 	}
+	if got := impact.Snippets[0].BrokenConsumers; got == nil || len(got) != 0 {
+		t.Fatalf("expected empty lookup, got %#v", got)
+	}
+	unavailable := BuildSnippetImpact(changes, nil, base, "head-rev", "merge-base-rev")
+	if unavailable.Snippets[0].BrokenConsumers != nil {
+		t.Fatal("missing head scan should give null")
+	}
 	var md bytes.Buffer
 	if err := WriteSnippetImpactMarkdown(&md, impact); err != nil {
 		t.Fatal(err)

@@ -26,6 +26,7 @@ type DependencyIndex struct {
 	Reusables []ReusableUsage    `json:"reusables"`
 
 	rootRepository string
+	missing        map[string][]ReusableConsumer
 }
 
 // MarkOmittedTreeEntries records entries within the configured content scope
@@ -78,6 +79,7 @@ func NewDependencyIndex(scan JSONReport) *DependencyIndex {
 			JSONCoverage: scan.Coverage,
 		},
 		Reusables: []ReusableUsage{},
+		missing:   map[string][]ReusableConsumer{},
 	}
 	for _, repo := range scan.Repositories {
 		if repo.Path == "." {
@@ -96,6 +98,7 @@ func NewDependencyIndex(scan JSONReport) *DependencyIndex {
 	for _, file := range scan.Files {
 		for _, section := range file.Sections {
 			locations := map[string][]ReferenceLocation{}
+			missing := map[string][]ReferenceLocation{}
 			for _, dependency := range section.Dependencies {
 				loc := ReferenceLocation{Line: dependency.Line, Column: dependency.Column}
 				missingSupport := dependency.Status == "resolved" && len(dependency.ReusableIDs) == 0
@@ -105,6 +108,9 @@ func NewDependencyIndex(scan JSONReport) *DependencyIndex {
 						continue
 					}
 					locations[id] = append(locations[id], loc)
+				}
+				for _, path := range dependency.missingPaths {
+					missing[path] = append(missing[path], loc)
 				}
 				switch {
 				case dependency.Status == "unresolved":
@@ -122,14 +128,10 @@ func NewDependencyIndex(scan JSONReport) *DependencyIndex {
 					usage = &ReusableUsage{ReusableID: id, RepositoryID: reusable.RepositoryID, Path: reusable.Name}
 					usageByID[id] = usage
 				}
-				slices.SortFunc(refs, func(a, b ReferenceLocation) int {
-					return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
-				})
-				usage.Consumers = append(usage.Consumers, ReusableConsumer{
-					FileID: file.ID, RepositoryID: file.RepositoryID, Path: file.Path,
-					SectionID: section.ID, Title: section.Title, HeadingPath: nonnil(section.HeadingPath),
-					StartLine: section.StartLine, References: slices.Compact(refs),
-				})
+				usage.Consumers = append(usage.Consumers, sectionConsumer(file, section, refs))
+			}
+			for path, refs := range missing {
+				index.missing[path] = append(index.missing[path], sectionConsumer(file, section, refs))
 			}
 		}
 	}
@@ -141,16 +143,16 @@ func NewDependencyIndex(scan JSONReport) *DependencyIndex {
 		}
 		usage.PageCount = len(pages)
 		usage.SectionCount = len(usage.Consumers)
-		slices.SortFunc(usage.Consumers, func(a, b ReusableConsumer) int {
-			return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(optionalID(a.RepositoryID), optionalID(b.RepositoryID)),
-				cmp.Compare(a.StartLine, b.StartLine), cmp.Compare(a.SectionID, b.SectionID))
-		})
+		sortConsumers(usage.Consumers)
 		index.Reusables = append(index.Reusables, *usage)
 	}
 	slices.SortFunc(index.Reusables, func(a, b ReusableUsage) int {
 		return cmp.Or(cmp.Compare(b.PageCount, a.PageCount), cmp.Compare(b.SectionCount, a.SectionCount),
 			cmp.Compare(a.Path, b.Path), cmp.Compare(a.ReusableID, b.ReusableID))
 	})
+	for _, consumers := range index.missing {
+		sortConsumers(consumers)
+	}
 	index.Coverage.qualify(scan)
 	return index
 }
@@ -226,4 +228,22 @@ func coverageDescription(c DependencyCoverage) string {
 		text += " " + strings.Join(c.Limitations, " ")
 	}
 	return text
+}
+
+func sectionConsumer(file JSONFile, section JSONSection, refs []ReferenceLocation) ReusableConsumer {
+	slices.SortFunc(refs, func(a, b ReferenceLocation) int {
+		return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
+	})
+	return ReusableConsumer{
+		FileID: file.ID, RepositoryID: file.RepositoryID, Path: file.Path,
+		SectionID: section.ID, Title: section.Title, HeadingPath: nonnil(section.HeadingPath),
+		StartLine: section.StartLine, References: slices.Compact(refs),
+	}
+}
+
+func sortConsumers(consumers []ReusableConsumer) {
+	slices.SortFunc(consumers, func(a, b ReusableConsumer) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(optionalID(a.RepositoryID), optionalID(b.RepositoryID)),
+			cmp.Compare(a.StartLine, b.StartLine), cmp.Compare(a.SectionID, b.SectionID))
+	})
 }

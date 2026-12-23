@@ -5,10 +5,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/noemaforge/rustydocs/internal/config"
 	"github.com/noemaforge/rustydocs/internal/git"
 )
 
@@ -20,6 +23,7 @@ type Dependency struct {
 	Status       string
 	Files        []DependencyFile
 	Issues       []SupportIssue
+	MissingPaths []string // repository-relative targets, only for review dependency scans
 }
 
 // DependencyFile retains one supporting file, its Git evidence and working-tree hash.
@@ -65,6 +69,44 @@ func maskImportDeclarations(content string, decls []importDeclaration) (string, 
 	return string(masked), ignored
 }
 
+// reviewComments ignores comment delimiters shown inside code examples.
+// Work in original byte offsets so a live tag after a comment keeps its column.
+func reviewComments(src string, fences, inline [][2]int, mdx bool) [][2]int {
+	var spans [][2]int
+	text := &jsText{src: src}
+	for i := 0; i < len(src); {
+		if src[i] != '<' && src[i] != '{' {
+			i++
+			continue
+		}
+		if end, ok := spanEnd(fences, i); ok {
+			i = end
+			continue
+		}
+		if end, ok := spanEnd(inline, i); ok {
+			i = end
+			continue
+		}
+		end := i
+		if strings.HasPrefix(src[i:], "<!--") {
+			if n := strings.Index(src[i+4:], "-->"); n >= 0 {
+				end = i + 4 + n + 3
+			} else {
+				end = len(src)
+			}
+		} else if mdx && src[i] == '{' {
+			end, _ = mdxCommentEnd(src, i, text)
+		}
+		if end > i {
+			spans = append(spans, [2]int{i, end})
+			i = end
+		} else {
+			i++
+		}
+	}
+	return spans
+}
+
 // enrichChunks attaches heading identities, own-content hashes and located references.
 // page is original as MDX reads it, read when rp has an import map.
 //
@@ -79,9 +121,18 @@ func enrichChunks(chunks []Chunk, original string, page mdxReading, rp *Reusable
 	}
 	ownLines := strings.Split(own, "\n")
 	referenceContent := own
-	if rp != nil && (rp.capabilities.MaskFencedChunking || rp.capabilities.SkipFencedCaptures) {
+	if rp != nil && (rp.removedPaths != nil || rp.capabilities.MaskFencedChunking || rp.capabilities.SkipFencedCaptures) {
 		masked := []byte(referenceContent)
-		for _, span := range fencedSpansFor(referenceContent, page.fenceRules(rp.importMap)) {
+		fences := fencedSpansFor(referenceContent, page.fenceRules(rp.importMap))
+		spans := fences
+		// Examples cannot establish that a page renders a removed snippet.
+		if rp.removedPaths != nil {
+			inline := legacyInlineCode(referenceContent, fences, 0)
+			comments := reviewComments(referenceContent, fences, inline, rp.importMap)
+			spans = append(spans, inline...)
+			spans = append(spans, comments...)
+		}
+		for _, span := range spans {
 			for i := span[0]; i < span[1]; i++ {
 				if masked[i] != '\n' {
 					masked[i] = ' '
@@ -184,6 +235,103 @@ func findDependencies(content string, startLine int, rp *ReusablePatterns, readF
 	return out
 }
 
+// RemovedPaths indexes old paths once for all pages in the pinned tree.
+// Its keys are absolute candidates. Only repository-relative values leave the parser.
+type RemovedPaths struct {
+	paths   map[string]string
+	layouts []string
+	legacy  legacyPaths
+}
+
+// NewRemovedPaths preserves the lookup order even when a whole directory
+// disappeared. A sorted theme list also handles a deleted theme's last file.
+func NewRemovedPaths(paths map[string]string, root, dir string, extensions []string) *RemovedPaths {
+	r := &RemovedPaths{paths: paths, legacy: make(legacyPaths)}
+	themes := filepath.Join(root, "themes")
+	var names, legacy []string
+	for path := range paths {
+		if root != "" {
+			if rel, ok := relUnder(themes, path); ok {
+				if theme, rest, ok := strings.Cut(rel, "/"); ok && strings.HasPrefix(rest, "layouts/shortcodes/") {
+					names = append(names, theme)
+				}
+			}
+		}
+		if dir != "" && relWithin(dir, path) && slices.Contains(extensions, filepath.Ext(path)) {
+			legacy = append(legacy, path)
+		}
+	}
+	sort.Strings(names)
+	r.layouts = []string{filepath.Join(root, "layouts")}
+	for _, theme := range slices.Compact(names) {
+		r.layouts = append(r.layouts, filepath.Join(themes, theme, "layouts"))
+	}
+	// WalkDir visits a directory's children before its next sibling.
+	slices.SortFunc(legacy, func(a, b string) int {
+		key := func(path string) string { return strings.ReplaceAll(filepath.ToSlash(path), "/", "\x00") }
+		return strings.Compare(key(a), key(b))
+	})
+	for _, path := range legacy {
+		r.legacy.add(dir, path, filepath.Ext(path))
+	}
+	return r
+}
+
+func (r *RemovedPaths) lookup(path string) string {
+	if r == nil {
+		return ""
+	}
+	return r.paths[path]
+}
+
+// missingPath follows resolver precedence when several possible targets
+// disappeared together. Only consider old Git paths, without opening them.
+func (rp *ReusablePatterns) missingPath(ref, source string) string {
+	match := func(base, candidate string) string {
+		if old := rp.removedPaths.lookup(candidate); old != "" && relWithin(base, candidate) {
+			return old
+		}
+		return ""
+	}
+	imported := false
+	if rp.importMap && !rp.fromIncludePattern(ref) {
+		if target, ok := rp.importsFor(source)[ref]; ok {
+			ref = target.missingRef
+			imported = true
+		}
+	}
+	if imported || rp.resolver == config.ResolverPath || rp.capabilities.PathCapturesOnly {
+		for candidate := range rp.directCandidates(ref, source) {
+			if old := match(rp.root, candidate); old != "" {
+				return old
+			}
+		}
+	}
+	if imported || rp.capabilities.PathCapturesOnly {
+		return ""
+	}
+	name := normalizeReusableName(ref)
+	if rp.reusablesDir != "" {
+		for _, stem := range []string{name, filepath.Join(name, "index")} {
+			for _, ext := range rp.extensions {
+				if old := match(rp.reusablesDir, filepath.Join(rp.reusablesDir, stem+ext)); old != "" {
+					return old
+				}
+			}
+		}
+	}
+	if rp.resolver == config.ResolverHugo && rp.root != "" {
+		for _, layouts := range rp.removedPaths.layouts {
+			for _, candidate := range shortcodeCandidates(layouts, name) {
+				if old := match(rp.root, candidate); old != "" {
+					return old
+				}
+			}
+		}
+	}
+	return rp.removedPaths.lookup(rp.removedPaths.legacy[name])
+}
+
 // ResolveDependency uses precisely the existing resolution/freshness strategy.
 func ResolveDependency(d Dependency, source string, rp *ReusablePatterns) Dependency {
 	if rp == nil {
@@ -193,6 +341,8 @@ func ResolveDependency(d Dependency, source string, rp *ReusablePatterns) Depend
 	rp.traceFiles = nil
 	rp.traceRoots = map[string]string{}
 	rp.supportIssues = nil
+	rp.traceMissing = nil
+	d.MissingPaths = nil
 	d.Files = nil
 	d.Issues = nil
 	rp.collectTrace = true
@@ -222,6 +372,12 @@ func ResolveDependency(d Dependency, source string, rp *ReusablePatterns) Depend
 		d.Files = append(d.Files, DependencyFile{Path: path, Info: fi, Fingerprint: Fingerprint(string(data))})
 	}
 	d.Issues = append([]SupportIssue{}, rp.supportIssues...)
+	if status == ResolutionUnresolved && rp.removedPaths != nil && len(rp.removedPaths.paths) > 0 {
+		if old := rp.missingPath(d.Reference, source); old != "" {
+			d.MissingPaths = []string{old}
+		}
+	}
+	d.MissingPaths = append(d.MissingPaths, rp.traceMissing...)
 	if len(d.Issues) > 0 && d.Status == "resolved" {
 		d.Status = "partial"
 	}

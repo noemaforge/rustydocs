@@ -343,11 +343,11 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		fmt.Fprintln(stderr, "Warning: unable to prepare the merge-base comparison")
 	}
 	if indexDependencies {
-		headIndex := scanReviewDependencies(cfg, rv, results.GeneratedAt, stderr)
+		headIndex := scanReviewDependencies(cfg, rv, candidates, results.GeneratedAt, stderr)
 		var baseIndex *report.DependencyIndex
 		if needsBaseImpact {
 			if beforeConfig != nil {
-				baseIndex = scanReviewDependencies(beforeConfig, before, results.GeneratedAt, stderr)
+				baseIndex = scanReviewDependencies(beforeConfig, before, nil, results.GeneratedAt, stderr)
 			} else {
 				fmt.Fprintln(stderr, "Warning: unable to prepare merge-base snippet impact scan")
 			}
@@ -426,8 +426,8 @@ func needsBaseDependencies(changes []git.ReviewFile) bool {
 	return false
 }
 
-func scanReviewDependencies(cfg *config.Config, tree *git.Review, at time.Time, warnings io.Writer) *report.DependencyIndex {
-	results, err := analyzer.AnalyzeReviewDependencies(cfg, tree.Root, at)
+func scanReviewDependencies(cfg *config.Config, tree *git.Review, changes []git.ReviewFile, at time.Time, warnings io.Writer) *report.DependencyIndex {
+	results, err := analyzer.AnalyzeReviewDependencies(cfg, tree.Root, at, changes)
 	if err != nil {
 		fmt.Fprintf(warnings, "Warning: unable to scan snippet consumers at %s\n", tree.Head)
 		return nil

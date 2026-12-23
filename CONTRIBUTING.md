@@ -22,19 +22,40 @@ go build -o rustydocs ./cmd/rustydocs
 Before opening a pull request, run the same checks CI enforces:
 
 ```bash
+go build ./...    # compile all packages
 gofmt -l .        # formatting — must print nothing (run `gofmt -w .` to fix)
 go vet ./...      # vet
 go test ./...     # tests
 ```
 
-CI skips the build/test matrix, lint, and release/container snapshots when a
+CI skips the Ubuntu build, tests, and lint when a
 push or pull request changes only documentation, documentation assets, issue
 forms, or recorded benchmark results. `CHANGELOG.md` is the exception:
-versioning it runs the full matrix so that commit can be tagged. A lightweight
+versioning it runs Linux CI so that commit can be tagged. A lightweight
 change-detection job still runs so required checks can report skipped
 successfully. Embedded assets and test fixtures under `internal/`, plus changes
 under `cmd/` or `scripts/`, always run CI even when the files are Markdown.
 Unknown file types also run CI.
+
+## Release runners
+
+Only a `v*` tag runs the native Linux, Windows, and macOS matrix and the
+GoReleaser snapshot, checksum, Homebrew, and container checks. Publishing
+runs separately on GitHub-hosted Ubuntu after all checks pass.
+
+The macOS job defaults to `macos-latest`. To enable the organization Mac,
+grant this repository access to an isolated runner with the labels
+`self-hosted`, `macOS`, `ARM64`, and `noemaforge-macos-arm64`. Configure
+`RUNNER_STATUS_TOKEN` as an Actions secret with read-only organization
+[Self-hosted runners access](https://docs.github.com/en/rest/actions/self-hosted-runners#list-self-hosted-runners-for-an-organization).
+Keep the runner restricted to trusted release workflows. This repository
+is public, so do not expose a persistent developer machine to PR code.
+
+A hosted Ubuntu job checks availability after verifying the tagged commit.
+Only an online, idle Mac qualifies. Missing credentials, API errors, and
+busy or offline runners select GitHub-hosted macOS. The check cannot reserve
+a runner. If the Mac goes offline after selection, cancel the queued run
+and rerun all jobs to force hosted macOS.
 
 ## Conventions worth knowing
 

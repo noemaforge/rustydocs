@@ -252,6 +252,9 @@ Each touched or untouched section has these fields.
   - `changed_lines`: the file's `changed_lines` clipped to the section,
     without lead or import lines.
 - `age_evidence`:
+  - `own_age_is_lower_bound` and `age_is_lower_bound` qualify the own and
+    effective ages. True means all commits supplying the date are repository
+    roots. Null means the date or root evidence is unavailable.
   - `own_last_change`, `own_age_days`, `own_is_stale`: the newest committed
     change to the section's own lines.
   - `effective_last_change`, `effective_age_days`, `effective_is_stale`: the
@@ -320,6 +323,10 @@ not touch.
   with `path`, `section_id`, `title`, `heading_path`, `start_line` and
   `references` (`line` and byte `column`). Base locations refer to the merge
   base.
+- Each deleted or renamed snippet also has `broken_consumers`, with the same
+  fields as `consumers`. These head sections still reference the missing old
+  path. An empty array means none were found. Null means the head lookup was
+  unavailable or the change was neither a deletion nor a rename.
 
 An unused changed file has no row. Incomplete coverage cannot show that a
 snippet has no consumers.

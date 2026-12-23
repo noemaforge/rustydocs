@@ -71,6 +71,8 @@
             ]
           },
           "age_evidence": {
+            "own_age_is_lower_bound": false,
+            "age_is_lower_bound": false,
             "own_last_change": "2026-05-30T12:00:00Z",
             "own_age_days": 1,
             "own_is_stale": false,

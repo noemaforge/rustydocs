@@ -343,3 +343,173 @@ func assertSnippetOnlyReview(t *testing.T, result report.JSONReport) {
 		t.Fatalf("snippet-only review has regular findings: review=%+v files=%+v", result.Review, result.Files)
 	}
 }
+
+func TestReviewBrokenConsumersAtHead(t *testing.T) {
+	const page = "import Note from '../snippets/note.mdx';\n\n# Setup\n<Note />\n"
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/a.mdx": page, "docs/b.mdx": page,
+		"snippets/note.mdx":   "Removed note\n",
+		"snippets/unused.mdx": "Unused until head\n",
+		"snippets/move.mdx":   "Moved note\n",
+		"docs/updated.mdx":    "# Updated\n<Snippet file=\"move.mdx\" />\n",
+		"docs/still.mdx":      "# Still\n<Snippet file=\"move.mdx\" />\n",
+	})
+	for _, name := range []string{"note", "unused"} {
+		if err := os.Remove(repo.Path("snippets/" + name + ".mdx")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(repo.Path("snippets/move.mdx"), repo.Path("snippets/moved.mdx")); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit(time.Now(), "partial fixes", map[string]string{
+		"docs/a.mdx":       "# Fixed\nSee /snippets/note.mdx\n`<Snippet file=\"note.mdx\" />`\n```mdx\n<Snippet file=\"note.mdx\" />\n```\n",
+		"docs/new.mdx":     page + "<Note />\n{/* <Note /> */}\n<!-- <Note /> -->\n<Snippet file=\"unused.mdx\" />\n",
+		"docs/updated.mdx": "# Updated\n<Snippet file=\"moved.mdx\" />\n",
+	})
+	result, dir := runSnippetReview(t, config)
+	snippets := result.SnippetImpact.Snippets
+	if len(snippets) != 3 {
+		t.Fatalf("unexpected snippets %+v", snippets)
+	}
+	for i, want := range [][]string{{"docs/still.mdx"}, {"docs/b.mdx", "docs/new.mdx"}, {"docs/new.mdx"}} {
+		var got []string
+		for _, c := range snippets[i].BrokenConsumers {
+			got = append(got, c.Path)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s broken consumers %v, want %v", snippets[i].Path, got, want)
+		}
+	}
+	added := snippets[1].BrokenConsumers[1]
+	if added.StartLine != 3 || added.Title != "Setup" || len(added.References) != 2 || added.References[0].Line != 4 || added.References[1].Line != 5 {
+		t.Fatalf("wrong head locations %+v", added)
+	}
+	md, err := os.ReadFile(filepath.Join(dir, "snippet-impact.md"))
+	if err != nil || !bytes.Contains(md, []byte("Broken consumers at head")) || !bytes.Contains(md, []byte("L4:C2, L5:C2")) {
+		t.Fatalf("markdown %v: %s", err, md)
+	}
+	run := runAgentContext(t, "--config", config, "--base", "HEAD^", "--head", "HEAD")
+	if run.err != nil || len(run.doc.SnippetImpact.Snippets) != 3 {
+		t.Fatalf("agent context: %s", run.stdout)
+	}
+	consumers := run.doc.SnippetImpact.Snippets[1].BrokenConsumers
+	if len(consumers) != 2 || consumers[0].Path != "docs/b.mdx" || consumers[1].Path != "docs/new.mdx" {
+		t.Fatalf("agent consumers %+v", consumers)
+	}
+}
+
+func TestReviewBrokenHugoConsumers(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	const theme = "themes/acme/layouts/shortcodes/note.html"
+	files := map[string]string{
+		"hugo.toml":                     "title = \"test\"\n",
+		"docs/a.md":                     "# Heading\n{{< note >}}\n{{< motto >}}\n{{< motto >}}\n",
+		theme:                           "Note\n",
+		"layouts/shortcodes/motto.html": `{{ readFile "data/motto.md" }} {{ partial "banner" . }} {{ .Site.Data.names }} {{ .Site.Data.fallback }}`,
+		"data/motto.md":                 "text\n", "layouts/partials/banner.html": "banner\n", "data/names.yml": "name: old\n",
+		"data/fallback.yaml": "name: primary\n", "data/fallback.json": "{}\n",
+	}
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", files)
+	for _, path := range []string{theme, "data/motto.md", "layouts/partials/banner.html", "data/names.yml", "data/fallback.yaml"} {
+		if err := os.Remove(repo.Path(path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(time.Now(), "remove Hugo inputs", nil)
+	run := runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--profile", "hugo")
+	if run.err != nil || run.doc.SnippetImpact == nil || len(run.doc.SnippetImpact.Snippets) != 5 {
+		t.Fatalf("review: %v %s", run.err, run.stdout)
+	}
+	for _, s := range run.doc.SnippetImpact.Snippets {
+		if s.Path == "data/fallback.yaml" {
+			if s.BrokenConsumers == nil || len(s.BrokenConsumers) != 0 {
+				t.Fatalf("fallback still resolves: %+v", s)
+			}
+			continue
+		}
+		if len(s.BrokenConsumers) != 1 || s.BrokenConsumers[0].Path != "docs/a.md" {
+			t.Fatalf("missing consumer for %s: %+v", s.Path, s)
+		}
+		want := []int{3, 4}
+		if s.Path == theme {
+			want = []int{2}
+		}
+		var lines []int
+		for _, ref := range s.BrokenConsumers[0].References {
+			lines = append(lines, ref.Line)
+		}
+		if !slices.Equal(lines, want) {
+			t.Errorf("%s lines %v, want %v", s.Path, lines, want)
+		}
+	}
+}
+
+func TestReviewCommentedHugoInputs(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	const template = "layouts/shortcodes/note.html"
+	files := map[string]string{
+		"hugo.toml": `title = "test"`,
+		"docs/a.md": "# Note\n{{< note >}}\n",
+		template:    `{{ readFile "data/gone.md" }} {{ partial "gone" . }} {{ .Site.Data.gone }} {{ readFile "data/live.md" }}`,
+	}
+	inputs := []string{"data/gone.md", "layouts/partials/gone.html", "data/gone.json", "data/live.md"}
+	for _, name := range inputs {
+		files[name] = "content\n"
+	}
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", files)
+	for _, name := range inputs {
+		if err := os.Remove(repo.Path(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(time.Now(), "keep only live input", map[string]string{template: `{{/* readFile "data/gone.md" */}}
+{{- /*
+ partial "gone" .
+ .Site.Data.gone
+ */ -}}
+{{ readFile "data/live.md" }}`})
+	run := runAgentContext(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--profile", "hugo")
+	if run.err != nil || run.doc.SnippetImpact == nil || len(run.doc.SnippetImpact.Snippets) != 5 {
+		t.Fatalf("review: %v %s", run.err, run.stdout)
+	}
+	for _, s := range run.doc.SnippetImpact.Snippets {
+		if s.Path == template {
+			continue
+		}
+		want := 0
+		if s.Path == "data/live.md" {
+			want = 1
+		}
+		if s.BrokenConsumers == nil || len(s.BrokenConsumers) != want {
+			t.Errorf("%s: got %+v, want %d broken consumers", s.Path, s.BrokenConsumers, want)
+		}
+	}
+}
+
+func TestReviewBrokenLegacyConsumers(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/page.md":          "# Test\n{{< card >}}\n{{< footer >}}\n",
+		"shared/nested/card.md": "content\n", "shared/components/footer/index.md": "footer\n",
+	})
+	if err := os.WriteFile(config, []byte(`{"profile":"hugo","content_dir":"docs","reusables":{"dir":"shared"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"shared/nested/card.md", "shared/components/footer/index.md"} {
+		if err := os.Remove(repo.Path(path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(time.Now(), "remove legacy snippets", nil)
+	result, _ := runSnippetReview(t, config)
+	if len(result.SnippetImpact.Snippets) != 2 {
+		t.Fatal(result.SnippetImpact)
+	}
+	for _, s := range result.SnippetImpact.Snippets {
+		if s.Base == nil || len(s.BrokenConsumers) != 1 || s.BrokenConsumers[0].Path != "docs/page.md" {
+			t.Errorf("lost legacy consumer: %+v", s)
+		}
+	}
+}

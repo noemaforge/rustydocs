@@ -46,7 +46,7 @@ table {width:100%;border-collapse:collapse;text-align:left;font-size:.9rem} th,t
 {{define "file"}}<details class="file-group" id="{{.Anchor}}" open><summary>{{.Path}}<span class="group-meta">{{len .Sections}} sections · history {{.HistoryStatus}}</span></summary>
 {{if .Sections}}<div class="table-wrap"><table class="sections-table">
 <thead><tr><th data-type="number"><button type="button">Line</button></th><th data-type="text"><button type="button">Section</button></th><th data-type="date"><button type="button">Effective Updated</button></th><th data-type="number"><button type="button">Effective Age (days)</button></th><th data-type="text"><button type="button">Effective Author</button></th><th data-type="text"><button type="button">Effective Status</button></th><th data-type="date"><button type="button">Own Updated</button></th><th data-type="number"><button type="button">Own Age (days)</button></th><th data-type="text"><button type="button">Own Status</button></th><th data-type="text"><button type="button">Severity</button></th><th data-type="text"><button type="button">Dependency evidence</button></th></tr></thead>
-<tbody>{{range .Sections}}<tr class="{{.StalenessClass}}"><td>{{.StartLine}}</td><td>{{.Title}}</td><td>{{.Effective.Date}}</td><td>{{.Effective.Days}}</td><td>{{.Author}}</td><td>{{.Effective.Status}}</td><td>{{.Own.Date}}</td><td>{{.Own.Days}}</td><td>{{.Own.Status}}</td><td class="severity">{{.StalenessClass}}</td><td class="evidence">{{if .Evidence}}{{.Evidence}}{{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="notice">No unknown section rows are available. See diagnostics for the file’s history or analysis status.</p>{{end}}</details>{{end}}
+<tbody>{{range .Sections}}<tr class="{{.StalenessClass}}"><td>{{.StartLine}}</td><td>{{.Title}}</td><td>{{.Effective.Date}}</td><td{{with .Effective.SortDays}} data-days="{{.}}"{{end}}>{{.Effective.Days}}</td><td>{{.Author}}</td><td>{{.Effective.Status}}</td><td>{{.Own.Date}}</td><td{{with .Own.SortDays}} data-days="{{.}}"{{end}}>{{.Own.Days}}</td><td>{{.Own.Status}}</td><td class="severity">{{.StalenessClass}}</td><td class="evidence">{{if .Evidence}}{{.Evidence}}{{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="notice">No unknown section rows are available. See diagnostics for the file’s history or analysis status.</p>{{end}}</details>{{end}}
 <script>
 // Each table owns its column indices and direction. Unknown values remain last
 // in either direction; ties preserve the existing row order.
@@ -62,7 +62,7 @@ document.querySelectorAll('table.sections-table').forEach(table => {
         const cell = row.cells[column];
         const text = cell.textContent.trim();
         if (!text || text === '—' || text.toLowerCase() === 'unknown') return null;
-        if (type === 'number') { const number = Number(text); return Number.isFinite(number) ? number : null; }
+        if (type === 'number') { const number = Number(cell.dataset.days ?? text); return Number.isFinite(number) ? number : null; }
         if (type === 'date') { const date = Date.parse(text); return Number.isNaN(date) ? null : date; }
         return text.toLowerCase();
       };

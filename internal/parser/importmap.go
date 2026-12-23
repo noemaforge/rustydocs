@@ -43,7 +43,8 @@ type importTarget struct {
 	// symbol ("Card"), which is exactly the collapsing DisplayName exists to
 	// prevent — two pages importing different files as "Card" would share one
 	// row (#68 review).
-	named string
+	named      string
+	missingRef string // original specifier for candidate lookup in a pinned review
 }
 
 // isImportableContent reports whether an import path names documentation the
@@ -473,7 +474,7 @@ func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarg
 	}
 	resolved, ok := rp.resolveDirectPath(ref, sourceFile)
 	if !ok {
-		return importTarget{named: rp.namedImportPath(ref, sourceFile)}
+		return importTarget{named: rp.namedImportPath(ref, sourceFile), missingRef: ref}
 	}
 	return importTarget{path: resolved}
 }

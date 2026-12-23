@@ -279,7 +279,7 @@ func TestSnippetAttributionRequiresKnownRepositoryHistory(t *testing.T) {
 	gitCommand(t, repo.Dir, "clone", "-q", support.Dir, "support")
 
 	r, baseline := scanJSON(t, repo.Path("docs"), "mintlify")
-	if s := fileByPath(t, baseline, "guide.mdx").Sections[0]; !s.MadeFreshByReusables || len(r.Repositories) != 2 {
+	if s := fileByPath(t, baseline, "guide.mdx").Sections[0]; !s.MadeFreshByReusables || len(r.Repositories) != 2 || s.AgeIsLowerBound == nil || !*s.AgeIsLowerBound {
 		t.Fatalf("expected attribution with complete repos, got %+v: %+v", r.Repositories, s)
 	}
 	for i, original := range r.Repositories {
@@ -691,5 +691,37 @@ func TestPortableConfigWarningRootAndPrefixBoundaries(t *testing.T) {
 	text := "sibling " + sibling + "; relative prose examples" + cfg.ContentDir + "; ordinary mdx/jsx v1.2"
 	if got := portableConfigWarning(text, &analyzer.Results{}, cfg); got != text {
 		t.Fatalf("unrelated message changed: %q, want %q", got, text)
+	}
+}
+
+func TestAgeBoundsAcrossUnrelatedRoots(t *testing.T) {
+	repo, other := testutil.NewRepo(t), testutil.NewRepo(t)
+	repo.Commit(daysAgo(200), "first", map[string]string{"docs/a.md": "# First"})
+	other.Commit(daysAgo(100), "second", map[string]string{"docs/b.md": "# Second"})
+	gitCommand(t, repo.Dir, "fetch", other.Dir, "HEAD")
+	gitCommand(t, repo.Dir, "merge", "--allow-unrelated-histories", "--no-edit", "FETCH_HEAD")
+	_, out := scanJSON(t, repo.Path("docs"), "markdown")
+	for _, path := range []string{"a.md", "b.md"} {
+		s := fileByPath(t, out, path).Sections[0]
+		if s.OwnAgeIsLowerBound == nil || !*s.OwnAgeIsLowerBound || s.AgeIsLowerBound == nil || !*s.AgeIsLowerBound {
+			t.Errorf("missing root bounds on %s", path)
+		}
+	}
+}
+
+func TestReadableAgeBounds(t *testing.T) {
+	_, r, _ := snapshotFixture(t)
+	for format, generate := range map[string]func(*analyzer.Results, *config.Config, string) error{"Markdown": GenerateMarkdown, "HTML": GenerateHTML} {
+		path := filepath.Join(t.TempDir(), "report")
+		if err := generate(r, r.Config, path); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || !bytes.Contains(data, []byte("at least 200 days")) || bytes.Contains(data, []byte("at least 10 days")) {
+			t.Fatalf("incorrect %s bounds, read error %v", format, err)
+		}
+		if format == "HTML" && !bytes.Contains(data, []byte(`data-days="200">at least 200 days`)) {
+			t.Fatal("missing numeric sort value for lower bound")
+		}
 	}
 }

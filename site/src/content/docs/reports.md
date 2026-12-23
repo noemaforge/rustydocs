@@ -32,6 +32,14 @@ At a 90-day threshold, **Configure access** has stale own content and a fresh ef
 
 Check **Unknown or partial history** for sections with missing own history or incomplete supporting evidence. They may still show an effective date from the Git evidence the scan found.
 
+## When an age is a lower bound
+
+**At least 200 days** means the newest change Git can show for that text dates back to the start of the repository's history. For example, a migration may have brought in instructions that were already years old. The section still counts as stale at a 90-day threshold.
+
+Read the own and effective ages separately. If the **Configure access** section above came from the first commit, its own age would read **at least 300 days**. The snippet updated yesterday still gives it an effective age of one day.
+
+A shallow clone can hide older commits. Fetch the full history before relying on these labels. The [JSON reference](../json/#trace-a-shared-change) describes the flags for each age.
+
 ## Prioritize the review
 
 By default, warning starts at 90 days, caution at 180, and critical at 365. Each tier starts at its configured age. The separate stale flag compares the precise timestamp with the reporting cutoff. Use `is_stale` to select the review list, then `severity` to prioritize it.

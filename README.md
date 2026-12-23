@@ -74,10 +74,10 @@ goreleaser check
 make release  # builds archives in dist/ and local container images; never publishes
 ```
 
-CI builds snapshots when pull requests or pushes to `main` change code, build
-inputs, embedded assets, or test fixtures. Documentation-only changes skip the
-expensive CI jobs. Pushing a
-`v*` tag runs `goreleaser release --clean` and publishes the archives and
+Pull requests and pushes to `main` run Linux builds, tests, and lint.
+Documentation-only changes skip these jobs. A `v*` tag triggers native builds
+and tests on Linux, Windows, and macOS, plus a packaging snapshot on Ubuntu.
+After those checks pass, `goreleaser release --clean` publishes the archives and
 `checksums.txt` with GitHub-generated release notes. Release binaries retain
 the tag version, full commit SHA, and UTC build date; snapshot versions are
 marked as snapshots. Prerelease tags are published as GitHub prereleases.
@@ -121,7 +121,7 @@ ages. The container analyzes the existing checkout; it does not clone or fetch.
 Docker Desktop/Colima must have file-sharing access to the mounted directories.
 
 Local snapshot builds also create images tagged
-`ghcr.io/noemaforge/rustydocs:<snapshot-version>-amd64` and `-arm64`. CI tests both
+`ghcr.io/noemaforge/rustydocs:<snapshot-version>-amd64` and `-arm64`. Release validation tests both
 against mounted repositories, including file ownership, missing history,
 shallow-history diagnostics, and writable reports. Run the same smoke test with:
 
@@ -134,12 +134,11 @@ Smoke fixtures are created under the current directory; set
 
 The Dockerfile consumes GoReleaser's temporary binary context; use `make release`
 to build images instead of running `docker build .` against the source tree.
-The release workflow requires successful push-to-main CI on the exact tagged
-commit (waiting if that run is still in progress), then packages and publishes
-without repeating tests, lint, or container scans. Tag a commit whose build/test
-matrix, lint, and release snapshot jobs all passed. A docs-only commit with
-skipped validation jobs cannot authorize a release. Versioning `CHANGELOG.md`
-runs that matrix, so the version bump itself can be the tagged commit.
+The release workflow waits for successful Linux build, test, and lint jobs on
+the exact tagged commit pushed to `main`. A docs-only commit with skipped jobs
+cannot authorize a release. Versioning `CHANGELOG.md` runs those jobs, so the
+version bump itself can be tagged. See [release runners](CONTRIBUTING.md#release-runners)
+for macOS selection and fallback.
 
 On first GHCR publication, verify that the package visibility is **public** so
 unauthenticated CI users can pull it.
@@ -196,7 +195,10 @@ can affect an untouched page. Its consumers appear in the separate impact list,
 with locations tied to the revision that supplied the evidence.
 
 Review checks the configured content tree for references. It uses the merge base
-for deleted snippets and the old paths of renames. Exclusions still apply, and
+to list previous consumers of deleted or renamed snippets. For those changes,
+`broken_consumers` lists only head sections that still reference the missing
+path. It includes newly added pages and leaves out pages the PR fixed.
+Exclusions still apply, and
 unresolved references can make coverage incomplete. Use `--snippet-impact=false`
 to skip this additional scan.
 
@@ -692,6 +694,9 @@ Schema `2.0` exports every analyzed section, including fresh and unknown section
 with portable file/repository IDs, content fingerprints, own and effective change
 evidence, snippet dependencies, repository revision/dirty/shallow context, effective
 configuration, diagnostics and coverage counters. Unknown dates and ages are null.
+When the latest change dates to the start of Git history, Markdown and HTML
+show “at least N days”. JSON marks these ages with `own_age_is_lower_bound`
+for the section text and `age_is_lower_bound` for the age including snippets.
 Files group sections and have no age or last-updated score.
 
 See the [JSON v2 contract and migration guide](docs/json-v2.md) and
