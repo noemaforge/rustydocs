@@ -4,6 +4,21 @@ description: What changed in each Rustydocs release and what to check when you u
 ---
 To upgrade, follow the [installation guide](../installation/) for your platform. The [changelog](https://github.com/noemaforge/rustydocs/blob/main/CHANGELOG.md) lists every change, and [GitHub releases](https://github.com/noemaforge/rustydocs/releases) has the downloads and checksums.
 
+## v0.10.0
+
+### See when Git history limits an age
+
+Suppose you imported your docs into a new repository 200 days ago. If a section still has only its original text, Rustydocs reports **at least 200 days**. The text could be older than the repository. A snippet edited yesterday can still give that section an effective age of one day. [Read the reports](../reports/#when-an-age-is-a-lower-bound) explains how to interpret both ages.
+
+### Find pages that still use a removed snippet
+
+When a PR deletes or renames a snippet, open **Broken consumers at head** in `snippet-impact.md`. You can see which pages still need a fix, including pages the PR added or left untouched. The merge-base list remains available for checking who used the snippet before the change.
+
+### Upgrade notes
+
+- JSON reports stay on schema 2.0 and agent context stays on 1.0. If your parser rejects unknown fields, allow `own_age_is_lower_bound`, `age_is_lower_bound` and `broken_consumers`. See the [JSON examples](../json/#find-consumers-of-a-snippet).
+- Once v0.10.0 is published, set `VERSION` to `0.10.0` in the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml) or use `ghcr.io/noemaforge/rustydocs:v0.10.0`.
+
 ## v0.9.1
 
 _Released December 19, 2026._

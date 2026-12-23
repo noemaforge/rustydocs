@@ -117,8 +117,12 @@ When the active profile or configuration recognizes reusables, a review with
 changed files also scans the configured content tree for references. A page
 can appear in the impact report even when the pull request left it untouched.
 Use `snippet-impact.md` for a readable summary and `review.json` for exact
-section IDs and reference lines. A deletion or rename can have consumers at
-the merge base, with locations relative to that revision.
+section IDs and reference lines. For a deleted or renamed snippet, check
+**Broken consumers at head** first. If two pages used the snippet and the
+PR fixed one, only the page that still uses the old path appears there.
+The merge-base list includes both pages at their original locations.
+Use the [JSON query](../json/#find-consumers-of-a-snippet) to read
+`broken_consumers` in a workflow.
 
 Check the coverage in each revision before using the list as an inventory of
 all consumers. Unresolved references and failed analyses can hide consumers,

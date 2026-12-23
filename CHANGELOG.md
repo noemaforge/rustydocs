@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
+### Added
+
+- Markdown and HTML reports show “at least N days” when every commit
+  supplying a section's latest change is a root of its repository. JSON
+  scans, PR reviews and agent context distinguish the section's own age
+  from its effective age with `own_age_is_lower_bound` and
+  `age_is_lower_bound`. Staleness thresholds are unchanged (#117).
+- For deleted and renamed snippets, `broken_consumers` in `review.json` and
+  `--agent-context` lists the sections that still reference the old path at
+  the PR head. `snippet-impact.md` shows those pages and reference locations
+  separately from the merge-base consumers (#118).
+
+### Changed
+
+- Pull requests and pushes to `main` run builds, tests and lint on Ubuntu.
+  Release tags run the Linux, Windows and macOS matrix and validate the
+  archives, Homebrew formula and container images before publication.
+
 ## [0.9.1] - 2026-12-19
 
 ### Fixed
@@ -792,7 +812,8 @@ Earlier releases predate this changelog; see the
 [git history](https://github.com/noemaforge/rustydocs/commits/main) and
 [releases](https://github.com/noemaforge/rustydocs/releases).
 
-[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/noemaforge/rustydocs/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/noemaforge/rustydocs/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/noemaforge/rustydocs/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/noemaforge/rustydocs/compare/v0.7.1...v0.8.0
