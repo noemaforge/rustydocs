@@ -698,7 +698,7 @@ func TestReviewBrokenImportsResolution(t *testing.T) {
 	repo, config := newSnippetReviewRepo(t, map[string]string{
 		"docs/a/moved.mdx":     "import Setup from './setup.mdx'\n\n# Page\n<Setup />\n",
 		"docs/a/b/up.mdx":      "import X from '../shared/x.mdx'\n\n# Page\n",
-		"docs/component.mdx":   "import Panel from './Panel'\nimport Old from './Old'\nimport Both from './Both'\nimport Kept from './Kept.mdx'\n\n# Page\n<Panel /><Both /><Kept />\n",
+		"docs/component.mdx":   "import Panel from './Panel'\nimport Old from './Old'\nimport Both from './Both'\nimport Kept from './Kept.mdx'\n\n# Page\n<Panel /><Both /><Kept /><Old /><Old />\n",
 		"docs/escaped.mdx":     "import C from './it\\'s.jsx'\n\n# Page\n",
 		"docs/a/setup.mdx":     "Setup, long enough to be found again as a rename\n",
 		"docs/a/shared/x.mdx":  "Shared, long enough to be found again as a rename\n",
@@ -743,6 +743,60 @@ func TestReviewBrokenImportsResolution(t *testing.T) {
 	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
 		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
 	}
+	// A page rendering a removed component imports it, but a component is no
+	// snippet with consumers.
+	for _, s := range result.SnippetImpact.Snippets {
+		if (len(s.BrokenConsumers) > 0) != (s.OldPath == "docs/a/setup.mdx") {
+			t.Errorf("%s: broken consumers %+v", cmp.Or(s.OldPath, s.Path), s.BrokenConsumers)
+		}
+	}
+}
+
+// The ways a specifier names a code file beyond its exact path.
+func TestReviewBrokenImportsOfCode(t *testing.T) {
+	component := func(n int) string {
+		return strings.Repeat(fmt.Sprintf("export const part%d = () => %d;\n", n, n), 4)
+	}
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/page.mdx": "import A from './Button.v2'\nimport B from './cfg.data'\nimport C from './Typed.jsx'\nimport D from './Data.js'\n" +
+			"import './style.css#x'\nimport E from './Gone.js'\n\n# Page\n",
+		"docs/sub/at.mdx":      "import A from '.'\n\n# At\n",
+		"docs/sub/deep/up.mdx": "import A from '..'\n\n# Up\n",
+		// A lexer that cannot tell where the tag closes cannot tell whether
+		// this import is text.
+		"docs/unsure.mdx":    "# Title\n\n<Card a={ {x: 1}/2 } b={`\n\nimport A from './unsure.jsx'\n\n`} />\n",
+		"docs/unsure.jsx":    component(1),
+		"docs/Button.v2.jsx": component(2),
+		"docs/cfg.data.js":   component(3),
+		"docs/Typed.jsx":     component(4),
+		"docs/Data.js":       component(5),
+		"docs/Gone.ts":       component(6),
+		"docs/style.css":     "a {}\n",
+		"docs/sub/index.tsx": component(7),
+	})
+	for _, name := range []string{"unsure.jsx", "Button.v2.jsx", "cfg.data.js", "style.css", "Gone.ts", "sub/index.tsx"} {
+		if err := os.Remove(repo.Path("docs/" + name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Vite reads the TypeScript file for the JavaScript name.
+	for from, to := range map[string]string{"docs/Typed.jsx": "docs/Typed.tsx", "docs/Data.js": "docs/Data.ts"} {
+		if err := os.Rename(repo.Path(from), repo.Path(to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(time.Now(), "remove", nil)
+	result, _ := runSnippetReview(t, config)
+	want := map[string]string{
+		"docs/Button.v2.jsx": "docs/page.mdx",
+		"docs/cfg.data.js":   "docs/page.mdx",
+		"docs/style.css":     "docs/page.mdx",
+		"docs/Gone.ts":       "docs/page.mdx",
+		"docs/sub/index.tsx": "docs/sub/at.mdx docs/sub/deep/up.mdx",
+	}
+	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
+		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
+	}
 }
 
 // A symlink or submodule left at a removed path, or above it, may still supply
@@ -781,13 +835,36 @@ func TestReviewBrokenImportsOldPathUnknown(t *testing.T) {
 	if head := result.SnippetImpact.Head.Coverage; head.Status != "partial" || !strings.Contains(strings.Join(head.Limitations, " "), "may still supply a removed path") {
 		t.Errorf("head coverage %+v", head)
 	}
-	want := map[string]string{"snippets/note.mdx": "unknown"}
+	want := map[string]string{"snippets/note.mdx": "unknown", "parts/card.jsx": "unknown", "docs/Setup.jsx": "unknown"}
 	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
 		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
 	}
 	md, err := os.ReadFile(filepath.Join(dir, "snippet-impact.md"))
 	if err != nil || !bytes.Contains(md, []byte("Lookup unavailable.")) {
 		t.Fatalf("markdown %v:\n%s", err, md)
+	}
+}
+
+// A link over a removed path that nothing names leaves nothing in doubt.
+func TestReviewUnknownOldPathNobodyNames(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/page.mdx":     "# Page\n\n<Snippet file=\"note.mdx\" />\n",
+		"snippets/note.mdx": "Note\n",
+		"lib/x.go":          "package lib\n",
+	})
+	if err := os.Rename(repo.Path("lib"), repo.Path("vendored")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("vendored", repo.Path("lib")); err != nil {
+		t.Skip(err)
+	}
+	repo.Commit(time.Now(), "vendor", map[string]string{"snippets/note.mdx": "Note, edited\n"})
+	result, _ := runSnippetReview(t, config)
+	if head := result.SnippetImpact.Head.Coverage; head.Status != "complete" || len(head.Limitations) != 0 {
+		t.Errorf("head coverage %+v", head)
+	}
+	if got := result.SnippetImpact.Snippets; len(got) != 1 || got[0].Path != "snippets/note.mdx" {
+		t.Errorf("snippets %+v", got)
 	}
 }
 

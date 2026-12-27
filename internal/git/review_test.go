@@ -263,9 +263,14 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := textYear(r.Root); got != want {
-				t.Errorf("%s with base %q: text dated %d, want %d", name, base, got, want)
+			before, err := r.PrepareBefore()
+			if err != nil {
+				t.Fatal(err)
 			}
+			if got, was := textYear(r.Root), textYear(before.Root); got != want || was != want {
+				t.Errorf("%s with base %q: text dated %d, %d before, want %d", name, base, got, was, want)
+			}
+			before.Close()
 			r.Close()
 			lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "trunk")
 		}
@@ -281,9 +286,14 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := textYear(r.Root); got != 2021 || !r.IgnoreRevsUnusable {
-			t.Errorf("broken base, %s: text dated %d, unusable %v", name, got, r.IgnoreRevsUnusable)
+		before, err := r.PrepareBefore()
+		if err != nil {
+			t.Fatal(err)
 		}
+		if got, was := textYear(r.Root), textYear(before.Root); got != 2021 || was != 2021 || !r.IgnoreRevsUnusable {
+			t.Errorf("broken base, %s: text dated %d, %d before, unusable %v", name, got, was, r.IgnoreRevsUnusable)
+		}
+		before.Close()
 		r.Close()
 	}
 	// A configuration naming the file must not fail when the change adds it.
@@ -297,8 +307,30 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	if got := textYear(r.Root); got != 2021 {
-		t.Errorf("configured list: text dated %d, want 2021", got)
+	before, err := r.PrepareBefore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer before.Close()
+	if got, was := textYear(r.Root), textYear(before.Root); got != 2021 || was != 2021 {
+		t.Errorf("configured list: text dated %d, %d before, want 2021", got, was)
+	}
+	// Nor when it is a symlink, which a snapshot leaves out.
+	if err := os.Remove(repo.Path(IgnoreRevsFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("listed", repo.Path(IgnoreRevsFile)); err != nil {
+		t.Skip(err)
+	}
+	repo.Commit(time.Now(), "link the list", map[string]string{"listed": reformat + "\n"})
+	repo.Commit(time.Now(), "change", map[string]string{"b.md": "linked\n"})
+	linked, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer linked.Close()
+	if got := textYear(linked.Root); got != 2021 || !linked.IgnoreRevsUnusable {
+		t.Errorf("linked list: text dated %d, unusable %v", got, linked.IgnoreRevsUnusable)
 	}
 }
 
@@ -307,7 +339,7 @@ func TestValidIgnoreRevs(t *testing.T) {
 	for list, want := range map[string]bool{
 		"": true, "\n\n": true, "# only a comment": true, oid: true, oid + "\r\n": true,
 		"\t" + strings.ToUpper(oid) + "  # why\n" + oid + "\n": true,
-		"not a hash\n": false, oid[:12] + "\n": false, oid + " x\n": false, "\f" + oid: false,
+		"not a hash\n": false, oid[:12] + "\n": false, oid + " x\n": false, "\f" + oid: false, "# a\x00\n": false,
 		oid + "\n" + oid + oid[:24] + "\n": false,
 	} {
 		if got := validIgnoreRevs([]byte(list), len(oid)); got != want {

@@ -201,20 +201,20 @@ func TestContentLastModifiedBatchesMovedFiles(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	probe := exec.Command("git", "last-modified", "-r", "-z", "HEAD")
 	const count = 12
-	files := map[string]string{"long/" + strings.Repeat("d", 200) + "/x.mdx": "long\n"}
+	// Every snippet has a last edit of its own.
+	want := map[string]time.Time{"c/s0.mdx": day(2)}
 	for i := range count {
-		files[fmt.Sprintf("a/s%d.mdx", i)] = fmt.Sprintf("snippet %d\n", i)
+		when := day(1).Add(time.Duration(i) * time.Minute)
+		repo.Commit(when, "add", map[string]string{fmt.Sprintf("a/s%d.mdx", i): fmt.Sprintf("snippet %d\n", i)})
+		if i > 0 {
+			want[fmt.Sprintf("c/s%d.mdx", i)] = when
+		}
 	}
-	repo.Commit(day(1), "add", files)
 	repo.Commit(day(2), "edit", map[string]string{"a/s0.mdx": "snippet 0, edited\n"})
 	moveFile(t, repo, "a", "b")
 	repo.Commit(day(3), "move", nil)
 	moveFile(t, repo, "b", "c")
 	repo.Commit(day(4), "move again", nil)
-	want := map[string]time.Time{"c/s0.mdx": day(2)}
-	for i := 1; i < count; i++ {
-		want[fmt.Sprintf("c/s%d.mdx", i)] = day(1)
-	}
 	assertContentDates(t, repo, want)
 
 	if probe.Dir = repo.Dir; probe.Run() != nil {
@@ -233,7 +233,7 @@ func TestContentLastModifiedBatchesMovedFiles(t *testing.T) {
 	for _, n := range counts {
 		total += n
 	}
-	if total > 15 {
+	if total > 16 {
 		t.Errorf("%d commands for %d snippets in two moves: %v", total, count, counts)
 	}
 }
@@ -248,4 +248,26 @@ func TestContentLastModifiedDecomposedName(t *testing.T) {
 	moveFile(t, repo, "a/"+name, "b/"+name)
 	repo.Commit(day(2), "move", nil)
 	assertContentDates(t, repo, map[string]time.Time{"b/" + name: day(1)})
+}
+
+// More paths than one command line can hold are dated all the same.
+func TestContentLastModifiedManyLongPaths(t *testing.T) {
+	lastModifiedTestEnvironment(t)
+	repo := testutil.NewRepo(t)
+	files, want, size := map[string]string{}, map[string]time.Time{}, 0
+	for i := 0; size <= maxPathArguments; i++ {
+		name := fmt.Sprintf("%s/s%d.mdx", strings.Repeat("d", 200), i)
+		files["a/"+name] = fmt.Sprintf("snippet %d\n", i)
+		want["b/"+name] = day(1)
+		size += len(name)
+	}
+	repo.Commit(day(1), "add", files)
+	moveFile(t, repo, "a", "b")
+	repo.Commit(day(2), "move", nil)
+	c := NewFileInfoCacheWithLastModified()
+	for path, date := range want {
+		if info, err := c.ContentLastModified(repo.Path(path)); err != nil || !info.LastModified.Equal(date) {
+			t.Fatalf("%s: %+v, %v", path, info, err)
+		}
+	}
 }

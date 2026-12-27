@@ -49,6 +49,7 @@ func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, h
 	unknown := false
 	for _, change := range changes {
 		entry := ChangedSnippet{Path: change.Path, OldPath: change.OldPath, Status: change.Status}
+		named := false
 		switch change.Status {
 		case "deleted":
 			entry.Base = basePaths[change.Path]
@@ -60,23 +61,25 @@ func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, h
 		}
 		if old := change.RemovedPath(); old != "" {
 			if head != nil && head.rootRepository != "" && head.Coverage.Status != "unavailable" {
-				if change.OldPathUnknown {
+				entry.BrokenConsumers = nonnil(head.missing[old])
+				entry.BrokenImports = nonnil(head.missingImports[old])
+				if change.OldPathUnknown && len(entry.BrokenConsumers)+len(entry.BrokenImports) > 0 {
+					// Something names the path, and may still find it.
+					entry.BrokenConsumers, entry.BrokenImports = nil, nil
 					unknown = true
-				} else {
-					entry.BrokenConsumers = nonnil(head.missing[old])
-					entry.BrokenImports = nonnil(head.missingImports[old])
+					named = true
 				}
 			}
 			if impact.Base == nil {
 				impact.Base = &SnippetImpactEvidence{Revision: baseRevision, Coverage: impactCoverage(base)}
 			}
 		}
-		if entry.Head != nil || entry.Base != nil || len(entry.BrokenConsumers) > 0 || len(entry.BrokenImports) > 0 {
+		if named || entry.Head != nil || entry.Base != nil || len(entry.BrokenConsumers) > 0 || len(entry.BrokenImports) > 0 {
 			impact.Snippets = append(impact.Snippets, entry)
 		}
 	}
 	if unknown {
-		impact.Head.Coverage.limit("Symbolic links or submodule entries may still supply a removed path, so what still references it was not determined.")
+		impact.Head.Coverage.limit("Symbolic links or submodule entries may still supply a removed path, so whether what still names it is broken is not known.")
 	}
 	slices.SortFunc(impact.Snippets, func(a, b ChangedSnippet) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.OldPath, b.OldPath), cmp.Compare(a.Status, b.Status))

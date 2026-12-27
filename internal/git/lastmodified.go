@@ -15,8 +15,7 @@ type lastModifiedEntry struct {
 	once  sync.Once
 	files map[string]FileInfo // nil means this repository must use git log
 
-	movesOnce sync.Once
-	moves     map[string]map[string]string // by commit, see loadMoves
+	movesOnce sync.Once // reads the moves of the commits in files
 }
 
 func (c *FileInfoCache) lookupFileLastModified(path string) (*FileInfo, error) {

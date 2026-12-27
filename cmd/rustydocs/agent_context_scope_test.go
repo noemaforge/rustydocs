@@ -754,8 +754,12 @@ func TestAgentContextImportLinesOutsideMDX(t *testing.T) {
 		"package.json": `{"dependencies":{"@astrojs/starlight":"1"}}`,
 		"docs/_a.mdx":  "A\n", "docs/_b.mdx": "B\n",
 		"docs/text.md": page("_a"), "docs/run.mdx": page("_a"), "docs/turned.md": page("_a") + "\nTurned.\n",
+		"docs/stopped.mdx": page("_a") + "\nStopped.\n",
 	})
 	if err := os.Remove(repo.Path("docs/turned.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(repo.Path("docs/stopped.mdx"), repo.Path("docs/stopped.md")); err != nil {
 		t.Fatal(err)
 	}
 	repo.Commit(agentRecent, "retarget", map[string]string{
@@ -772,6 +776,7 @@ func TestAgentContextImportLinesOutsideMDX(t *testing.T) {
 		"docs/text.md":    {false, []string{"(preamble)"}},
 		"docs/run.mdx":    {true, []string{"One"}},
 		"docs/turned.mdx": {true, []string{"One"}},
+		"docs/stopped.md": {true, []string{"One"}}, // renamed, no line changed
 	} {
 		file := agentFile(t, run, path)
 		if got := titles(file.TouchedSections); file.ImportsChanged != want.imports || !slices.Equal(got, want.touched) {

@@ -103,6 +103,13 @@ func (c *FileInfoCache) beforeCommit(root, commit, path string, moved *movesEntr
 				paths = nil // the whole tree
 			}
 			moved.earlier = c.readLastModified(root, commit+"^", paths...)
+			commits := map[string]bool{}
+			for _, from := range moved.moves {
+				if info, ok := moved.earlier[from]; ok {
+					commits[info.LastCommit] = true
+				}
+			}
+			c.preloadMoves(root, commits)
 		})
 		if info, ok := moved.earlier[path]; ok {
 			return &info
@@ -142,16 +149,40 @@ func (c *FileInfoCache) commitMoves(root, commit string) *movesEntry {
 				for _, info := range batch.files {
 					commits[info.LastCommit] = true
 				}
-				batch.moves = c.loadMoves(root, commits)
+				c.preloadMoves(root, commits)
 			})
-			if moves, known := batch.moves[commit]; known {
-				entry.moves = moves
-				return
-			}
 		}
-		entry.moves = c.loadMoves(root, map[string]bool{commit: true})[commit]
+		c.mu.Lock()
+		moves, known := c.readMoves[key]
+		c.mu.Unlock()
+		if !known {
+			moves = c.loadMoves(root, map[string]bool{commit: true})[commit]
+		}
+		entry.moves = moves
 	})
 	return entry
+}
+
+// preloadMoves reads the moves of several commits with one command, for the
+// commitMoves calls to come.
+func (c *FileInfoCache) preloadMoves(root string, commits map[string]bool) {
+	unread := make(map[string]bool, len(commits))
+	c.mu.Lock()
+	for commit := range commits {
+		if _, known := c.readMoves[repositoryCommit{root, commit}]; !known {
+			unread[commit] = true
+		}
+	}
+	c.mu.Unlock()
+	loaded := c.loadMoves(root, unread)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.readMoves == nil {
+		c.readMoves = make(map[repositoryCommit]map[string]string, len(loaded))
+	}
+	for commit, moves := range loaded {
+		c.readMoves[repositoryCommit{root, commit}] = moves
+	}
 }
 
 // loadMoves reads the unchanged moves of each commit. diff-tree takes no

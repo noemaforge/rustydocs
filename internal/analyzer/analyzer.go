@@ -1015,7 +1015,7 @@ func AnalyzeReviewDependencies(cfg *config.Config, root string, at time.Time, ch
 	// where no old targets need to be matched.
 	removed := make(map[string]string)
 	for _, change := range changes {
-		if old := change.RemovedPath(); old != "" && !change.OldPathUnknown {
+		if old := change.RemovedPath(); old != "" {
 			removed[filepath.Join(root, filepath.FromSlash(old))] = old
 		}
 	}

@@ -879,6 +879,8 @@ func TestResolveImportPath_Bases(t *testing.T) {
 	ir.repo.Write("guides/near.mdx", "near\n")
 	ir.repo.Write("guides/Widget.jsx", "export default 1\n")
 	ir.repo.Write("guides/panel/index.tsx", "export default 1\n")
+	ir.repo.Write("guides/index.mdx", "index\n")
+	ir.repo.Write("index.js", "export default 1\n")
 	ir.repo.Write("guides/both.mdx", "both\n")
 	ir.repo.Write("guides/both.jsx", "export default 1\n")
 	for _, tc := range []struct {
@@ -894,6 +896,9 @@ func TestResolveImportPath_Bases(t *testing.T) {
 		{"./panel", "", true},                // a component directory
 		{"./both", "", true},                 // a bundler adds no .mdx
 		{"./both.mdx", "guides/both.mdx", false},
+		{"./deep/..", "guides/index.mdx", false}, // a directory
+		{".", "guides/index.mdx", false},
+		{"..", "", true},                    // index.js
 		{"./widget", "", false},             // not that spelling
 		{"../snippets/gone.mdx", "", false}, // names nothing
 		{"/guides/Widget.jsx", "", true},    // any code file is skipped
@@ -972,6 +977,31 @@ func TestResolveImportPath_SymlinkedPage(t *testing.T) {
 	if got.path != "" || got.skipped || filepath.Base(filepath.Dir(got.named)) != "shared" {
 		t.Errorf("beside the link: %+v", got)
 	}
+
+	// The real page may even lie outside the project. What is beside the link
+	// is not what it imports.
+	outside := filepath.Join(t.TempDir(), "page.mdx")
+	if err := os.WriteFile(outside, []byte("# Page\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, ir.repo.Path("guides/out-link.mdx")); err != nil {
+		t.Fatal(err)
+	}
+	if got := ir.rp.resolveImportPath("./far.mdx", ir.repo.Path("guides/out-link.mdx")); got.path != "" || got.named != "" || got.skipped {
+		t.Errorf("beside a link out of the project: %+v", got)
+	}
+
+	// A component is a component wherever its link leads.
+	component := filepath.Join(filepath.Dir(outside), "far.jsx")
+	if err := os.WriteFile(component, []byte("export default 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(component, ir.repo.Path("guides/far.jsx")); err != nil {
+		t.Fatal(err)
+	}
+	if got := ir.rp.resolveImportPath("./far", ir.page("guides/plain.mdx", "# Page\n")); !got.skipped {
+		t.Errorf("a linked component: %+v", got)
+	}
 }
 
 // Nothing outside the project root is looked at, so an import that climbs out
@@ -984,8 +1014,11 @@ func TestResolveImportPath_OutsideRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ref := range []string{"../../outside.mdx", "../../outside", "/../outside.mdx", "../../none.mdx"} {
-		for candidate := range ir.rp.importCandidates(ref, page, ir.rp.extensions) {
+		for candidate := range ir.rp.importCandidates(ref, page) {
 			t.Errorf("%s: would look at %s", ref, candidate)
+		}
+		for candidate := range ir.rp.codeCandidates(ref, page) {
+			t.Errorf("%s: would look at code file %s", ref, candidate)
 		}
 		if got := ir.rp.resolveImportPath(ref, page); got.path != "" || got.named != "" || got.skipped {
 			t.Errorf("%s: %+v", ref, got)

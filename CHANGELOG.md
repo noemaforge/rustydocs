@@ -27,10 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `rustydocs review` reads `.git-blame-ignore-revs` from the merge base. A PR
-  that adds or edits the file no longer changes the age of sections it did
-  not touch, and a malformed file no longer fails the review. If the merge
-  base's own file is malformed, the review warns and does without it.
+- `rustydocs review` reads `.git-blame-ignore-revs` from the merge base, for the
+  head and for `--compare`. A PR that adds or edits the file no longer changes
+  the age of sections it did not touch, and a malformed file no longer fails the
+  review. If the merge base's own file is malformed or a symlink, the review
+  warns and does without it.
 - An MDX import that starts with `./` or `../` resolves from the importing page
   only, as it does in the site build. Rustydocs also searched `snippets/` and
   the project root, so an import left behind when a snippet moved there was
@@ -43,9 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.mdoc` pages Astro shows them as text, so an import line there belongs to
   its section and a component tag names no file.
 - `broken_consumers` is null when a symlink or submodule may still supply the old
-  path: one at that path, above it, or with the same name and another
-  extension. Head coverage is then `partial`. The review used to list the
-  consumers as broken.
+  path to the sections naming it: one at that path, above it, or with the same
+  name and another extension. Head coverage is then `partial`. The review used
+  to list the consumers as broken.
+- A page that is a symlink resolves its `./` and `../` imports from its real
+  directory, as the site build does.
+- `imports_changed` in `--agent-context` is true when a rename between `.mdx`
+  and `.md` turns a Starlight page's imports on or off.
 
 ### Security
 

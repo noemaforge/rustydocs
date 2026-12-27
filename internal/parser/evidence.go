@@ -326,6 +326,9 @@ func (rp *ReusablePatterns) RemovedImports(source string) []RemovedImport {
 	src := strings.ReplaceAll(string(data), "\r\n", "\n")
 	var out []RemovedImport
 	for _, d := range importDeclarations(src) {
+		if d.tentative {
+			continue // MDX binds nothing there, so the page may build
+		}
 		old := rp.removedImport(d.specifier, source)
 		if old == "" {
 			continue
@@ -341,24 +344,36 @@ func (rp *ReusablePatterns) RemovedImports(source string) []RemovedImport {
 }
 
 // removedImport returns the removed path an import specifier names, or "".
-// Files are tried in resolveImportPath's order, so an import another file
-// still satisfies is not reported. A file named exactly, extension and all, may
-// lie outside the project root: only Git's old paths are consulted, and
-// nothing there is looked at. A bundler reads what follows "?" as an option.
+// Files are tried in a bundler's order, so an import that another file still
+// satisfies is not reported: code files first, then, for a specifier that can
+// name content, content files. A file named exactly, extension and all, may lie
+// outside the project root: only Git's old paths are consulted, and nothing
+// there is looked at. A bundler reads what follows "?" or "#" as an option.
 func (rp *ReusablePatterns) removedImport(ref, source string) string {
+	if at := strings.IndexAny(ref, "?#"); at >= 0 {
+		ref = ref[:at]
+	}
+	ref = normalizeSpecifier(ref)
 	if isBareModuleSpecifier(ref) {
 		return ""
 	}
-	if ref, _, _ = strings.Cut(ref, "?"); isImportableContent(ref) {
-		for _, candidates := range []iter.Seq[string]{
-			rp.moduleCandidates(ref, source), rp.importCandidates(ref, source, rp.extensions),
-		} {
-			if _, ok := rp.firstFile(candidates); ok {
-				return ""
-			}
-			if old := rp.firstRemoved(candidates); old != "" {
-				return old
-			}
+	content := isImportableContent(ref)
+	if !content || filepath.Ext(ref) == "" {
+		candidates := rp.codeCandidates(ref, source)
+		if rp.codeFileExists(candidates) {
+			return ""
+		}
+		if old := rp.firstRemoved(candidates); old != "" {
+			return old
+		}
+	}
+	if content {
+		candidates := rp.importCandidates(ref, source)
+		if _, ok := rp.firstFile(candidates); ok {
+			return ""
+		}
+		if old := rp.firstRemoved(candidates); old != "" {
+			return old
 		}
 	}
 	return rp.removedPaths.lookup(rp.namedImportPath(ref, source))

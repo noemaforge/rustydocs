@@ -196,7 +196,8 @@ func setLeadLines(review *git.Review, f *git.ReviewFile, profile config.Profile)
 	baseImports, headImports := hasImports(cmp.Or(f.OldPath, f.Path)), hasImports(f.Path)
 	importMap := baseImports || headImports
 	bindings := map[string]bool{}
-	changed := len(f.RemovedLines) > 0 || len(f.ChangedLines) > 0
+	// A rename can turn a page's imports on or off without changing a line.
+	changed := len(f.RemovedLines) > 0 || len(f.ChangedLines) > 0 || baseImports != headImports
 	var baseLead, headLead parser.PageLeadInfo
 	if len(f.RemovedLines) > 0 || importMap && changed {
 		base, err := review.BaseContent(f)

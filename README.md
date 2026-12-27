@@ -200,9 +200,9 @@ to list previous consumers of deleted or renamed snippets. For those changes,
 path. It includes newly added pages and leaves out pages the PR fixed.
 `broken_imports` lists the head pages that still import the missing path, even
 if they no longer use the imported name. It also covers component files such as
-`.jsx`, but not imports through an alias or a package name. Exclusions still apply, and
-unresolved references can make coverage incomplete. Use `--snippet-impact=false`
-to skip this additional scan.
+`.jsx`, but not imports through an alias or a package name. Exclusions still
+apply, and unresolved references can make coverage incomplete. Use
+`--snippet-impact=false` to skip this additional scan.
 
 Section ages follow the merge base's `.git-blame-ignore-revs`, so a PR that
 changes that file cannot change them.
@@ -564,17 +564,17 @@ rustydocs reads the imports at the top of each page — default, named, aliased
 and builds a symbol-to-path map for the whole file before attributing anything,
 because imports sit above the sections that use them. A section's `<X />` then
 folds the imported file's commit date into that section's freshness, exactly as
-a `<Snippet file="…" />` does. In an
-import path, a leading `/` means the project root, and `./` and `../` start from
-the importing page. Unlike a snippet path, an import is not looked up under
-`snippets/`. The containment and symlink checks are the same, and both forms
-work on the same page.
+a `<Snippet file="…" />` does. In an import path, a leading `/` means the
+project root, and `./` and `../` start from the importing page. Unlike a snippet
+path, an import is not looked up under `snippets/`. The containment and symlink
+checks are the same, and both forms work on the same page.
 
 **Only content imports are followed** — `.md` and `.mdx`, plus an extensionless
 path such as `./intro`, which is what a content import looks like in an MDX tree
 and which the resolver's extension fallback tries `.mdx`/`.md` (and `index.*`)
 against. A `.jsx`, `.js` or `.css` import, an extensionless import that names
-such a component file, or a package import (`@mintlify/components`), is detected and deliberately **skipped**. This is not an oversight — folding an include's date
+such a component file, or a package import (`@mintlify/components`), is detected
+and deliberately **skipped**. This is not an oversight — folding an include's date
 in only ever makes a section look *fresher*, so resolving a shared React
 component would mark every page importing it as recently updated the next time
 someone changed its styling, destroying the signal precisely where the tool is

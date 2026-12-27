@@ -56,23 +56,25 @@ surviving Hugo shortcode still reads. It has the same shape as `consumers`.
 Locations identify rendered uses, including uses on new or untouched pages.
 The lookup follows resolver precedence when several possible targets disappeared.
 An empty array means the scan found none. A null value means the head lookup
-was unavailable, the change was neither a deletion nor a rename, or a symlink or
-submodule may still supply the old path: one at that path, above it, or with the
-same name and another extension. In that last case head coverage is `partial`.
+was unavailable, the change was neither a deletion nor a rename, or a reference
+to the old path was found that a symlink or submodule may still satisfy: one at
+that path, above it, or with the same name and another extension. In that last
+case head coverage is `partial`.
 
 `broken_imports` lists the head pages whose MDX imports still name the missing
 path. Each entry has `file_id`, `repository_id`, `path` and `references`, which
 locate the module specifiers. It covers profiles that read MDX imports. A page
 is listed whether or not it uses the imported name, and the missing file can be
-of any kind, such as a `.jsx` component. An import of a file outside the project
-root must include the extension. Imports through an alias or a package name are
-not followed, and re-exports (`export … from`) are not listed.
+of any kind, such as a `.jsx` component. An import that another file still
+satisfies is not listed. As in Vite, `./Card.jsx` can name `Card.tsx`. An import
+of a file outside the project root must include the extension. Imports through an
+alias, a package name or a loader prefix are not followed, and re-exports
+(`export … from`) are not listed.
 Empty and null mean the same as for `broken_consumers`.
 
-The index includes changed paths
-with observed consumers or broken imports, so an unused changed file produces no
-impact row. A file that only imports named, such as a component, also has no row
-when a symlink or submodule may still supply it.
+The index includes changed paths with observed consumers or broken imports,
+including possibly broken ones that are null, so an unused changed file produces
+no impact row.
 An unavailable or incomplete index cannot establish that no consumers exist.
 `omitted_tree_entries` counts symlinks and submodules in scope that the pinned
 review snapshot could not include.
