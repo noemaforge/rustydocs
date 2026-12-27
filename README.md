@@ -662,12 +662,10 @@ and `--git-last-modified=false` disables it even when config says true.
 The fast path requires Git's recursive NUL-delimited `last-modified` output
 (available in Git 2.54). Capability and output checks decide eligibility rather
 than the version string. For correctness, merge histories, shallow repositories,
-replacement objects/grafts, and history/pathspec overrides use the fallback.
-Setting `GIT_CONFIG` also disables the fast path: it can redirect configuration
-probes without redirecting history commands.
-Paths absent from HEAD, missing paths, directories and special pathspec spellings
-also use the existing per-file lookup. A failed batch is not retried for every
-file during the same scan. Keep the checkout stable during analysis as usual.
+replacement objects/grafts, and `log.*` or `diff.*` settings use the fallback.
+Paths absent from HEAD, missing paths and directories also use the existing
+per-file lookup. A failed batch is not retried for every file during the same
+scan. Keep the checkout stable during analysis as usual.
 
 Batching is intended for many distinct file/reusable lookups, not repeated hits
 on one already-cached snippet, where initialization can be slower; use the

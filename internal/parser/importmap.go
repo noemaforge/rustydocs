@@ -485,11 +485,10 @@ func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarg
 		return importTarget{skipped: true}
 	}
 	named := rp.namedImportPath(ref, sourceFile)
-	inRoot := relWithin(rp.resolvedRootPath(), named)
 	if filepath.Ext(ref) == "" {
 		// Outside the project nothing is looked at, and only a component can
 		// be there: no bundler adds a content extension.
-		if outside := rp.root != "" && named != "" && !inRoot; outside || rp.fileExists(rp.resolvedRootPath(), rp.codeCandidates(ref, sourceFile)) {
+		if rp.leavesRoot(named) || rp.fileExists(rp.resolvedRootPath(), rp.codeCandidates(ref, sourceFile)) {
 			return importTarget{skipped: true}
 		}
 	}
@@ -497,17 +496,24 @@ func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarg
 		return importTarget{path: resolved}
 	}
 	target := importTarget{missingRef: ref}
-	if inRoot {
+	if relWithin(rp.resolvedRootPath(), named) {
 		target.named = named
 	}
 	return target
 }
 
+// leavesRoot reports whether an import's path, from namedImportPath, lies
+// outside a known project root.
+func (rp *ReusablePatterns) leavesRoot(named string) bool {
+	return rp.root != "" && named != "" && !relWithin(rp.resolvedRootPath(), named)
+}
+
 // moduleName returns a normalized specifier without what follows "?" or "#",
 // which a bundler reads as an option of the import. A "#" before any "?" may
 // belong to the file's name instead, so the whole specifier is kept when it
-// names a file, present or removed. As in removedImport, files outside the
-// project root are looked at only beside a removed one.
+// names a file, present or removed. A content file it names without the
+// extension comes last, since a bundler does not find it. As in removedImport,
+// files outside the project root are looked at only beside a removed one.
 func (rp *ReusablePatterns) moduleName(ref, sourceFile string) string {
 	ref = normalizeSpecifier(ref)
 	at := strings.IndexAny(ref, "?#")
@@ -518,15 +524,19 @@ func (rp *ReusablePatterns) moduleName(ref, sourceFile string) string {
 	if ref[at] == '?' {
 		return name
 	}
-	files := slices.Concat(rp.importFiles(ref, sourceFile))
-	if rp.removedAmong(files) != "" {
-		return ref
+	code, content := rp.importFiles(ref, sourceFile)
+	if filepath.Ext(ref) != "" {
+		code, content = slices.Concat(code, content), nil // the exact name
 	}
+	cut, cutContent := rp.importFiles(name, sourceFile)
 	base := rp.resolvedRootPath()
-	if rp.removedAmong(slices.Concat(rp.importFiles(name, sourceFile))) != "" {
+	if rp.removedAmong(slices.Concat(code, content, cut, cutContent)) != "" {
 		base = rp.removedPaths.repo
 	}
-	if rp.fileExists(base, files) {
+	names := func(files []string) bool {
+		return rp.removedAmong(files) != "" || rp.fileExists(base, files)
+	}
+	if names(code) || !names(cut) && names(content) {
 		return ref
 	}
 	return name

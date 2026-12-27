@@ -888,6 +888,8 @@ func TestResolveImportPath_Bases(t *testing.T) {
 	ir.repo.Write("index.js", "export default 1\n")
 	ir.repo.Write("guides/both.mdx", "both\n")
 	ir.repo.Write("guides/both.jsx", "export default 1\n")
+	ir.repo.Write("guides/both#-notes.mdx", "notes\n")
+	ir.repo.Write("guides/both#.mdx", "both\n")
 	for _, tc := range []struct {
 		ref     string
 		path    string
@@ -911,6 +913,8 @@ func TestResolveImportPath_Bases(t *testing.T) {
 		{"./d#-notes", "guides/d#-notes.mdx", false},
 		{"./d#-card", "", true},
 		{"./d#-none", "guides/d.mdx", false},
+		{"./both#-notes", "", true}, // both.jsx, which a bundler finds
+		{"./both#.mdx", "guides/both#.mdx", false},
 		{"./c#.mdx?raw", "", false},         // names ./c, as Vite reads it
 		{"./pack", "", true},                // package.json names the file
 		{"./widget", "", false},             // not that spelling

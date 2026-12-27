@@ -362,21 +362,21 @@ func (rp *ReusablePatterns) removedImport(ref, source string) string {
 	if oldCode != "" {
 		return oldCode
 	}
-	if _, ok := rp.firstFile(rp.inRoot(content)); ok {
+	if rp.fileExists(rp.removedPaths.repo, content) {
 		return ""
 	}
 	return oldContent
 }
 
 // importFiles returns the code files and the content files a normalized
-// specifier can name. One without an extension names content only inside the
-// project root (see resolveImportPath).
+// specifier can name. One without an extension that leaves the project root
+// names no content (see resolveImportPath).
 func (rp *ReusablePatterns) importFiles(ref, source string) (code, content []string) {
 	importable, extensionless := isImportableContent(ref), filepath.Ext(ref) == ""
 	if !importable || extensionless {
 		code = rp.codeCandidates(ref, source)
 	}
-	if importable && (!extensionless || relWithin(rp.resolvedRootPath(), rp.namedImportPath(ref, source))) {
+	if importable && !(extensionless && rp.leavesRoot(rp.namedImportPath(ref, source))) {
 		content = rp.importCandidates(ref, source)
 	}
 	return code, content

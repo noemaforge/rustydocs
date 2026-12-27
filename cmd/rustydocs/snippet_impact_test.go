@@ -762,7 +762,7 @@ func TestReviewBrokenImportsOfCode(t *testing.T) {
 	repo, _ := newSnippetReviewRepo(t, map[string]string{
 		"docs/page.mdx": "import A from './Button.v2'\nimport B from './cfg.data'\nimport C from './Typed.jsx'\nimport D from './Data.js'\n" +
 			"import './style.css#x'\nimport E from './Gone.js'\nimport F from './c#.mdx'\nimport G from './a#b.jsx'\n" +
-			"import H from './Card/'\nimport I from './Pack'\n\n# Page\n",
+			"import H from './Card/'\nimport I from './Pack'\nimport J from './e#-n'\nimport K from './f#-n'\n\n# Page\n",
 		"docs/sub/at.mdx":      "import A from '.'\n\n# At\n",
 		"docs/sub/deep/up.mdx": "import A from '..'\n\n# Up\n",
 		// A lexer that cannot tell where the tag closes cannot tell whether
@@ -780,8 +780,13 @@ func TestReviewBrokenImportsOfCode(t *testing.T) {
 		"docs/a#b.jsx":        component(8),
 		"docs/Card/index.jsx": component(9),
 		"docs/Pack.jsx":       component(10),
+		// Vite cuts "#-n" off: it adds no ".mdx".
+		"docs/e.jsx":    component(11),
+		"docs/e#-n.mdx": "E\n",
+		"docs/f.jsx":    component(12),
+		"docs/f#-n.mdx": "F\n",
 	})
-	for _, name := range []string{"unsure.jsx", "Button.v2.jsx", "cfg.data.js", "style.css", "Gone.ts", "sub/index.tsx", "c#.mdx", "a#b.jsx"} {
+	for _, name := range []string{"unsure.jsx", "Button.v2.jsx", "cfg.data.js", "style.css", "Gone.ts", "sub/index.tsx", "c#.mdx", "a#b.jsx", "e.jsx", "f#-n.mdx"} {
 		if err := os.Remove(repo.Path("docs/" + name)); err != nil {
 			t.Fatal(err)
 		}
@@ -809,6 +814,7 @@ func TestReviewBrokenImportsOfCode(t *testing.T) {
 			"docs/c#.mdx":         "docs/page.mdx",
 			"docs/a#b.jsx":        "docs/page.mdx",
 			"docs/Card/index.jsx": "docs/page.mdx",
+			"docs/e.jsx":          "docs/page.mdx",
 			"docs/sub/index.tsx":  "docs/sub/at.mdx docs/sub/deep/up.mdx",
 		}
 		if profile == "starlight" {
@@ -905,6 +911,35 @@ func TestReviewUnknownOldPathNobodyNames(t *testing.T) {
 	}
 }
 
+// A site without a marker file has no known root.
+func TestReviewBrokenImportsWithoutProjectRoot(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", map[string]string{
+		"site/page.mdx": "import Snip from './snip'\nimport Full from './full.mdx'\nimport Comp from './comp'\nimport Kept from './kept'\n\n# Page\n<Snip />\n",
+		"site/snip.mdx": "Snip\n",
+		"site/full.mdx": "Full\n",
+		"site/comp.jsx": "export default 1;\n",
+		"site/kept.mdx": "Kept\n",
+		"site/kept.md":  "Kept too\n",
+	})
+	for _, name := range []string{"snip.mdx", "full.mdx", "comp.jsx", "kept.mdx"} {
+		if err := os.Remove(repo.Path("site/" + name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(time.Now(), "remove", nil)
+	config := filepath.Join(t.TempDir(), "trusted.json")
+	if err := os.WriteFile(config, []byte(`{"profile":"mintlify","content_dir":"site"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, _ := runSnippetReview(t, config)
+	want := map[string]string{"site/snip.mdx": "site/page.mdx", "site/full.mdx": "site/page.mdx", "site/comp.jsx": "site/page.mdx"}
+	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
+		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
+	}
+}
+
 // A site can import a file kept beside it.
 func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
 	repo := testutil.NewRepo(t)
@@ -912,21 +947,23 @@ func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
 	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", map[string]string{
 		"site/docs.json": `{"name":"Site","navigation":{"pages":["page"]}}`,
 		"site/page.mdx": "import { Card } from '../ui/card.jsx'\nimport Notes from '../NOTES.md'\nimport Guess from '../ui/guess'\nimport Kept from '../ui/kept'\n" +
-			"import Beside from '../ui/beside'\nimport Sharp from '../ui/c#.jsx'\nimport Side from '../ui/panel/side.jsx'\nimport Top from '../ui/panel/top'\n\n# Page\n<Notes />\n",
+			"import Beside from '../ui/beside'\nimport Sharp from '../ui/c#.jsx'\nimport Side from '../ui/panel/side.jsx'\nimport Top from '../ui/panel/top'\nimport Only from '../ui/only'\n\n# Page\n<Notes />\n",
 		"site/snippets/a.md": "A\n",
 		"ui/card.jsx":        "export const Card = () => null;\n",
 		"ui/guess.jsx":       "export const Guess = () => 1;\n",
 		"ui/kept.jsx":        strings.Repeat("export const Kept = () => 2;\n", 4),
 		"ui/beside.jsx":      "export default 3;\n",
 		"ui/beside.md":       "Beside\n",
+		"ui/only.md":         "Only\n",
 		"ui/c#.jsx":          "export default 4;\n",
 		"ui/c.jsx":           "export default 5;\n",
 		"ui/panel/side.jsx":  strings.Repeat("export const side = 6;\n", 4),
 		"ui/panel/top.jsx":   strings.Repeat("export const top = 7;\n", 4),
 		"NOTES.md":           "Notes\n",
 	})
-	// ui/beside.jsx and ui/c#.jsx still satisfy their imports.
-	for _, name := range []string{"ui/card.jsx", "ui/guess.jsx", "ui/beside.md", "ui/c.jsx", "NOTES.md"} {
+	// ui/beside.jsx and ui/c#.jsx still satisfy their imports, and no site
+	// build finds ui/only.md without its extension.
+	for _, name := range []string{"ui/only.md", "ui/card.jsx", "ui/guess.jsx", "ui/beside.md", "ui/c.jsx", "NOTES.md"} {
 		if err := os.Remove(repo.Path(name)); err != nil {
 			t.Fatal(err)
 		}
