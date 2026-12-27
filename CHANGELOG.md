@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A commit that only moves or renames a snippet no longer counts as an update
   to it. The snippet keeps the date it had before the move, so moving snippets
-  does not make the sections that use them look fresh.
+  does not make the sections that use them look fresh. A move made by a merge
+  commit, or in the same commit as an edit to the snippet, still counts.
 - A scan looks up the repository root once per repository instead of once per
   directory, which removes one Git process for each content directory.
 
@@ -28,19 +29,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `rustydocs review` reads `.git-blame-ignore-revs` from the merge base. A PR
   that adds or edits the file no longer changes the age of sections it did
-  not touch, and a malformed file no longer fails the review.
+  not touch, and a malformed file no longer fails the review. If the merge
+  base's own file is malformed, the review warns and does without it.
 - An MDX import that starts with `./` or `../` resolves from the importing page
   only, as it does in the site build. Rustydocs also searched `snippets/` and
   the project root, so an import left behind when a snippet moved there was
   reported as working.
 - An import without an extension that names a component, such as `./Setup` for
-  `Setup.jsx`, is no longer reported as unresolved. Escapes in an import path
-  are decoded.
-- Under the Starlight profile, imports count on `.mdx` pages only. Astro shows
-  them as text on `.md` and `.mdoc` pages.
-- `broken_consumers` is null when the old path is now a symlink or submodule, or
-  is under one. The review cannot tell whether the file is still there, and used
-  to list its consumers as broken.
+  `Setup.jsx`, is no longer reported as unresolved. The component wins over a
+  `Setup.mdx` beside it, as it does in the site build. Escapes in an import
+  path are decoded.
+- Under the Starlight profile, imports count on `.mdx` pages only. On `.md` and
+  `.mdoc` pages Astro shows them as text, so an import line there belongs to
+  its section and a component tag names no file.
+- `broken_consumers` is null when a symlink or submodule may still supply the old
+  path: one at that path, above it, or with the same name and another
+  extension. Head coverage is then `partial`. The review used to list the
+  consumers as broken.
 
 ### Security
 

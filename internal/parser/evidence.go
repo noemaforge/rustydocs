@@ -316,7 +316,7 @@ type RemovedImport struct {
 // either way the page does not build without the file. Only a pinned review
 // under an import map knows removed paths.
 func (rp *ReusablePatterns) RemovedImports(source string) []RemovedImport {
-	if !rp.evaluatesImports(source) || rp.removedPaths == nil || len(rp.removedPaths.paths) == 0 {
+	if !rp.importMap || rp.removedPaths == nil || len(rp.removedPaths.paths) == 0 {
 		return nil
 	}
 	data, err := os.ReadFile(filepath.Clean(source))
@@ -341,20 +341,22 @@ func (rp *ReusablePatterns) RemovedImports(source string) []RemovedImport {
 }
 
 // removedImport returns the removed path an import specifier names, or "".
-// Resolution is a rendered import's, so an extensionless import another file
+// Files are tried in resolveImportPath's order, so an import another file
 // still satisfies is not reported. A file named exactly, extension and all, may
 // lie outside the project root: only Git's old paths are consulted, and
-// nothing there is opened. A bundler reads what follows "?" as an option.
+// nothing there is looked at. A bundler reads what follows "?" as an option.
 func (rp *ReusablePatterns) removedImport(ref, source string) string {
 	if isBareModuleSpecifier(ref) {
 		return ""
 	}
 	if ref, _, _ = strings.Cut(ref, "?"); isImportableContent(ref) {
-		if target := rp.resolveImportPath(ref, source); target.skipped || target.path != "" {
-			return ""
-		}
-		for _, extensions := range [][]string{rp.extensions, moduleExtensions} {
-			if old := rp.firstRemoved(rp.importCandidates(ref, source, extensions)); old != "" {
+		for _, candidates := range []iter.Seq[string]{
+			rp.moduleCandidates(ref, source), rp.importCandidates(ref, source, rp.extensions),
+		} {
+			if _, ok := rp.firstFile(candidates); ok {
+				return ""
+			}
+			if old := rp.firstRemoved(candidates); old != "" {
 				return old
 			}
 		}
@@ -367,7 +369,11 @@ func (rp *ReusablePatterns) removedImport(ref, source string) string {
 func (rp *ReusablePatterns) missingPath(ref, source string) string {
 	if rp.importMap && !rp.fromIncludePattern(ref) {
 		if target, ok := rp.importsFor(source)[ref]; ok {
-			return rp.firstRemoved(rp.importCandidates(target.missingRef, source, rp.extensions))
+			// A removed component is RemovedImports' alone.
+			if old := rp.removedImport(target.missingRef, source); isImportableContent(old) {
+				return old
+			}
+			return ""
 		}
 	}
 	if rp.resolver == config.ResolverPath || rp.capabilities.PathCapturesOnly {

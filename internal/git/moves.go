@@ -3,16 +3,23 @@ package git
 import (
 	"bytes"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // repositoryCommit identifies one commit of one repository.
 type repositoryCommit struct{ root, commit string }
 
+// movesEntry holds what one commit moved unchanged, old path by new path, and
+// the dates those old paths had before it.
 type movesEntry struct {
 	once  sync.Once
 	moves map[string]string
+
+	earlierOnce sync.Once
+	earlier     map[string]FileInfo
 }
 
 // ContentLastModified is FileLastModified for a file whose text matters and
@@ -48,41 +55,74 @@ func (c *FileInfoCache) beforeMoves(filePath string, info *FileInfo) *FileInfo {
 	if err != nil {
 		return info
 	}
-	for path := filepath.ToSlash(rel); ; {
-		from, moved := c.movedBy(root, info.LastCommit)[path]
+	for path := c.gitSpelling(root, filepath.ToSlash(rel)); ; {
+		commit := c.commitMoves(root, info.LastCommit)
+		from, moved := commit.moves[path]
 		if !moved {
 			return info
 		}
-		// A commit that moves a file is not a merge, so ^ is its one parent.
-		out, err := c.gitOutput(root, "", "--literal-pathspecs", "log", "-1", logFormat, info.LastCommit+"^", "--", from)
-		if err != nil {
-			return info
-		}
-		earlier, err := parseLogInfo(filePath, out)
-		if err != nil || earlier == nil {
+		earlier := c.beforeCommit(root, info.LastCommit, from, commit)
+		if earlier == nil {
 			return info
 		}
 		info, path = earlier, from
 	}
 }
 
-// movedBy returns the files a commit moved unchanged, old path by new path.
-// With a batch, the commits that date the repository's files are read
-// together on the first call.
-func (c *FileInfoCache) movedBy(root, commit string) map[string]string {
-	if c.lastModified {
-		batch := c.batch(root)
-		batch.movesOnce.Do(func() {
-			commits := map[string]bool{}
-			for _, info := range batch.files {
-				commits[info.LastCommit] = true
+// gitSpelling returns the name Git records for a path read from disk. They
+// differ on macOS alone, where Git composes the accents a file name on disk may
+// hold decomposed.
+func (c *FileInfoCache) gitSpelling(root, path string) string {
+	if runtime.GOOS != "darwin" || !strings.ContainsFunc(path, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return path
+	}
+	out, err := c.gitOutput(root, "", "--literal-pathspecs", "ls-files", "-z", "--", path)
+	if name, rest, _ := strings.Cut(string(out), "\x00"); err == nil && name != "" && rest == "" {
+		return name
+	}
+	return path
+}
+
+// maxPathArguments bounds the bytes of paths given to one command, below the
+// 32 KiB Windows allows a command line.
+const maxPathArguments = 16 << 10
+
+// beforeCommit dates path, which the commit moved away, as of the commit's
+// parent: a commit that moves a file is not a merge, so ^ is its one parent.
+// It returns nil when Git has no answer. A commit often moves many files, so
+// with a batch they are dated together.
+func (c *FileInfoCache) beforeCommit(root, commit, path string, moved *movesEntry) *FileInfo {
+	if len(moved.moves) > 1 && c.lastModified && c.batch(root).files != nil {
+		moved.earlierOnce.Do(func() {
+			paths, size := make([]string, 0, len(moved.moves)), 0
+			for _, from := range moved.moves {
+				paths = append(paths, from)
+				size += len(from) + 1
 			}
-			batch.moves = c.loadMoves(root, commits)
+			if size > maxPathArguments {
+				paths = nil // the whole tree
+			}
+			moved.earlier = c.readLastModified(root, commit+"^", paths...)
 		})
-		if moves, known := batch.moves[commit]; known {
-			return moves
+		if info, ok := moved.earlier[path]; ok {
+			return &info
 		}
 	}
+	out, err := c.gitOutput(root, "", "--literal-pathspecs", "log", "-1", logFormat, commit+"^", "--", path)
+	if err != nil {
+		return nil
+	}
+	info, err := parseLogInfo(path, out)
+	if err != nil {
+		return nil
+	}
+	return info
+}
+
+// commitMoves returns the commit's entry with its moves read. With a batch,
+// the commits that date the repository's files are read together on the first
+// call.
+func (c *FileInfoCache) commitMoves(root, commit string) *movesEntry {
 	key := repositoryCommit{root, commit}
 	c.mu.Lock()
 	if c.moves == nil {
@@ -94,8 +134,24 @@ func (c *FileInfoCache) movedBy(root, commit string) map[string]string {
 		c.moves[key] = entry
 	}
 	c.mu.Unlock()
-	entry.once.Do(func() { entry.moves = c.loadMoves(root, map[string]bool{commit: true})[commit] })
-	return entry.moves
+	entry.once.Do(func() {
+		if c.lastModified {
+			batch := c.batch(root)
+			batch.movesOnce.Do(func() {
+				commits := map[string]bool{}
+				for _, info := range batch.files {
+					commits[info.LastCommit] = true
+				}
+				batch.moves = c.loadMoves(root, commits)
+			})
+			if moves, known := batch.moves[commit]; known {
+				entry.moves = moves
+				return
+			}
+		}
+		entry.moves = c.loadMoves(root, map[string]bool{commit: true})[commit]
+	})
+	return entry
 }
 
 // loadMoves reads the unchanged moves of each commit. diff-tree takes no

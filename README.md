@@ -246,7 +246,7 @@ wins.
 | `markdown` | `.md`, `.markdown`         | none                | **off** (plain CommonMark/GFM has no include mechanism) |
 | `gitbook`  | `.md`                      | `.gitbook.yaml` or `SUMMARY.md` | `{% content-ref url="…" %}` and `{% include "…" %}` paths |
 | `docusaurus` | `.md`, `.mdx`            | `docusaurus.config.js` or `docusaurus.config.ts` file | Static Markdown partial imports (`import Foo from './_foo.mdx'` rendered as `<Foo />`), using relative or project-root-relative paths; fenced examples, code/package imports and aliases (including `@site` and `@theme`) are skipped. See [supported subset](docs/docusaurus.md). |
-| `mintlify` | `.md`, `.mdx`              | `docs.json` (current) or `mint.json` (legacy) file whose contents look like a Mintlify config | `<Snippet file="…" />` (either quote style) and MDX imports rendered as `<X />`, resolved as a **path** under `snippets/` / `_snippets/` or the project root; `.jsx`/`.js`/`.css` imports are skipped |
+| `mintlify` | `.md`, `.mdx`              | `docs.json` (current) or `mint.json` (legacy) file whose contents look like a Mintlify config | `<Snippet file="…" />` (either quote style) resolved as a **path** under `snippets/` / `_snippets/` or the project root, and MDX imports rendered as `<X />`, resolved from the project root (`/…`) or the page (`./…`, `../…`); `.jsx`/`.js`/`.css` imports are skipped |
 | `hugo`     | `.md`, `.markdown`, `.mdx` | `layouts/` or `themes/` directory, a `hugo.{toml,yaml,json}` file, or a `config/_default/` Hugo config | Hugo shortcodes + MDX/JSX components, resolved via `layouts/shortcodes` and `themes/*/layouts/shortcodes` |
 | `starlight` | `.md`, `.mdx`, `.mdoc`    | an `astro.config.{mjs,js,ts,mts}` whose contents register the `starlight()` integration (whole-line comments are ignored), or a `package.json` depending on `@astrojs/starlight` | MDX imports (`import X from "./_shared.mdx"`) rendered as `<X />` on `.mdx` pages and Markdoc partials (`{% partial file="./_footer.mdoc" /%}`, captured on `.mdoc` pages — where Markdoc tags render — only), resolved as a **path** within the project root; fenced examples are not captured; `.astro`/`.js` imports, bare package specifiers and tsconfig path aliases (`@/…`), and unimported components — Starlight's built-ins and Markdoc's import-free tags alike — are skipped |
 
@@ -564,10 +564,11 @@ rustydocs reads the imports at the top of each page — default, named, aliased
 and builds a symbol-to-path map for the whole file before attributing anything,
 because imports sit above the sections that use them. A section's `<X />` then
 folds the imported file's commit date into that section's freshness, exactly as
-a `<Snippet file="…" />` does. Import paths resolve the same way as snippet
-paths: a leading `/` against the project root, `./` and `../` against the
-importing page, with the same containment and symlink checks. Both forms work on
-the same page.
+a `<Snippet file="…" />` does. In an
+import path, a leading `/` means the project root, and `./` and `../` start from
+the importing page. Unlike a snippet path, an import is not looked up under
+`snippets/`. The containment and symlink checks are the same, and both forms
+work on the same page.
 
 **Only content imports are followed** — `.md` and `.mdx`, plus an extensionless
 path such as `./intro`, which is what a content import looks like in an MDX tree

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -101,8 +102,6 @@ func isBareModuleSpecifier(ref string) bool {
 //
 // No locking: a ReusablePatterns belongs to one worker for the duration of one
 // file, exactly as filePaths and shortcodeCache already assume.
-//
-// A page whose imports the tool does not evaluate (evaluatesImports) has none.
 func (rp *ReusablePatterns) importsFor(sourceFile string) map[string]importTarget {
 	if rp.importCache == nil {
 		rp.importCache = make(map[string]map[string]importTarget, 1)
@@ -124,7 +123,7 @@ func (rp *ReusablePatterns) importsFor(sourceFile string) map[string]importTarge
 // (importDeclarations); the first import of a symbol is kept regardless.
 func (rp *ReusablePatterns) buildImportMap(sourceFile string) map[string]importTarget {
 	out := make(map[string]importTarget)
-	if sourceFile == "" || !rp.evaluatesImports(sourceFile) {
+	if sourceFile == "" {
 		return out
 	}
 	data, err := os.ReadFile(filepath.Clean(sourceFile))
@@ -145,13 +144,6 @@ func (rp *ReusablePatterns) buildImportMap(sourceFile string) map[string]importT
 		}
 	}
 	return out
-}
-
-// evaluatesImports reports whether an import on the page runs, rather than
-// being the text it looks like: under the import map, and only on .mdx pages
-// where the profile says so (ParserCapabilities.MDXOnlyImports).
-func (rp *ReusablePatterns) evaluatesImports(sourceFile string) bool {
-	return rp.importMap && (!rp.capabilities.MDXOnlyImports || strings.EqualFold(filepath.Ext(sourceFile), ".mdx"))
 }
 
 // frontmatterByteEnd returns the byte offset after a closed YAML or TOML
@@ -483,20 +475,36 @@ func inSpans(spans [][2]int, offset int) bool {
 // resolver's (firstFile). That reuse is the point: the import map is a
 // symbol-to-path layer over the existing resolver, not a second resolver.
 //
-// An extensionless import that names no content but does name a code file
-// ("./Setup" beside Setup.jsx) is a component import, skipped like one that
-// spells the extension out.
+// An extensionless import that names a code file ("./Setup" beside Setup.jsx)
+// is a component import, skipped like one that spells the extension out. A
+// bundler tries code files alone, so one wins over a content file of the same
+// name, which is still accepted where no code file is.
 func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarget {
 	if isBareModuleSpecifier(ref) || !isImportableContent(ref) {
+		return importTarget{skipped: true}
+	}
+	if _, ok := rp.firstFile(rp.moduleCandidates(ref, sourceFile)); ok {
 		return importTarget{skipped: true}
 	}
 	if resolved, ok := rp.firstFile(rp.importCandidates(ref, sourceFile, rp.extensions)); ok {
 		return importTarget{path: resolved}
 	}
-	if _, ok := rp.firstFile(rp.importCandidates(ref, sourceFile, moduleExtensions)); ok {
-		return importTarget{skipped: true}
+	target := importTarget{missingRef: ref}
+	if named := rp.namedImportPath(ref, sourceFile); relWithin(rp.resolvedRootPath(), named) {
+		target.named = named
 	}
-	return importTarget{named: rp.namedImportPath(ref, sourceFile), missingRef: ref}
+	return target
+}
+
+// moduleCandidates returns the code files an extensionless import can name.
+func (rp *ReusablePatterns) moduleCandidates(ref, sourceFile string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for candidate := range rp.importCandidates(ref, sourceFile, moduleExtensions) {
+			if slices.Contains(moduleExtensions, filepath.Ext(candidate)) && !yield(candidate) {
+				return
+			}
+		}
+	}
 }
 
 // importCandidates returns the files an import specifier can name, in lookup
@@ -504,20 +512,29 @@ func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarg
 // relative and "./" or "../" is relative to the importing page, and to nothing
 // else: the shared directories directPathBases also searches belong to include
 // captures, and falling back to them here would report an import left behind by
-// a move into snippets/ as resolved.
+// a move into snippets/ as resolved. A specifier that climbs out of the project
+// root names no candidate, so nothing there is looked at.
 func (rp *ReusablePatterns) importCandidates(ref, sourceFile string, extensions []string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		ref := filepath.ToSlash(strings.TrimSpace(ref))
-		base := filepath.Dir(sourceFile)
+		base := rp.root
 		if rootRel, ok := strings.CutPrefix(ref, "/"); ok {
-			base, ref = rp.root, rootRel
+			ref = rootRel
 		} else if sourceFile == "" {
 			return
+		} else if dir, ok := rp.importingDir(sourceFile); ok {
+			base = filepath.Join(rp.root, dir)
+		} else {
+			base = filepath.Dir(sourceFile)
 		}
 		if ref == "" || rp.root == "" {
 			return
 		}
 		for _, candidate := range rp.pathCandidates(base, ref, extensions) {
+			abs, err := filepath.Abs(candidate)
+			if err != nil || !relWithin(rp.root, abs) {
+				continue
+			}
 			if !yield(candidate) {
 				return
 			}
@@ -525,20 +542,28 @@ func (rp *ReusablePatterns) importCandidates(ref, sourceFile string, extensions 
 	}
 }
 
-// namedImportPath returns the absolute path an unresolved content import names,
-// for labelling only — nothing is stat'ed, because the whole point is that the
-// file is not there. The two spellings resolveDirectPath honours for an import
-// are honoured here too: a leading "/" is project-root relative, and "./" or
-// "../" is relative to the importing page. Anything the caller could not place
-// (no root, or a relative import with no known page) yields "", and the report
-// falls back to the raw capture.
-//
-// Escapes are not filtered here: DisplayName already rejects a path that lands
-// outside the project root, and it is the only caller.
+// importingDir returns the directory a page's relative imports start from,
+// relative to the project root: a bundler reads a page reached through a
+// symlink at its real path. ok is false for a page outside the root.
+func (rp *ReusablePatterns) importingDir(sourceFile string) (string, bool) {
+	resolved, err := filepath.EvalSymlinks(sourceFile)
+	if err != nil {
+		return "", false
+	}
+	rel, ok := relUnder(rp.resolvedRootPath(), filepath.Dir(resolved))
+	return filepath.FromSlash(rel), ok
+}
+
+// namedImportPath returns the absolute path an import names as it is written,
+// without looking for a file there. A leading "/" is project-root relative,
+// and "./" or "../" is relative to the importing page. Anything the caller
+// could not place (no root, or a relative import with no known page) yields
+// "". The path may lie outside the project root.
 func (rp *ReusablePatterns) namedImportPath(ref, sourceFile string) string {
 	ref = strings.TrimSpace(ref)
+	root := rp.resolvedRootPath()
 	if rootRel, ok := strings.CutPrefix(ref, "/"); ok {
-		if root := rp.resolvedRootPath(); root != "" && rootRel != "" {
+		if root != "" && rootRel != "" {
 			return filepath.Join(root, filepath.FromSlash(rootRel))
 		}
 		return ""
@@ -546,5 +571,9 @@ func (rp *ReusablePatterns) namedImportPath(ref, sourceFile string) string {
 	if ref == "" || sourceFile == "" {
 		return ""
 	}
-	return filepath.Join(filepath.Dir(sourceFile), filepath.FromSlash(ref))
+	base := filepath.Dir(sourceFile)
+	if dir, ok := rp.importingDir(sourceFile); ok {
+		base = filepath.Join(root, dir)
+	}
+	return filepath.Join(base, filepath.FromSlash(ref))
 }

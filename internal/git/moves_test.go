@@ -2,9 +2,11 @@ package git
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -190,4 +192,60 @@ func TestContentLastModifiedCommandCount(t *testing.T) {
 		}
 		mu.Unlock()
 	}
+}
+
+// One commit can move many snippets. A batch dates them together, however
+// many the run asks about, and through a second move too.
+func TestContentLastModifiedBatchesMovedFiles(t *testing.T) {
+	lastModifiedTestEnvironment(t)
+	repo := testutil.NewRepo(t)
+	probe := exec.Command("git", "last-modified", "-r", "-z", "HEAD")
+	const count = 12
+	files := map[string]string{"long/" + strings.Repeat("d", 200) + "/x.mdx": "long\n"}
+	for i := range count {
+		files[fmt.Sprintf("a/s%d.mdx", i)] = fmt.Sprintf("snippet %d\n", i)
+	}
+	repo.Commit(day(1), "add", files)
+	repo.Commit(day(2), "edit", map[string]string{"a/s0.mdx": "snippet 0, edited\n"})
+	moveFile(t, repo, "a", "b")
+	repo.Commit(day(3), "move", nil)
+	moveFile(t, repo, "b", "c")
+	repo.Commit(day(4), "move again", nil)
+	want := map[string]time.Time{"c/s0.mdx": day(2)}
+	for i := 1; i < count; i++ {
+		want[fmt.Sprintf("c/s%d.mdx", i)] = day(1)
+	}
+	assertContentDates(t, repo, want)
+
+	if probe.Dir = repo.Dir; probe.Run() != nil {
+		t.Skip("this Git has no batch lookup")
+	}
+	c := NewFileInfoCacheWithLastModified()
+	counts, mu := observeLastModified(c)
+	for path := range want {
+		if _, err := c.ContentLastModified(repo.Path(path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	total := 0
+	for _, n := range counts {
+		total += n
+	}
+	if total > 15 {
+		t.Errorf("%d commands for %d snippets in two moves: %v", total, count, counts)
+	}
+}
+
+// macOS file systems keep the decomposed name a program wrote, while Git
+// records the composed one.
+func TestContentLastModifiedDecomposedName(t *testing.T) {
+	lastModifiedTestEnvironment(t)
+	repo := testutil.NewRepo(t)
+	const name = "e\u0301.mdx"
+	repo.Commit(day(1), "add", map[string]string{"a/" + name: "accent\n"})
+	moveFile(t, repo, "a/"+name, "b/"+name)
+	repo.Commit(day(2), "move", nil)
+	assertContentDates(t, repo, map[string]time.Time{"b/" + name: day(1)})
 }

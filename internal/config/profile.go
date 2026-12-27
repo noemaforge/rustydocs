@@ -78,7 +78,8 @@ type ParserCapabilities struct {
 	SkipAliasShapedIncludes bool
 	// MDXOnlyImports limits the import map to .mdx pages, for a tool that
 	// renders its other content formats without evaluating imports: there an
-	// import line is text.
+	// import line is text and a component tag names nothing. See
+	// EvaluatesImports.
 	MDXOnlyImports bool
 	// PathCapturesOnly performs direct path lookup without legacy directory,
 	// shortcode, or cached-name fallbacks, preserving the root boundary.
@@ -96,6 +97,13 @@ type ParserCapabilities struct {
 	// Nil means ["index"]. For extensionless captures, candidates remain ordered
 	// by reusable extension first, then by these names within each extension.
 	IndexFileNames []string
+}
+
+// EvaluatesImports reports whether a page with extension ext (dot-prefixed)
+// runs its MDX imports, where the profile has an import map at all. An empty
+// ext means unknown, and does not rule them out.
+func (c ParserCapabilities) EvaluatesImports(ext string) bool {
+	return !c.MDXOnlyImports || ext == "" || strings.EqualFold(ext, ".mdx")
 }
 
 // Built-in profile names.

@@ -46,6 +46,7 @@ func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, h
 		Snippets: []ChangedSnippet{},
 	}
 	headPaths, basePaths := rootUsagePaths(head), rootUsagePaths(base)
+	unknown := false
 	for _, change := range changes {
 		entry := ChangedSnippet{Path: change.Path, OldPath: change.OldPath, Status: change.Status}
 		switch change.Status {
@@ -58,9 +59,13 @@ func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, h
 			entry.Head = headPaths[change.Path]
 		}
 		if old := change.RemovedPath(); old != "" {
-			if head != nil && head.rootRepository != "" && head.Coverage.Status != "unavailable" && !change.OldPathUnknown {
-				entry.BrokenConsumers = nonnil(head.missing[old])
-				entry.BrokenImports = nonnil(head.missingImports[old])
+			if head != nil && head.rootRepository != "" && head.Coverage.Status != "unavailable" {
+				if change.OldPathUnknown {
+					unknown = true
+				} else {
+					entry.BrokenConsumers = nonnil(head.missing[old])
+					entry.BrokenImports = nonnil(head.missingImports[old])
+				}
 			}
 			if impact.Base == nil {
 				impact.Base = &SnippetImpactEvidence{Revision: baseRevision, Coverage: impactCoverage(base)}
@@ -69,6 +74,9 @@ func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, h
 		if entry.Head != nil || entry.Base != nil || len(entry.BrokenConsumers) > 0 || len(entry.BrokenImports) > 0 {
 			impact.Snippets = append(impact.Snippets, entry)
 		}
+	}
+	if unknown {
+		impact.Head.Coverage.limit("Symbolic links or submodule entries may still supply a removed path, so what still references it was not determined.")
 	}
 	slices.SortFunc(impact.Snippets, func(a, b ChangedSnippet) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.OldPath, b.OldPath), cmp.Compare(a.Status, b.Status))
@@ -98,6 +106,7 @@ func impactCoverage(index *DependencyIndex) DependencyCoverage {
 		}
 	}
 	coverage := index.Coverage
+	coverage.Limitations = slices.Clone(coverage.Limitations)
 	if index.rootRepository == "" {
 		coverage.Limitations = nonnil(coverage.Limitations)
 		coverage.limit("The root repository could not be identified.")

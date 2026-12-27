@@ -639,6 +639,37 @@ func TestReviewIgnoresChangedIgnoreRevs(t *testing.T) {
 	}
 }
 
+// The file's name is also read where case does not matter, and may be a
+// directory that holds pages.
+func TestReviewIgnoreRevsNameVariants(t *testing.T) {
+	for _, tc := range []struct{ name, path, content, literal string }{
+		{"other case", ".GIT-BLAME-IGNORE-REVS", "not a hash\n", ""},
+		{"literal pathspecs", ".git-blame-ignore-revs", "not a hash\n", "1"},
+		{"directory", ".git-blame-ignore-revs/page.mdx", "# Page\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, _ := newSnippetReviewRepo(t, map[string]string{"docs/a.mdx": "# A\n\none\n"})
+			repo.Commit(time.Now(), "change", map[string]string{"docs/a.mdx": "# A\n\ntwo\n", tc.path: tc.content})
+			if tc.literal != "" {
+				t.Setenv("GIT_LITERAL_PATHSPECS", tc.literal)
+			}
+			config := filepath.Join(t.TempDir(), "all.json")
+			if err := os.WriteFile(config, []byte(`{"profile":"mintlify","content_dir":".","no_default_excludes":true}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			result, _ := runSnippetReview(t, config)
+			if len(result.Files) == 0 {
+				t.Error("no page reviewed")
+			}
+			for _, r := range result.Repositories {
+				if r.Dirty == nil || *r.Dirty {
+					t.Errorf("pinned tree reported dirty: %+v", r)
+				}
+			}
+		})
+	}
+}
+
 // brokenImports maps each removed path with an entry to its importing pages,
 // or to "unknown" when the lookup could not answer for it.
 func brokenImports(t *testing.T, snippets []report.ChangedSnippet) map[string]string {
@@ -667,18 +698,22 @@ func TestReviewBrokenImportsResolution(t *testing.T) {
 	repo, config := newSnippetReviewRepo(t, map[string]string{
 		"docs/a/moved.mdx":     "import Setup from './setup.mdx'\n\n# Page\n<Setup />\n",
 		"docs/a/b/up.mdx":      "import X from '../shared/x.mdx'\n\n# Page\n",
-		"docs/component.mdx":   "import Panel from './Panel'\nimport Old from './Old'\n\n# Page\n<Panel />\n",
+		"docs/component.mdx":   "import Panel from './Panel'\nimport Old from './Old'\nimport Both from './Both'\nimport Kept from './Kept.mdx'\n\n# Page\n<Panel /><Both /><Kept />\n",
 		"docs/escaped.mdx":     "import C from './it\\'s.jsx'\n\n# Page\n",
 		"docs/a/setup.mdx":     "Setup, long enough to be found again as a rename\n",
 		"docs/a/shared/x.mdx":  "Shared, long enough to be found again as a rename\n",
 		"docs/Panel.mdx":       "Panel\n",
 		"docs/Panel.jsx":       "export default () => null;\n",
+		"docs/Kept.mdx":        "Kept\n",
+		"docs/Kept.jsx":        "export default () => 3;\n",
+		"docs/Both.mdx":        "Both\n",
+		"docs/Both.jsx":        "export default () => 4;\n",
 		"docs/Old.tsx":         "export default () => 1;\n",
 		"docs/it's.jsx":        "export default () => 2;\n",
 		"snippets/new.mdx":     "New\n",
 		"docs/a/unrelated.mdx": "# Page\n",
 	})
-	for _, name := range []string{"docs/Panel.mdx", "docs/Old.tsx", "docs/it's.jsx", "snippets/new.mdx"} {
+	for _, name := range []string{"docs/Panel.mdx", "docs/Old.tsx", "docs/it's.jsx", "docs/Both.jsx", "docs/Kept.jsx", "snippets/new.mdx"} {
 		if err := os.Remove(repo.Path(name)); err != nil {
 			t.Fatal(err)
 		}
@@ -700,8 +735,10 @@ func TestReviewBrokenImportsResolution(t *testing.T) {
 		"docs/a/setup.mdx":    "docs/a/moved.mdx",
 		"docs/a/shared/x.mdx": "docs/a/b/up.mdx",
 		"docs/Old.tsx":        "docs/component.mdx",
-		"docs/Panel.mdx":      "", // Panel.jsx satisfies the import
-		"docs/it's.jsx":       "docs/escaped.mdx",
+		"docs/Both.jsx":       "docs/component.mdx", // Both.mdx is not what the import read
+		// Panel.jsx always satisfied the import of docs/Panel.mdx's name,
+		// and nothing imported docs/Kept.jsx.
+		"docs/it's.jsx": "docs/escaped.mdx",
 	}
 	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
 		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
@@ -716,7 +753,15 @@ func TestReviewBrokenImportsOldPathUnknown(t *testing.T) {
 		"docs/page.mdx":     page,
 		"snippets/note.mdx": "Note\n",
 		"parts/card.jsx":    "export const Card = () => null;\n",
+		"docs/setup.mdx":    "import Setup from './Setup'\n\n# Setup\n",
+		"docs/Setup.jsx":    "export const Setup = () => null;\n",
 	})
+	if err := os.Remove(repo.Path("docs/Setup.jsx")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../shared-parts/Setup.tsx", repo.Path("docs/Setup.tsx")); err != nil {
+		t.Skip(err)
+	}
 	for _, dir := range []string{"snippets", "parts"} {
 		if err := os.Rename(repo.Path(dir), repo.Path("shared-"+dir)); err != nil {
 			t.Fatal(err)
@@ -731,8 +776,11 @@ func TestReviewBrokenImportsOldPathUnknown(t *testing.T) {
 	if err := os.Symlink("../shared-parts/card.jsx", repo.Path("parts/card.jsx")); err != nil {
 		t.Fatal(err)
 	}
-	repo.Commit(time.Now(), "move behind links", nil)
+	repo.Commit(time.Now(), "move behind links", map[string]string{"shared-parts/Setup.tsx": "export const Setup = () => 1;\n"})
 	result, dir := runSnippetReview(t, config)
+	if head := result.SnippetImpact.Head.Coverage; head.Status != "partial" || !strings.Contains(strings.Join(head.Limitations, " "), "may still supply a removed path") {
+		t.Errorf("head coverage %+v", head)
+	}
 	want := map[string]string{"snippets/note.mdx": "unknown"}
 	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
 		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
@@ -750,7 +798,7 @@ func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
 	t.Chdir(repo.Dir)
 	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", map[string]string{
 		"site/docs.json":     `{"name":"Site","navigation":{"pages":["page"]}}`,
-		"site/page.mdx":      "import { Card } from '../ui/card.jsx'\nimport Notes from '../NOTES.md'\nimport Guess from '../ui/guess'\n\n# Page\n",
+		"site/page.mdx":      "import { Card } from '../ui/card.jsx'\nimport Notes from '../NOTES.md'\nimport Guess from '../ui/guess'\n\n# Page\n<Notes />\n",
 		"site/snippets/a.md": "A\n",
 		"ui/card.jsx":        "export const Card = () => null;\n",
 		"ui/guess.jsx":       "export const Guess = () => 1;\n",
@@ -770,5 +818,10 @@ func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
 	want := map[string]string{"ui/card.jsx": "site/page.mdx", "NOTES.md": "site/page.mdx"}
 	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
 		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
+	}
+	for _, s := range result.SnippetImpact.Snippets {
+		if (len(s.BrokenConsumers) == 1) != (s.Path == "NOTES.md") {
+			t.Errorf("%s: broken consumers %+v", s.Path, s.BrokenConsumers)
+		}
 	}
 }

@@ -270,6 +270,22 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 			lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "trunk")
 		}
 	}
+	// A list Git cannot parse counts as empty, so its repair can be reviewed.
+	lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "broken", "trunk~1")
+	repo.Commit(time.Now(), "break the list", map[string]string{IgnoreRevsFile: "not a hash\n"})
+	for _, name := range []string{"listed", "deleted", "untouched"} {
+		lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "change", "broken")
+		head[name]()
+		repo.Commit(time.Now(), name, map[string]string{"b.md": name + "\n"})
+		r, err := PrepareReview(repo.Dir, "broken", "HEAD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := textYear(r.Root); got != 2021 || !r.IgnoreRevsUnusable {
+			t.Errorf("broken base, %s: text dated %d, unusable %v", name, got, r.IgnoreRevsUnusable)
+		}
+		r.Close()
+	}
 	// A configuration naming the file must not fail when the change adds it.
 	lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "change", "trunk~1")
 	repo.Commit(time.Now(), "add the list", map[string]string{IgnoreRevsFile: "not a hash\n"})
@@ -283,5 +299,46 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 	defer r.Close()
 	if got := textYear(r.Root); got != 2021 {
 		t.Errorf("configured list: text dated %d, want 2021", got)
+	}
+}
+
+func TestValidIgnoreRevs(t *testing.T) {
+	const oid = "8eee4b4203e554735a9df8e0c908e072df7d9e9e"
+	for list, want := range map[string]bool{
+		"": true, "\n\n": true, "# only a comment": true, oid: true, oid + "\r\n": true,
+		"\t" + strings.ToUpper(oid) + "  # why\n" + oid + "\n": true,
+		"not a hash\n": false, oid[:12] + "\n": false, oid + " x\n": false, "\f" + oid: false,
+		oid + "\n" + oid + oid[:24] + "\n": false,
+	} {
+		if got := validIgnoreRevs([]byte(list), len(oid)); got != want {
+			t.Errorf("%q: %v, want %v", list, got, want)
+		}
+	}
+}
+
+// A partial clone holds the files of its checkout only. The merge base's list
+// comes from the clone's remote, and a review survives not getting it.
+func TestReviewIgnoreRevsInPartialClone(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(day(1), "add", map[string]string{"a.md": "# A\n", IgnoreRevsFile: "# none yet\n"})
+	repo.Commit(day(2), "extend the list", map[string]string{"b.md": "# B\n", IgnoreRevsFile: "# still none\n"})
+	lastModifiedTestGit(t, repo.Dir, nil, "config", "uploadpack.allowFilter", "true")
+	lastModifiedTestGit(t, repo.Dir, nil, "config", "uploadpack.allowAnySHA1InWant", "true")
+	clone := filepath.Join(t.TempDir(), "clone")
+	lastModifiedTestGit(t, repo.Dir, nil, "clone", "-q", "--filter=blob:none", "file://"+filepath.ToSlash(repo.Dir), clone)
+	for _, offline := range []bool{true, false} { // the second review fetches the file
+		if offline {
+			t.Setenv("GIT_NO_LAZY_FETCH", "1")
+		} else {
+			t.Setenv("GIT_NO_LAZY_FETCH", "0")
+		}
+		r, err := PrepareReview(clone, "HEAD^", "HEAD")
+		if err != nil {
+			t.Fatalf("offline %v: %v", offline, err)
+		}
+		if r.IgnoreRevsUnusable != offline {
+			t.Errorf("offline %v: unusable %v", offline, r.IgnoreRevsUnusable)
+		}
+		r.Close()
 	}
 }

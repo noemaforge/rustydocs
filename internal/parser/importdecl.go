@@ -865,8 +865,14 @@ func unescapeJS(s string) string {
 				digits = s[i:min(i+4, len(s))]
 				i += 4
 			}
-		case 'b', 'f', 'n', 'r', 't', 'v', '0':
-			r = map[rune]rune{'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v', '0': 0}[r]
+		case 'b', 'f', 'n', 'r', 't', 'v':
+			r = map[rune]rune{'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}[r]
+		case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+			// A module allows no octal escape: "\0" stands alone.
+			if r != '0' || i < len(s) && s[i] >= '0' && s[i] <= '9' {
+				return s
+			}
+			r = 0
 		}
 		if r == 'x' || r == 'u' {
 			value, err := strconv.ParseUint(digits, 16, 32)

@@ -415,6 +415,7 @@ func TestUnescapeJS(t *testing.T) {
 		"a\\\nb":                "ab",
 		// Not JavaScript: left as written.
 		`\x4`: `\x4`, `\xZZ`: `\xZZ`, `\u12`: `\u12`, `\u{41`: `\u{41`, `\u{110000}`: `\u{110000}`,
+		`\1`: `\1`, `\9`: `\9`, `\01`: `\01`, `./a\08.mdx`: `./a\08.mdx`,
 	} {
 		if got := unescapeJS(in); got != want {
 			t.Errorf("unescapeJS(%q) = %q, want %q", in, got, want)

@@ -56,8 +56,9 @@ surviving Hugo shortcode still reads. It has the same shape as `consumers`.
 Locations identify rendered uses, including uses on new or untouched pages.
 The lookup follows resolver precedence when several possible targets disappeared.
 An empty array means the scan found none. A null value means the head lookup
-was unavailable, the change was neither a deletion nor a rename, or the old path
-is now a symlink or submodule, or under one, and may still hold the file.
+was unavailable, the change was neither a deletion nor a rename, or a symlink or
+submodule may still supply the old path: one at that path, above it, or with the
+same name and another extension. In that last case head coverage is `partial`.
 
 `broken_imports` lists the head pages whose MDX imports still name the missing
 path. Each entry has `file_id`, `repository_id`, `path` and `references`, which
@@ -69,7 +70,9 @@ not followed, and re-exports (`export … from`) are not listed.
 Empty and null mean the same as for `broken_consumers`.
 
 The index includes changed paths
-with observed consumers or broken imports, so an unused changed file produces no impact row.
+with observed consumers or broken imports, so an unused changed file produces no
+impact row. A file that only imports named, such as a component, also has no row
+when a symlink or submodule may still supply it.
 An unavailable or incomplete index cannot establish that no consumers exist.
 `omitted_tree_entries` counts symlinks and submodules in scope that the pinned
 review snapshot could not include.

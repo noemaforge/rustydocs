@@ -741,6 +741,45 @@ func TestAgentContextImportsReadDifferently(t *testing.T) {
 	}
 }
 
+// Starlight runs imports on .mdx pages alone. On an .md page the same line is
+// text of its section, whichever side of a rename it is on.
+func TestAgentContextImportLinesOutsideMDX(t *testing.T) {
+	pinReviewClock(t)
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	page := func(snippet string) string {
+		return "---\ntitle: T\n---\nimport A from './" + snippet + ".mdx'\n\n## One\n\nUses <A />, in a page long enough to be found again as a rename.\n"
+	}
+	repo.Commit(agentOld, "base", map[string]string{
+		"package.json": `{"dependencies":{"@astrojs/starlight":"1"}}`,
+		"docs/_a.mdx":  "A\n", "docs/_b.mdx": "B\n",
+		"docs/text.md": page("_a"), "docs/run.mdx": page("_a"), "docs/turned.md": page("_a") + "\nTurned.\n",
+	})
+	if err := os.Remove(repo.Path("docs/turned.md")); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit(agentRecent, "retarget", map[string]string{
+		"docs/text.md": page("_b"), "docs/run.mdx": page("_b"), "docs/turned.mdx": page("_b") + "\nTurned.\n",
+	})
+	run := reviewTwice(t, "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs")
+	if run.err != nil || run.doc.Selection.Profile != "starlight" {
+		t.Fatalf("err=%v\n%s", run.err, run.stdout)
+	}
+	for path, want := range map[string]struct {
+		imports bool
+		touched []string
+	}{
+		"docs/text.md":    {false, []string{"(preamble)"}},
+		"docs/run.mdx":    {true, []string{"One"}},
+		"docs/turned.mdx": {true, []string{"One"}},
+	} {
+		file := agentFile(t, run, path)
+		if got := titles(file.TouchedSections); file.ImportsChanged != want.imports || !slices.Equal(got, want.touched) {
+			t.Errorf("%s: imports_changed=%v touched=%v, want %+v", path, file.ImportsChanged, got, want)
+		}
+	}
+}
+
 // codeExamples returns two <Code> examples, as Starlight pages show code,
 // whose template literals hold a blank line and an export, separated by sep.
 func codeExamples(sep string) string {

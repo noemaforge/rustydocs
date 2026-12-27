@@ -19,6 +19,9 @@ type Review struct {
 	Files     []ReviewFile `json:"files"`
 	Root      string       `json:"-"`
 
+	// IgnoreRevsUnusable reports that the merge base's IgnoreRevsFile could
+	// not be read, or not by Git, so blame passes over no commit.
+	IgnoreRevsUnusable bool `json:"-"`
 	// Omitted are the symlinks and submodules left out of the pinned tree.
 	Omitted []OmittedEntry `json:"-"`
 }
@@ -42,9 +45,9 @@ type ReviewFile struct {
 	HunkLines        []LineRange `json:"hunk_lines,omitempty"`
 
 	// OldPathUnknown is true when a removed path, or a directory above it, is
-	// now a symlink or submodule. The snapshot omits those, so whether a file
-	// is still reachable at the old path is not known. Not part of
-	// review.json.
+	// now a symlink or submodule, or one stands where a reference without an
+	// extension would also look. The snapshot omits those, so whether they
+	// still supply the file is not known. Not part of review.json.
 	OldPathUnknown bool `json:"-"`
 
 	// RemovedLines are the merge-base line ranges the diff removed, in
@@ -145,7 +148,7 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 	if err := r.materialize(dir); err != nil {
 		return nil, fmt.Errorf("prepare review head: %w", err)
 	}
-	if err := r.pinIgnoreRevs(); err != nil {
+	if err := r.pinIgnoreRevs(dir); err != nil {
 		r.Close()
 		return nil, fmt.Errorf("prepare review blame: %w", err)
 	}
@@ -172,17 +175,29 @@ func (f *ReviewFile) RemovedPath() string {
 
 // markUnknownPaths sets OldPathUnknown on each file.
 func (r *Review) markUnknownPaths() {
-	omitted := make(map[string]bool, len(r.Omitted))
+	omitted := make(map[string]bool, 2*len(r.Omitted))
 	for _, entry := range r.Omitted {
 		omitted[entry.Path] = true
+		omitted[referenceStem(entry.Path)] = true
 	}
 	for i := range r.Files {
 		f := &r.Files[i]
-		for dir := f.RemovedPath(); dir != "" && !f.OldPathUnknown; {
+		old := f.RemovedPath()
+		if old == "" {
+			continue
+		}
+		f.OldPathUnknown = omitted[referenceStem(old)]
+		for dir := old; dir != "" && !f.OldPathUnknown; {
 			f.OldPathUnknown = omitted[dir]
 			dir = dir[:max(strings.LastIndexByte(dir, '/'), 0)]
 		}
 	}
+}
+
+// referenceStem returns name as a reference that leaves the extension out
+// writes it, "a/b" for "a/b.mdx" and for "a/b/index.mdx".
+func referenceStem(name string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(name, filepath.Ext(name)), "/index")
 }
 
 // PrepareBefore materializes the resolved merge base for section comparison.
@@ -316,22 +331,26 @@ const IgnoreRevsFile = ".git-blame-ignore-revs"
 // pinIgnoreRevs gives the head tree the merge base's IgnoreRevsFile. The list
 // decides which commit a line is dated to, and one Git cannot parse stops
 // blame, so the change under review must not supply it. Commits listed before
-// the change are still passed over, as they are in a scan.
-func (r *Review) pinIgnoreRevs() error {
-	path := filepath.Join(r.Root, IgnoreRevsFile)
+// the change are still passed over, as they are in a scan. A list at the merge
+// base that cannot be used counts as empty, so the change that repairs it can
+// be reviewed.
+func (r *Review) pinIgnoreRevs(source string) error {
 	entry, err := r.git(nil, "ls-tree", "--full-tree", "-z", r.MergeBase, "--", IgnoreRevsFile)
 	if err != nil {
 		return err
 	}
+	path := filepath.Join(r.Root, IgnoreRevsFile)
 	// "100644 blob <oid>\t<path>": a symlink is left out of a snapshot.
 	var revs []byte
-	fields := strings.Fields(string(entry))
-	if len(fields) > 2 && strings.HasPrefix(fields[0], "100") {
-		if revs, err = r.git(nil, "cat-file", "blob", fields[2]); err != nil {
-			return err
+	if fields := strings.Fields(string(entry)); len(fields) > 2 && strings.HasPrefix(fields[0], "100") {
+		// A partial clone may lack the file, and only the source repository
+		// has a remote to fetch it from.
+		revs, err = reviewGit(source, nil, "cat-file", "blob", fields[2])
+		if err != nil || !validIgnoreRevs(revs, len(r.Head)) {
+			revs, r.IgnoreRevsUnusable = nil, true
 		}
-	} else if _, err := os.Lstat(path); os.IsNotExist(err) {
-		return nil
+	} else if info, err := os.Lstat(path); os.IsNotExist(err) || err == nil && info.IsDir() {
+		return nil // no list on either side: blame reads past a directory
 	}
 	// A list the change adds becomes an empty one: a user's configuration can
 	// name the file, and blame fails when a named file is missing.
@@ -339,6 +358,21 @@ func (r *Review) pinIgnoreRevs() error {
 		return err
 	}
 	return os.WriteFile(path, revs, 0600)
+}
+
+// validIgnoreRevs reports whether git blame can parse a list of commits: one
+// full object name to a line, with space around it and "#" comments allowed.
+func validIgnoreRevs(revs []byte, length int) bool {
+	for line := range strings.SplitSeq(string(revs), "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		if line = strings.Trim(line, " \t\r"); line == "" {
+			continue
+		}
+		if len(line) != length || strings.Trim(line, "0123456789abcdefABCDEF") != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // Directory restores an empty placeholder for a configured directory that was

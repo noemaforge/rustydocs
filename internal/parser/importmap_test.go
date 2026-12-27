@@ -879,6 +879,8 @@ func TestResolveImportPath_Bases(t *testing.T) {
 	ir.repo.Write("guides/near.mdx", "near\n")
 	ir.repo.Write("guides/Widget.jsx", "export default 1\n")
 	ir.repo.Write("guides/panel/index.tsx", "export default 1\n")
+	ir.repo.Write("guides/both.mdx", "both\n")
+	ir.repo.Write("guides/both.jsx", "export default 1\n")
 	for _, tc := range []struct {
 		ref     string
 		path    string
@@ -890,10 +892,12 @@ func TestResolveImportPath_Bases(t *testing.T) {
 		{"./snippets/shared.mdx", "", false}, // exists only from the root
 		{"./Widget", "", true},               // a component beside the page
 		{"./panel", "", true},                // a component directory
-		{"./widget", "", false},              // not that spelling
-		{"../snippets/gone.mdx", "", false},  // names nothing
-		{"/guides/Widget.jsx", "", true},     // any code file is skipped
-		{"../../outside/x.mdx", "", false},   // outside the project
+		{"./both", "", true},                 // a bundler adds no .mdx
+		{"./both.mdx", "guides/both.mdx", false},
+		{"./widget", "", false},             // not that spelling
+		{"../snippets/gone.mdx", "", false}, // names nothing
+		{"/guides/Widget.jsx", "", true},    // any code file is skipped
+		{"../../outside/x.mdx", "", false},  // outside the project
 	} {
 		want := ""
 		if tc.path != "" {
@@ -905,18 +909,86 @@ func TestResolveImportPath_Bases(t *testing.T) {
 	}
 }
 
-func TestImportsFor_MDXOnlyImports(t *testing.T) {
+// A Starlight page that is not MDX shows its import lines as text, so its tags
+// name no file, not even one that happens to share the name.
+func TestMDXOnlyImports(t *testing.T) {
 	ir := newImportRepo(t)
-	const body = "import Shared from \"/snippets/shared.mdx\";\n\n<Shared />\n"
-	md, mdx := ir.page("guides/only.md", body), ir.page("guides/only.mdx", body)
-	for _, only := range []bool{false, true} {
-		ir.rp.capabilities.MDXOnlyImports = only
-		ir.rp.importCache = nil
-		if got := len(ir.rp.importsFor(md)); got != map[bool]int{false: 1, true: 0}[only] {
-			t.Errorf("only=%v: .md page has %d imports", only, got)
+	const body = "import Shared from \"/snippets/shared.mdx\";\n\n<Shared />\n<Card />\n"
+	ir.repo.Commit(ir.otherDate, "card", map[string]string{"snippets/Card.mdx": "Card\n"})
+	for _, tc := range []struct {
+		ext     string
+		only    bool
+		imports int
+		shared  Resolution
+		card    Resolution
+	}{
+		{".md", false, 1, ResolutionResolved, ResolutionResolved},
+		{".mdx", true, 1, ResolutionResolved, ResolutionResolved},
+		{"", true, 1, ResolutionResolved, ResolutionResolved}, // unknown
+		{".md", true, 0, ResolutionSkipped, ResolutionSkipped},
+		{".mdoc", true, 0, ResolutionSkipped, ResolutionSkipped},
+	} {
+		profile, _ := config.LookupProfile(config.ProfileStarlight)
+		profile.ParserCapabilities.MDXOnlyImports = tc.only
+		rp, err := NewReusablePatternsFor(ReusableConfig{
+			Patterns: profile.ReusablePatterns, Extensions: profile.ReusableExtensions, Root: ir.repo.Dir,
+			Resolver: profile.Resolver, Capabilities: profile.ParserCapabilities, ImportMap: profile.ImportMap,
+			FileExtension: tc.ext,
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got := len(ir.rp.importsFor(mdx)); got != 1 {
-			t.Errorf("only=%v: .mdx page has %d imports", only, got)
+		page := ir.page("guides/only"+tc.ext, body)
+		if chunks := ParseReviewSections(body, nil, rp); len(chunks) != 1 || len(chunks[0].Dependencies) != 2 {
+			t.Fatalf("%+v: chunks %+v", tc, chunks)
+		}
+		imports := 0
+		if rp.importMap {
+			imports = len(rp.importsFor(page))
+		}
+		_, shared := ResolveReusable("Shared", page, rp)
+		_, card := ResolveReusable("Card", page, rp)
+		if imports != tc.imports || shared != tc.shared || card != tc.card {
+			t.Errorf("%q, MDX only %v: %d imports, Shared %v, Card %v", tc.ext, tc.only, imports, shared, card)
+		}
+	}
+}
+
+// A bundler reads a page reached through a symlink at its real path, so that is
+// where the page's relative imports start.
+func TestResolveImportPath_SymlinkedPage(t *testing.T) {
+	ir := newImportRepo(t)
+	real := ir.page("shared/page.mdx", "# Page\n")
+	ir.repo.Write("shared/near.mdx", "near\n")
+	ir.repo.Write("guides/far.mdx", "far\n")
+	link := ir.repo.Path("guides/link.mdx")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	if got := ir.rp.resolveImportPath("./near.mdx", link); got.path != ir.repo.Path("shared/near.mdx") {
+		t.Errorf("beside the real page: %+v", got)
+	}
+	got := ir.rp.resolveImportPath("./far.mdx", link)
+	if got.path != "" || got.skipped || filepath.Base(filepath.Dir(got.named)) != "shared" {
+		t.Errorf("beside the link: %+v", got)
+	}
+}
+
+// Nothing outside the project root is looked at, so an import that climbs out
+// of it behaves the same whether or not a file is there.
+func TestResolveImportPath_OutsideRoot(t *testing.T) {
+	ir := newImportRepo(t)
+	page := ir.page("guides/out.mdx", "# Out\n")
+	outside := filepath.Join(filepath.Dir(ir.repo.Dir), "outside.mdx")
+	if err := os.WriteFile(outside, []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"../../outside.mdx", "../../outside", "/../outside.mdx", "../../none.mdx"} {
+		for candidate := range ir.rp.importCandidates(ref, page, ir.rp.extensions) {
+			t.Errorf("%s: would look at %s", ref, candidate)
+		}
+		if got := ir.rp.resolveImportPath(ref, page); got.path != "" || got.named != "" || got.skipped {
+			t.Errorf("%s: %+v", ref, got)
 		}
 	}
 }

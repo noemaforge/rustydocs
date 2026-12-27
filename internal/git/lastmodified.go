@@ -102,16 +102,26 @@ func (c *FileInfoCache) loadLastModified(root string) map[string]FileInfo {
 	if !c.batchHistorySafe(root) {
 		return nil
 	}
-	out, err := c.gitOutput(root, "", "last-modified", "-r", "-z", "HEAD")
+	return c.readLastModified(root, "HEAD")
+}
+
+// readLastModified dates the files of one revision, or only the given paths.
+// The caller has established that a batch answers for the history.
+func (c *FileInfoCache) readLastModified(root, revision string, paths ...string) map[string]FileInfo {
+	args := append([]string{"--literal-pathspecs", "last-modified", "-r", "-z", revision, "--"}, paths...)
+	if len(paths) == 0 {
+		args = []string{"last-modified", "-r", "-z", revision}
+	}
+	out, err := c.gitOutput(root, "", args...)
 	if err != nil {
 		return nil
 	}
-	paths, err := parseLastModified(out)
-	if err != nil || len(paths) == 0 {
+	commits, err := parseLastModified(out)
+	if err != nil || len(commits) == 0 {
 		return nil
 	}
 	unique := make(map[string]bool)
-	for _, oid := range paths {
+	for _, oid := range commits {
 		unique[oid] = true
 	}
 	oids := make([]string, 0, len(unique))
@@ -131,8 +141,8 @@ func (c *FileInfoCache) loadLastModified(root string) map[string]FileInfo {
 	if err != nil {
 		return nil
 	}
-	files := make(map[string]FileInfo, len(paths))
-	for path, oid := range paths {
+	files := make(map[string]FileInfo, len(commits))
+	for path, oid := range commits {
 		files[path] = metadata[oid]
 	}
 	return files

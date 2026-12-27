@@ -286,6 +286,9 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		}
 	}
 	selection.NoteOmitted(rv.Root, rv.Omitted)
+	if rv.IgnoreRevsUnusable {
+		fmt.Fprintf(stderr, "Warning: unable to use %s from the merge base, so no commit is passed over when dating lines\n", git.IgnoreRevsFile)
+	}
 	rv.Files = filtered
 	if err := rv.PopulateRanges(); err != nil {
 		return err

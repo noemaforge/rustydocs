@@ -326,8 +326,8 @@ not touch.
 - Each deleted or renamed snippet also has `broken_consumers`, with the same
   fields as `consumers`. These head sections still reference the missing old
   path. An empty array means none were found. Null means the head lookup was
-  unavailable, the change was neither a deletion nor a rename, or the old path
-  is now a symlink or submodule, or under one, and may still hold the file.
+  unavailable, the change was neither a deletion nor a rename, or a symlink or
+  submodule may still supply the old path. Snippet coverage is then partial.
 - It also has `broken_imports`: the head pages whose MDX imports still name the
   missing old path, each with `path` and `references` (`line` and byte
   `column` of the module specifier). A page is listed whether or not it uses
@@ -335,7 +335,8 @@ not touch.
   component. Imports through an alias or a package name are not followed.
   Empty and null mean the same as for `broken_consumers`.
 
-An unused changed file has no row. Incomplete coverage cannot show that a
+An unused changed file has no row, and neither has a file that only imports
+named when a symlink or submodule may still supply it. Incomplete coverage cannot show that a
 snippet has no consumers.
 
 ### `coverage`

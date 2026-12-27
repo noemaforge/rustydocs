@@ -178,8 +178,10 @@ func (r *Results) captureContext(cache *git.FileInfoCache, baseDir string, revie
 			}
 			status := []string{"status", "--porcelain=v1", "-z", "--untracked-files=normal"}
 			if review {
-				// A review replaces this one file of its snapshot.
-				status = append(status, "--", ".", ":(top,exclude)"+git.IgnoreRevsFile)
+				// A review replaces this one file of its snapshot, whichever
+				// case it is spelled in where that names the same file.
+				status = append([]string{"--no-literal-pathspecs"}, status...)
+				status = append(status, "--", ".", ":(top,exclude,icase)"+git.IgnoreRevsFile)
 			}
 			if out, ok := gitOutput(root, status...); ok {
 				dirty := out != ""
