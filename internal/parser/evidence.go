@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -292,10 +293,10 @@ func (rp *ReusablePatterns) removed(base, candidate string) string {
 	return ""
 }
 
-// removedDirectPath returns the first removed path ref could name, in the
-// order the path resolver tries them.
-func (rp *ReusablePatterns) removedDirectPath(ref, source string) string {
-	for candidate := range rp.directCandidates(ref, source) {
+// firstRemoved returns the first candidate that is a removed path inside the
+// project root.
+func (rp *ReusablePatterns) firstRemoved(candidates iter.Seq[string]) string {
+	for candidate := range candidates {
 		if old := rp.removed(rp.root, candidate); old != "" {
 			return old
 		}
@@ -315,7 +316,7 @@ type RemovedImport struct {
 // either way the page does not build without the file. Only a pinned review
 // under an import map knows removed paths.
 func (rp *ReusablePatterns) RemovedImports(source string) []RemovedImport {
-	if !rp.importMap || rp.removedPaths == nil || len(rp.removedPaths.paths) == 0 {
+	if !rp.evaluatesImports(source) || rp.removedPaths == nil || len(rp.removedPaths.paths) == 0 {
 		return nil
 	}
 	data, err := os.ReadFile(filepath.Clean(source))
@@ -340,38 +341,41 @@ func (rp *ReusablePatterns) RemovedImports(source string) []RemovedImport {
 }
 
 // removedImport returns the removed path an import specifier names, or "".
-// Content resolves as it does for a rendered import, so an import another
-// file still satisfies is not reported. Any other file must be named exactly;
-// a bundler reads what follows "?" as an option.
+// Resolution is a rendered import's, so an extensionless import another file
+// still satisfies is not reported. A file named exactly, extension and all, may
+// lie outside the project root: only Git's old paths are consulted, and
+// nothing there is opened. A bundler reads what follows "?" as an option.
 func (rp *ReusablePatterns) removedImport(ref, source string) string {
 	if isBareModuleSpecifier(ref) {
 		return ""
 	}
 	if ref, _, _ = strings.Cut(ref, "?"); isImportableContent(ref) {
-		if _, ok := rp.resolveDirectPath(ref, source); ok {
+		if target := rp.resolveImportPath(ref, source); target.skipped || target.path != "" {
 			return ""
 		}
-		return rp.removedDirectPath(ref, source)
+		for _, extensions := range [][]string{rp.extensions, moduleExtensions} {
+			if old := rp.firstRemoved(rp.importCandidates(ref, source, extensions)); old != "" {
+				return old
+			}
+		}
 	}
-	return rp.removed(rp.root, rp.namedImportPath(ref, source))
+	return rp.removedPaths.lookup(rp.namedImportPath(ref, source))
 }
 
 // missingPath follows resolver precedence when several possible targets
 // disappeared together. Only consider old Git paths, without opening them.
 func (rp *ReusablePatterns) missingPath(ref, source string) string {
-	imported := false
 	if rp.importMap && !rp.fromIncludePattern(ref) {
 		if target, ok := rp.importsFor(source)[ref]; ok {
-			ref = target.missingRef
-			imported = true
+			return rp.firstRemoved(rp.importCandidates(target.missingRef, source, rp.extensions))
 		}
 	}
-	if imported || rp.resolver == config.ResolverPath || rp.capabilities.PathCapturesOnly {
-		if old := rp.removedDirectPath(ref, source); old != "" {
+	if rp.resolver == config.ResolverPath || rp.capabilities.PathCapturesOnly {
+		if old := rp.firstRemoved(rp.directCandidates(ref, source)); old != "" {
 			return old
 		}
 	}
-	if imported || rp.capabilities.PathCapturesOnly {
+	if rp.capabilities.PathCapturesOnly {
 		return ""
 	}
 	name := normalizeReusableName(ref)

@@ -57,12 +57,8 @@ func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, h
 		case "added", "modified":
 			entry.Head = headPaths[change.Path]
 		}
-		if change.Status == "deleted" || change.Status == "renamed" {
-			if head != nil && head.rootRepository != "" && head.Coverage.Status != "unavailable" {
-				old := change.Path
-				if change.Status == "renamed" {
-					old = change.OldPath
-				}
+		if old := change.RemovedPath(); old != "" {
+			if head != nil && head.rootRepository != "" && head.Coverage.Status != "unavailable" && !change.OldPathUnknown {
 				entry.BrokenConsumers = nonnil(head.missing[old])
 				entry.BrokenImports = nonnil(head.missingImports[old])
 			}

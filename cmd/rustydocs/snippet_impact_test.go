@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -635,5 +636,139 @@ func TestReviewIgnoresChangedIgnoreRevs(t *testing.T) {
 	}
 	for _, d := range result.Diagnostics {
 		t.Errorf("unexpected diagnostic %+v", d)
+	}
+}
+
+// brokenImports maps each removed path with an entry to its importing pages,
+// or to "unknown" when the lookup could not answer for it.
+func brokenImports(t *testing.T, snippets []report.ChangedSnippet) map[string]string {
+	t.Helper()
+	got := map[string]string{}
+	for _, s := range snippets {
+		old := cmp.Or(s.OldPath, s.Path)
+		if (s.BrokenImports == nil) != (s.BrokenConsumers == nil) {
+			t.Errorf("%s: imports %v, consumers %v", old, s.BrokenImports, s.BrokenConsumers)
+		}
+		if s.BrokenImports == nil {
+			got[old] = "unknown"
+			continue
+		}
+		var pages []string
+		for _, page := range s.BrokenImports {
+			pages = append(pages, page.Path)
+		}
+		got[old] = strings.Join(pages, " ")
+	}
+	return got
+}
+
+// What satisfies an import, and what does not, once files moved or went away.
+func TestReviewBrokenImportsResolution(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/a/moved.mdx":     "import Setup from './setup.mdx'\n\n# Page\n<Setup />\n",
+		"docs/a/b/up.mdx":      "import X from '../shared/x.mdx'\n\n# Page\n",
+		"docs/component.mdx":   "import Panel from './Panel'\nimport Old from './Old'\n\n# Page\n<Panel />\n",
+		"docs/escaped.mdx":     "import C from './it\\'s.jsx'\n\n# Page\n",
+		"docs/a/setup.mdx":     "Setup, long enough to be found again as a rename\n",
+		"docs/a/shared/x.mdx":  "Shared, long enough to be found again as a rename\n",
+		"docs/Panel.mdx":       "Panel\n",
+		"docs/Panel.jsx":       "export default () => null;\n",
+		"docs/Old.tsx":         "export default () => 1;\n",
+		"docs/it's.jsx":        "export default () => 2;\n",
+		"snippets/new.mdx":     "New\n",
+		"docs/a/unrelated.mdx": "# Page\n",
+	})
+	for _, name := range []string{"docs/Panel.mdx", "docs/Old.tsx", "docs/it's.jsx", "snippets/new.mdx"} {
+		if err := os.Remove(repo.Path(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(repo.Path("docs/shared"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for from, to := range map[string]string{"docs/a/setup.mdx": "snippets/setup.mdx", "docs/a/shared/x.mdx": "docs/shared/x.mdx"} {
+		if err := os.Rename(repo.Path(from), repo.Path(to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// "./new.mdx" never named snippets/new.mdx, so its removal broke nothing.
+	repo.Commit(time.Now(), "move and remove", map[string]string{
+		"docs/a/unrelated.mdx": "import New from './new.mdx'\n\n# Page\n<New />\n",
+	})
+	result, _ := runSnippetReview(t, config)
+	want := map[string]string{
+		"docs/a/setup.mdx":    "docs/a/moved.mdx",
+		"docs/a/shared/x.mdx": "docs/a/b/up.mdx",
+		"docs/Old.tsx":        "docs/component.mdx",
+		"docs/Panel.mdx":      "", // Panel.jsx satisfies the import
+		"docs/it's.jsx":       "docs/escaped.mdx",
+	}
+	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
+		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
+	}
+}
+
+// A symlink or submodule left at a removed path, or above it, may still supply
+// the file. The snapshot omits both, so the lookup has no answer.
+func TestReviewBrokenImportsOldPathUnknown(t *testing.T) {
+	const page = "import Note from '/snippets/note.mdx'\nimport { Card } from '/parts/card.jsx'\n\n# Page\n<Note />\n"
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/page.mdx":     page,
+		"snippets/note.mdx": "Note\n",
+		"parts/card.jsx":    "export const Card = () => null;\n",
+	})
+	for _, dir := range []string{"snippets", "parts"} {
+		if err := os.Rename(repo.Path(dir), repo.Path("shared-"+dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("shared-snippets", repo.Path("snippets")); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Mkdir(repo.Path("parts"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../shared-parts/card.jsx", repo.Path("parts/card.jsx")); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit(time.Now(), "move behind links", nil)
+	result, dir := runSnippetReview(t, config)
+	want := map[string]string{"snippets/note.mdx": "unknown"}
+	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
+		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
+	}
+	md, err := os.ReadFile(filepath.Join(dir, "snippet-impact.md"))
+	if err != nil || !bytes.Contains(md, []byte("Lookup unavailable.")) {
+		t.Fatalf("markdown %v:\n%s", err, md)
+	}
+}
+
+// A site can import a file kept beside it. Only the exact name counts there,
+// since nothing outside the project root is opened.
+func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", map[string]string{
+		"site/docs.json":     `{"name":"Site","navigation":{"pages":["page"]}}`,
+		"site/page.mdx":      "import { Card } from '../ui/card.jsx'\nimport Notes from '../NOTES.md'\nimport Guess from '../ui/guess'\n\n# Page\n",
+		"site/snippets/a.md": "A\n",
+		"ui/card.jsx":        "export const Card = () => null;\n",
+		"ui/guess.jsx":       "export const Guess = () => 1;\n",
+		"NOTES.md":           "Notes\n",
+	})
+	for _, name := range []string{"ui/card.jsx", "ui/guess.jsx", "NOTES.md"} {
+		if err := os.Remove(repo.Path(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(time.Now(), "remove", nil)
+	config := filepath.Join(t.TempDir(), "trusted.json")
+	if err := os.WriteFile(config, []byte(`{"profile":"mintlify","content_dir":"site"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, _ := runSnippetReview(t, config)
+	want := map[string]string{"ui/card.jsx": "site/page.mdx", "NOTES.md": "site/page.mdx"}
+	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
+		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
 	}
 }

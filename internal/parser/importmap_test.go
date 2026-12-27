@@ -562,11 +562,11 @@ func TestBuildImportMap_FencedCodeIsNotAnImport(t *testing.T) {
 func TestBuildImportMap_MDXCommentsAreNotImports(t *testing.T) {
 	ir := newImportRepo(t)
 	page := ir.repo.Write("docs/page.mdx", `{/*
-import Commented from "./snippets/shared.mdx";
-import AlsoCommented from "./snippets/other.mdx";
+import Commented from "../snippets/shared.mdx";
+import AlsoCommented from "../snippets/other.mdx";
 */}
 
-import Real from "./snippets/shared.mdx";
+import Real from "../snippets/shared.mdx";
 
 # Guide
 
@@ -633,7 +633,7 @@ func TestBuildImportMap_FrontmatterDoesNotStartMDXComment(t *testing.T) {
 		{name: "TOML", frontmatter: "+++\ntitle = \"{/*\"\n+++\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			page := ir.repo.Write("docs/frontmatter-"+tc.name+".mdx", tc.frontmatter+`import Real from "./snippets/shared.mdx";
+			page := ir.repo.Write("docs/frontmatter-"+tc.name+".mdx", tc.frontmatter+`import Real from "../snippets/shared.mdx";
 
 # Guide
 
@@ -656,19 +656,19 @@ func TestBuildImportMap_InlineCodeDoesNotStartMDXComment(t *testing.T) {
 	}{
 		{
 			name: "single backtick span",
-			body: "Literal `{/* code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal `{/* code` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 		{
 			name: "multiline multi-backtick span",
-			body: "Literal ``{/* code\nstill code`` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ``{/* code\nstill code`` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 		{
 			name: "four-backtick span",
-			body: "Literal ````{/* code```` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ````{/* code```` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 		{
 			name: "unmatched run leaves JSX comments active",
-			body: "Literal ` unmatched opener.\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ` unmatched opener.\n{/*\nimport Commented from \"../snippets/other.mdx\";\n*/}\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 	}
 	for i, tc := range tests {
@@ -694,19 +694,19 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 	}{
 		{
 			name: "escaped single ticks leave comment active",
-			body: "Literal \\` opener.\n{/*\nimport Foo from \"./snippets/other.mdx\";\n*/}\n\\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal \\` opener.\n{/*\nimport Foo from \"../snippets/other.mdx\";\n*/}\n\\` closer.\n\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 		{
 			name: "even backslashes do not escape delimiter",
-			body: "Literal \\\\`{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\\\`{/* inline code` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n\n{/*\nimport Commented from \"../snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "backslash does not escape closer inside code span",
-			body: "Literal `{/* inline \\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal `{/* inline \\` closer.\n\nimport Real from \"../snippets/shared.mdx\";\n\n{/*\nimport Commented from \"../snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "escaped multi-run leaves remaining delimiter",
-			body: "Literal \\``{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\``{/* inline code` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n\n{/*\nimport Commented from \"../snippets/other.mdx\";\n*/}\n",
 		},
 	}
 	for i, tc := range tests {
@@ -729,7 +729,7 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 
 func TestBuildImportMap_ImportInsideInlineCodeIsSkipped(t *testing.T) {
 	ir := newImportRepo(t)
-	page := ir.repo.Write("docs/inline-import.mdx", "`{/*\nimport Fake from \"./snippets/other.mdx\";\n*/}`\n\nimport Real from \"./snippets/shared.mdx\";\n\n# Guide\n\n<Fake /><Real />\n")
+	page := ir.repo.Write("docs/inline-import.mdx", "`{/*\nimport Fake from \"../snippets/other.mdx\";\n*/}`\n\nimport Real from \"../snippets/shared.mdx\";\n\n# Guide\n\n<Fake /><Real />\n")
 	m := ir.rp.buildImportMap(page)
 	if _, ok := m["Fake"]; ok {
 		t.Fatalf("inline-code import was bound: %+v", m["Fake"])
@@ -869,4 +869,54 @@ func slicesContains(haystack []string, needle string) bool {
 		}
 	}
 	return false
+}
+
+// An import has one base: the page's directory, or the project root after a
+// leading "/". Only include captures also search the shared directories.
+func TestResolveImportPath_Bases(t *testing.T) {
+	ir := newImportRepo(t)
+	page := ir.page("guides/bases.mdx", "# Bases\n")
+	ir.repo.Write("guides/near.mdx", "near\n")
+	ir.repo.Write("guides/Widget.jsx", "export default 1\n")
+	ir.repo.Write("guides/panel/index.tsx", "export default 1\n")
+	for _, tc := range []struct {
+		ref     string
+		path    string
+		skipped bool
+	}{
+		{"/snippets/shared.mdx", "snippets/shared.mdx", false},
+		{"./near", "guides/near.mdx", false},
+		{"./shared.mdx", "", false},          // exists only in snippets/
+		{"./snippets/shared.mdx", "", false}, // exists only from the root
+		{"./Widget", "", true},               // a component beside the page
+		{"./panel", "", true},                // a component directory
+		{"./widget", "", false},              // not that spelling
+		{"../snippets/gone.mdx", "", false},  // names nothing
+		{"/guides/Widget.jsx", "", true},     // any code file is skipped
+		{"../../outside/x.mdx", "", false},   // outside the project
+	} {
+		want := ""
+		if tc.path != "" {
+			want = ir.repo.Path(tc.path)
+		}
+		if got := ir.rp.resolveImportPath(tc.ref, page); got.path != want || got.skipped != tc.skipped {
+			t.Errorf("%s: %+v, want path %q, skipped %v", tc.ref, got, want, tc.skipped)
+		}
+	}
+}
+
+func TestImportsFor_MDXOnlyImports(t *testing.T) {
+	ir := newImportRepo(t)
+	const body = "import Shared from \"/snippets/shared.mdx\";\n\n<Shared />\n"
+	md, mdx := ir.page("guides/only.md", body), ir.page("guides/only.mdx", body)
+	for _, only := range []bool{false, true} {
+		ir.rp.capabilities.MDXOnlyImports = only
+		ir.rp.importCache = nil
+		if got := len(ir.rp.importsFor(md)); got != map[bool]int{false: 1, true: 0}[only] {
+			t.Errorf("only=%v: .md page has %d imports", only, got)
+		}
+		if got := len(ir.rp.importsFor(mdx)); got != 1 {
+			t.Errorf("only=%v: .mdx page has %d imports", only, got)
+		}
+	}
 }

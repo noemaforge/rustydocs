@@ -200,7 +200,7 @@ to list previous consumers of deleted or renamed snippets. For those changes,
 path. It includes newly added pages and leaves out pages the PR fixed.
 `broken_imports` lists the head pages that still import the missing path, even
 if they no longer use the imported name. It also covers component files such as
-`.jsx`. Exclusions still apply, and
+`.jsx`, but not imports through an alias or a package name. Exclusions still apply, and
 unresolved references can make coverage incomplete. Use `--snippet-impact=false`
 to skip this additional scan.
 
@@ -248,7 +248,7 @@ wins.
 | `docusaurus` | `.md`, `.mdx`            | `docusaurus.config.js` or `docusaurus.config.ts` file | Static Markdown partial imports (`import Foo from './_foo.mdx'` rendered as `<Foo />`), using relative or project-root-relative paths; fenced examples, code/package imports and aliases (including `@site` and `@theme`) are skipped. See [supported subset](docs/docusaurus.md). |
 | `mintlify` | `.md`, `.mdx`              | `docs.json` (current) or `mint.json` (legacy) file whose contents look like a Mintlify config | `<Snippet file="…" />` (either quote style) and MDX imports rendered as `<X />`, resolved as a **path** under `snippets/` / `_snippets/` or the project root; `.jsx`/`.js`/`.css` imports are skipped |
 | `hugo`     | `.md`, `.markdown`, `.mdx` | `layouts/` or `themes/` directory, a `hugo.{toml,yaml,json}` file, or a `config/_default/` Hugo config | Hugo shortcodes + MDX/JSX components, resolved via `layouts/shortcodes` and `themes/*/layouts/shortcodes` |
-| `starlight` | `.md`, `.mdx`, `.mdoc`    | an `astro.config.{mjs,js,ts,mts}` whose contents register the `starlight()` integration (whole-line comments are ignored), or a `package.json` depending on `@astrojs/starlight` | MDX imports (`import X from "./_shared.mdx"`) rendered as `<X />` and Markdoc partials (`{% partial file="./_footer.mdoc" /%}`, captured on `.mdoc` pages — where Markdoc tags render — only), resolved as a **path** within the project root; fenced examples are not captured; `.astro`/`.js` imports, bare package specifiers and tsconfig path aliases (`@/…`), and unimported components — Starlight's built-ins and Markdoc's import-free tags alike — are skipped |
+| `starlight` | `.md`, `.mdx`, `.mdoc`    | an `astro.config.{mjs,js,ts,mts}` whose contents register the `starlight()` integration (whole-line comments are ignored), or a `package.json` depending on `@astrojs/starlight` | MDX imports (`import X from "./_shared.mdx"`) rendered as `<X />` on `.mdx` pages and Markdoc partials (`{% partial file="./_footer.mdoc" /%}`, captured on `.mdoc` pages — where Markdoc tags render — only), resolved as a **path** within the project root; fenced examples are not captured; `.astro`/`.js` imports, bare package specifiers and tsconfig path aliases (`@/…`), and unimported components — Starlight's built-ins and Markdoc's import-free tags alike — are skipped |
 
 **Auto-detection.** When no profile is named, rustydocs walks up from
 `content_dir` one directory at a time looking for the profiles' root markers;
@@ -572,8 +572,8 @@ the same page.
 **Only content imports are followed** — `.md` and `.mdx`, plus an extensionless
 path such as `./intro`, which is what a content import looks like in an MDX tree
 and which the resolver's extension fallback tries `.mdx`/`.md` (and `index.*`)
-against. A `.jsx`, `.js` or `.css` import, or a package import
-(`@mintlify/components`), is detected and deliberately **skipped**. This is not an oversight — folding an include's date
+against. A `.jsx`, `.js` or `.css` import, an extensionless import that names
+such a component file, or a package import (`@mintlify/components`), is detected and deliberately **skipped**. This is not an oversight — folding an include's date
 in only ever makes a section look *fresher*, so resolving a shared React
 component would mark every page importing it as recently updated the next time
 someone changed its styling, destroying the signal precisely where the tool is

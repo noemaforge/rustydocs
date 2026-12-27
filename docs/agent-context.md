@@ -41,7 +41,7 @@ Check `status` first.
 | Status | Meaning |
 | --- | --- |
 | `reviewed` | Selected pages or snippets changed and the evidence about the change is complete. |
-| `no_documentation_changes` | No changed path was selected as a page and no changed snippet has observed consumers. |
+| `no_documentation_changes` | No changed path was selected as a page and no changed snippet has observed consumers or broken imports. |
 | `incomplete` | Evidence about the change is missing. `coverage.incomplete_reasons` says what is missing. The rest of the document is still valid. |
 | `failed` | The review produced no evidence. Read `error.code`. |
 
@@ -326,12 +326,14 @@ not touch.
 - Each deleted or renamed snippet also has `broken_consumers`, with the same
   fields as `consumers`. These head sections still reference the missing old
   path. An empty array means none were found. Null means the head lookup was
-  unavailable or the change was neither a deletion nor a rename.
+  unavailable, the change was neither a deletion nor a rename, or the old path
+  is now a symlink or submodule, or under one, and may still hold the file.
 - It also has `broken_imports`: the head pages whose MDX imports still name the
   missing old path, each with `path` and `references` (`line` and byte
   `column` of the module specifier). A page is listed whether or not it uses
   the imported name, and the file can be of any kind, such as a `.jsx`
-  component. Empty and null mean the same as for `broken_consumers`.
+  component. Imports through an alias or a package name are not followed.
+  Empty and null mean the same as for `broken_consumers`.
 
 An unused changed file has no row. Incomplete coverage cannot show that a
 snippet has no consumers.
@@ -367,7 +369,7 @@ Codes:
 | `snippet_impact_disabled` | `--snippet-impact=false` and a changed path could be a supporting file. | Snippet impact was disabled and other paths changed. |
 
 A changed path could be a supporting file when a changed snippet has
-observed consumers, or when it is a plausible include target under the
+observed consumers or broken imports, or when it is a plausible include target under the
 resolved profile:
 
 - a path in the configured reusables directory;

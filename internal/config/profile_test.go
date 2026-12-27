@@ -68,6 +68,7 @@ func TestBuiltinProfiles_ParserCapabilities(t *testing.T) {
 			ParserCapabilities{
 				SkipFencedCaptures:      true,
 				SkipAliasShapedIncludes: true,
+				MDXOnlyImports:          true,
 			},
 			`{% partial file="./_footer.mdoc" /%}`,
 		},

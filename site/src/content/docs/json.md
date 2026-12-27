@@ -101,7 +101,7 @@ jq '.snippet_impact.snippets[]?
   | {removed_path: (.old_path // .path), broken_consumers, broken_imports}' reports/review.json
 ```
 
-Each entry in `broken_consumers` gives the page path, section, heading path, start line and reference locations at the head revision. An empty array means the lookup ran and found none. A null value means the lookup was unavailable. `broken_imports` lists the pages that still import the missing path, with the line and column of each import. It includes pages that no longer use the imported name, and imports of component files such as `.jsx`. Check head coverage for exclusions and failed files before concluding every page was fixed.
+Each entry in `broken_consumers` gives the page path, section, heading path, start line and reference locations at the head revision. An empty array means the lookup ran and found none. A null value means the lookup was unavailable. `broken_imports` lists the pages that still import the missing path, with the line and column of each import. It includes pages that no longer use the imported name, and imports of component files such as `.jsx`. It does not follow imports through an alias or a package name. Check head coverage for exclusions and failed files before concluding every page was fixed.
 
 ## Hand a review to an agent
 

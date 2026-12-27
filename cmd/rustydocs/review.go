@@ -416,7 +416,7 @@ func hasGeneratedImpact(dir *os.Root, name string) bool {
 
 func needsBaseDependencies(changes []git.ReviewFile) bool {
 	for _, change := range changes {
-		if change.Status == "deleted" || change.Status == "renamed" {
+		if change.RemovedPath() != "" {
 			return true
 		}
 	}

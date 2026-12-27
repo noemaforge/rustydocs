@@ -3,15 +3,17 @@ package parser
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
 // importDeclaration is one MDX import declaration: its byte span, without the
 // line terminator, its one-based, inclusive line span, the local names it
-// binds (none for a side-effect import) and its module specifier, as written
-// between the quotes.
+// binds (none for a side-effect import) and its module specifier, the value
+// between the quotes with any escapes decoded.
 //
 // The span runs from the "import" keyword through the trailing text its line
 // may carry (see importDeclarations); a declaration followed on the same line
@@ -752,6 +754,7 @@ func parseImportStatement(t *jsText, i int) (importDeclaration, bool) {
 	if d.specifier, ok = l.stringLiteral(); !ok || d.specifier == "" {
 		return d, false
 	}
+	d.specifier = unescapeJS(d.specifier)
 	d.coreEnd = l.pos
 	return d, true
 }
@@ -828,6 +831,57 @@ func (l *jsLexer) stringLiteral() (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// unescapeJS returns the value of a string literal's contents. Contents with an
+// escape JavaScript does not allow are returned as written.
+func unescapeJS(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var units []uint16
+	for i := 0; i < len(s); {
+		if s[i] != '\\' {
+			r, size := utf8.DecodeRuneInString(s[i:])
+			units = utf16.AppendRune(units, r)
+			i += size
+			continue
+		}
+		i++
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		digits := ""
+		switch r {
+		case '\n': // a continued line
+			continue
+		case 'x':
+			digits = s[i:min(i+2, len(s))]
+			i += 2
+		case 'u':
+			if rest, ok := strings.CutPrefix(s[i:], "{"); ok {
+				digits, _, _ = strings.Cut(rest, "}")
+				i += len(digits) + 2
+			} else {
+				digits = s[i:min(i+4, len(s))]
+				i += 4
+			}
+		case 'b', 'f', 'n', 'r', 't', 'v', '0':
+			r = map[rune]rune{'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v', '0': 0}[r]
+		}
+		if r == 'x' || r == 'u' {
+			value, err := strconv.ParseUint(digits, 16, 32)
+			if err != nil || value > unicode.MaxRune || i > len(s) {
+				return s
+			}
+			if value <= 0xFFFF {
+				units = append(units, uint16(value)) // may be half of a pair
+				continue
+			}
+			r = rune(value)
+		}
+		units = utf16.AppendRune(units, r)
+	}
+	return string(utf16.Decode(units))
 }
 
 // namespaceImport consumes "* as NS".

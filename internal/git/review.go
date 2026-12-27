@@ -41,6 +41,12 @@ type ReviewFile struct {
 	ChangedLines     []LineRange `json:"changed_lines,omitempty"`
 	HunkLines        []LineRange `json:"hunk_lines,omitempty"`
 
+	// OldPathUnknown is true when a removed path, or a directory above it, is
+	// now a symlink or submodule. The snapshot omits those, so whether a file
+	// is still reachable at the old path is not known. Not part of
+	// review.json.
+	OldPathUnknown bool `json:"-"`
+
 	// RemovedLines are the merge-base line ranges the diff removed, in
 	// merge-base coordinates. They are not part of review.json.
 	RemovedLines []LineRange `json:"-"`
@@ -148,7 +154,35 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 		r.Close()
 		return nil, err
 	}
+	r.markUnknownPaths()
 	return r, nil
+}
+
+// RemovedPath returns the path the change took away: a deleted file's, or a
+// renamed file's old one. It is "" for any other change.
+func (f *ReviewFile) RemovedPath() string {
+	switch f.Status {
+	case "deleted":
+		return f.Path
+	case "renamed":
+		return f.OldPath
+	}
+	return ""
+}
+
+// markUnknownPaths sets OldPathUnknown on each file.
+func (r *Review) markUnknownPaths() {
+	omitted := make(map[string]bool, len(r.Omitted))
+	for _, entry := range r.Omitted {
+		omitted[entry.Path] = true
+	}
+	for i := range r.Files {
+		f := &r.Files[i]
+		for dir := f.RemovedPath(); dir != "" && !f.OldPathUnknown; {
+			f.OldPathUnknown = omitted[dir]
+			dir = dir[:max(strings.LastIndexByte(dir, '/'), 0)]
+		}
+	}
 }
 
 // PrepareBefore materializes the resolved merge base for section comparison.

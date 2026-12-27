@@ -30,7 +30,7 @@ Rustydocs uses Git blame to find the newest committed change to the section's li
 
 At a 90-day threshold, **Configure access** has stale own content and a fresh effective date. In HTML and Markdown, find it under **Sections made fresh by snippets** with the supporting file and date. **Rotate keys** is stale by both dates.
 
-A snippet's date is that of the last commit that changed its text. Moving or renaming a snippet without editing it leaves the date as it was.
+Moving or renaming a snippet without editing it does not count as a change. The snippet keeps the date it had before the move.
 
 Check **Unknown or partial history** for sections with missing own history or incomplete supporting evidence. They may still show an effective date from the Git evidence the scan found.
 

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -36,6 +37,8 @@ func TestEmbeddedProfileParity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Added since; TestBuiltinProfiles_ParserCapabilities pins its value.
+		data = bytes.Replace(data, fmt.Appendf(nil, `"MDXOnlyImports":%t,`, profile.Name == ProfileStarlight), nil, 1)
 		if profile.Name != want[i].name || fmt.Sprintf("%x", sha256.Sum256(data)) != want[i].fingerprint {
 			t.Errorf("profile[%d] changed from pre-extraction registry: %s", i, data)
 		}

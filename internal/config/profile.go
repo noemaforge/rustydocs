@@ -76,6 +76,10 @@ type ParserCapabilities struct {
 	// SkipAliasShapedIncludes skips unresolved alias-shaped captures only when
 	// an include pattern produced them; component provenance is unaffected.
 	SkipAliasShapedIncludes bool
+	// MDXOnlyImports limits the import map to .mdx pages, for a tool that
+	// renders its other content formats without evaluating imports: there an
+	// import line is text.
+	MDXOnlyImports bool
 	// PathCapturesOnly performs direct path lookup without legacy directory,
 	// shortcode, or cached-name fallbacks, preserving the root boundary.
 	PathCapturesOnly bool

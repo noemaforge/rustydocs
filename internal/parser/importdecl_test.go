@@ -54,7 +54,7 @@ func TestImportDeclarations_TrailingText(t *testing.T) {
 			[]declView{a(1, 1), {1, 1, []string{"B"}, "/snippets/b.mdx"}}},
 		{"side effect then named on one line", "import '/snippets/s.css'; import A from '/snippets/a.mdx';\n",
 			[]declView{{1, 1, nil, "/snippets/s.css"}, a(1, 1)}},
-		{"escaped quote in specifier", "import A from './a\\'b.mdx'\n", []declView{{1, 1, []string{"A"}, "./a\\'b.mdx"}}},
+		{"escaped quote in specifier", "import A from './a\\'b.mdx'\n", []declView{{1, 1, []string{"A"}, "./a'b.mdx"}}},
 		{"line separator ends the statement", "import A from '/snippets/a.mdx'\u2028import B from '/snippets/b.mdx'\n",
 			[]declView{a(1, 1), {1, 1, []string{"B"}, "/snippets/b.mdx"}}},
 		{"export after semicolon", "import A from '/snippets/a.mdx'; export const meta = { a: 1 } // m\n", []declView{a(1, 1)}},
@@ -402,5 +402,22 @@ func TestImportDeclarations_ECMAScriptWhiteSpace(t *testing.T) {
 				t.Errorf("importDeclarations(%q)\n got %+v\nwant %+v", tc.content, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestUnescapeJS(t *testing.T) {
+	for in, want := range map[string]string{
+		`./plain.mdx`:           "./plain.mdx",
+		`./it\'s é.mdx`:         "./it's é.mdx",
+		`.\/\x43\u0061\u{72}d`:  "./Card",
+		`\uD83D\uDE80\u{1F680}`: "🚀🚀",
+		`a\tb\0\\`:              "a\tb\x00\\",
+		"a\\\nb":                "ab",
+		// Not JavaScript: left as written.
+		`\x4`: `\x4`, `\xZZ`: `\xZZ`, `\u12`: `\u12`, `\u{41`: `\u{41`, `\u{110000}`: `\u{110000}`,
+	} {
+		if got := unescapeJS(in); got != want {
+			t.Errorf("unescapeJS(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
