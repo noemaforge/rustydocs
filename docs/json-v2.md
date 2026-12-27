@@ -66,10 +66,10 @@ path. Each entry has `file_id`, `repository_id`, `path` and `references`, which
 locate the module specifiers. It covers profiles that read MDX imports. A page
 is listed whether or not it uses the imported name, and the missing file can be
 of any kind, such as a `.jsx` component. An import that another file still
-satisfies is not listed. As in Vite, `./Card.jsx` can name `Card.tsx`. An import
-of a file outside the project root must include the extension. Imports through an
-alias, a package name or a loader prefix are not followed, and re-exports
-(`export … from`) are not listed.
+satisfies is not listed. Under the Starlight profile, `./Card.jsx` can name
+`Card.tsx`, as in Vite. Imports through an alias, a package name, a loader
+prefix, a static directory such as `public/` or a symlinked directory are not
+followed, and re-exports (`export … from`) are not listed.
 Empty and null mean the same as for `broken_consumers`.
 
 The index includes changed paths with observed consumers or broken imports,

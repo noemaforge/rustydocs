@@ -36,6 +36,7 @@
   "parser_capabilities": {
     "skip_fenced_captures": true,
     "skip_alias_shaped_includes": true,
-    "mdx_only_imports": true
+    "mdx_only_imports": true,
+    "imports_typescript_sources": true
   }
 }

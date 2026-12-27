@@ -346,37 +346,43 @@ func (rp *ReusablePatterns) RemovedImports(source string) []RemovedImport {
 // removedImport returns the removed path an import specifier names, or "".
 // Files are tried in a bundler's order, so an import that another file still
 // satisfies is not reported: code files first, then, for a specifier that can
-// name content, content files. A file named exactly, extension and all, may lie
-// outside the project root: only Git's old paths are consulted, and nothing
-// there is looked at. A bundler reads what follows "?" or "#" as an option.
+// name content, content files. Outside the project root, only a specifier that
+// names one of Git's old paths has the files beside that path looked at.
 func (rp *ReusablePatterns) removedImport(ref, source string) string {
-	if at := strings.IndexAny(ref, "?#"); at >= 0 {
-		ref = ref[:at]
-	}
-	ref = normalizeSpecifier(ref)
+	ref = rp.moduleName(ref, source)
 	if isBareModuleSpecifier(ref) {
 		return ""
 	}
 	content := isImportableContent(ref)
 	if !content || filepath.Ext(ref) == "" {
-		candidates := rp.codeCandidates(ref, source)
-		if rp.codeFileExists(candidates) {
+		code := rp.codeCandidates(ref, source)
+		old := rp.removedAmong(code)
+		if rp.codeFileExists(code, old != "") {
 			return ""
 		}
-		if old := rp.firstRemoved(candidates); old != "" {
+		if old != "" {
 			return old
 		}
 	}
-	if content {
-		candidates := rp.importCandidates(ref, source)
-		if _, ok := rp.firstFile(candidates); ok {
-			return ""
-		}
-		if old := rp.firstRemoved(candidates); old != "" {
+	if !content {
+		return ""
+	}
+	candidates := rp.importCandidates(ref, source)
+	if _, ok := rp.firstFile(rp.inRoot(candidates)); ok {
+		return ""
+	}
+	return rp.removedAmong(candidates)
+}
+
+// removedAmong returns the first of the paths that Git had before the change
+// and has no more. It opens nothing, so a path may lie anywhere.
+func (rp *ReusablePatterns) removedAmong(paths []string) string {
+	for _, path := range paths {
+		if old := rp.removedPaths.lookup(path); old != "" {
 			return old
 		}
 	}
-	return rp.removedPaths.lookup(rp.namedImportPath(ref, source))
+	return ""
 }
 
 // missingPath follows resolver precedence when several possible targets

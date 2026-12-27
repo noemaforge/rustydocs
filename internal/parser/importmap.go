@@ -479,25 +479,47 @@ func inSpans(spans [][2]int, offset int) bool {
 // bundler tries code files alone, so one wins over a content file of the same
 // name, which is still accepted where no code file is.
 func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarget {
-	ref = normalizeSpecifier(ref)
+	ref = rp.moduleName(ref, sourceFile)
 	if isBareModuleSpecifier(ref) || !isImportableContent(ref) {
 		return importTarget{skipped: true}
 	}
-	if filepath.Ext(ref) == "" && rp.codeFileExists(rp.codeCandidates(ref, sourceFile)) {
-		return importTarget{skipped: true}
+	named := rp.namedImportPath(ref, sourceFile)
+	inRoot := relWithin(rp.resolvedRootPath(), named)
+	if filepath.Ext(ref) == "" {
+		// Outside the project nothing is looked at, and only a component can
+		// be there: no bundler adds a content extension.
+		if outside := rp.root != "" && named != "" && !inRoot; outside || rp.codeFileExists(rp.codeCandidates(ref, sourceFile), false) {
+			return importTarget{skipped: true}
+		}
 	}
-	if resolved, ok := rp.firstFile(rp.importCandidates(ref, sourceFile)); ok {
+	if resolved, ok := rp.firstFile(rp.inRoot(rp.importCandidates(ref, sourceFile))); ok {
 		return importTarget{path: resolved}
 	}
 	target := importTarget{missingRef: ref}
-	if named := rp.namedImportPath(ref, sourceFile); relWithin(rp.resolvedRootPath(), named) {
+	if inRoot {
 		target.named = named
 	}
 	return target
 }
 
-// normalizeSpecifier returns a module specifier in slash form, with a final
-// "." or ".." marked as the directory it names, so it reads as no extension.
+// moduleName returns a normalized specifier without what follows "?" or "#",
+// which a bundler reads as an option of the import, unless a file, present or
+// removed, has the whole name.
+func (rp *ReusablePatterns) moduleName(ref, sourceFile string) string {
+	ref = normalizeSpecifier(ref)
+	at := strings.IndexAny(ref, "?#")
+	if at < 0 || isBareModuleSpecifier(ref) {
+		return ref
+	}
+	// The exact name is a code candidate whatever its extension.
+	if files := rp.codeCandidates(ref, sourceFile); rp.removedAmong(files) != "" || rp.codeFileExists(files, false) {
+		return ref
+	}
+	return normalizeSpecifier(ref[:at])
+}
+
+// normalizeSpecifier returns a module specifier in slash form. One that names
+// a directory, as a final "." or ".." does, ends in a slash.
 func normalizeSpecifier(ref string) string {
 	ref = filepath.ToSlash(strings.TrimSpace(ref))
 	if last := ref[strings.LastIndex(ref, "/")+1:]; last == "." || last == ".." {
@@ -526,8 +548,7 @@ func (rp *ReusablePatterns) importBase(ref, sourceFile string) (dir, rest string
 }
 
 // inRoot yields the paths, whose directory importBase returned, that lie inside
-// the project root, spelled from rp.root. A specifier that climbs out of the
-// root names no candidate, so nothing there is looked at.
+// the project root, spelled from rp.root. Nothing is looked at outside it.
 func (rp *ReusablePatterns) inRoot(paths []string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for _, path := range paths {
@@ -542,53 +563,71 @@ func (rp *ReusablePatterns) inRoot(paths []string) iter.Seq[string] {
 // in lookup order, trying the reusable extensions when it carries none. Its
 // base is importBase's and nothing else: the shared directories directPathBases
 // also searches belong to include captures, and falling back to them here would
-// report an import left behind by a move into snippets/ as resolved.
-func (rp *ReusablePatterns) importCandidates(ref, sourceFile string) iter.Seq[string] {
+// report an import left behind by a move into snippets/ as resolved. A path
+// may lie outside the project root.
+func (rp *ReusablePatterns) importCandidates(ref, sourceFile string) []string {
 	dir, rest := rp.importBase(ref, sourceFile)
 	if dir == "" || rest == "" {
-		return rp.inRoot(nil)
+		return nil
 	}
-	return rp.inRoot(rp.pathCandidates(dir, rest, rp.extensions))
+	if strings.HasSuffix(rest, "/") {
+		rest += "index"
+	}
+	return rp.pathCandidates(dir, rest, rp.extensions)
 }
 
 // typeScriptSources are the extensions of the files a specifier spelled with a
-// JavaScript extension also names in Vite: TypeScript code imports a module by
-// the name its compiled file would have.
+// JavaScript extension also names under ImportsTypeScriptSources: TypeScript
+// code imports a module by the name its compiled file would have.
 var typeScriptSources = map[string][]string{
-	".js": {".ts", ".tsx"}, ".jsx": {".tsx"}, ".mjs": {".mts"}, ".cjs": {".cts"},
+	".js": {".ts", ".tsx"}, ".jsx": {".tsx", ".ts"}, ".mjs": {".mts"}, ".cjs": {".cts"},
 }
 
 // codeCandidates returns the files a bundler tries for a normalized specifier
 // of anything but content: the exact name when it has an extension, its
-// TypeScript source, and the name with each of moduleExtensions added, since
-// "./Button.v2" may be Button.v2.jsx.
-func (rp *ReusablePatterns) codeCandidates(ref, sourceFile string) iter.Seq[string] {
+// TypeScript source, the name with each of moduleExtensions added, since
+// "./Button.v2" may be Button.v2.jsx, and a directory's index file. A
+// package.json there may name another file, so it counts as one too. A path may
+// lie outside the project root.
+func (rp *ReusablePatterns) codeCandidates(ref, sourceFile string) []string {
 	dir, rest := rp.importBase(ref, sourceFile)
 	if dir == "" || rest == "" {
-		return rp.inRoot(nil)
+		return nil
 	}
 	name := filepath.Join(dir, filepath.FromSlash(rest))
 	var paths []string
 	if ext := filepath.Ext(rest); ext != "" {
 		paths = append(paths, name)
-		for _, source := range typeScriptSources[ext] {
-			paths = append(paths, strings.TrimSuffix(name, ext)+source)
+		if rp.capabilities.ImportsTypeScriptSources {
+			for _, source := range typeScriptSources[ext] {
+				paths = append(paths, strings.TrimSuffix(name, ext)+source)
+			}
 		}
 	}
-	for _, stem := range []string{name, filepath.Join(name, "index")} {
+	stems := []string{name, filepath.Join(name, "index")}
+	if strings.HasSuffix(rest, "/") {
+		stems = stems[1:]
+	}
+	for _, stem := range stems {
 		for _, ext := range moduleExtensions {
 			paths = append(paths, stem+ext)
 		}
 	}
-	return rp.inRoot(paths)
+	return append(paths, filepath.Join(name, "package.json"))
 }
 
-// codeFileExists reports whether a candidate is a file, spelled as the file
-// system spells it. A code file is never read, only told apart from a missing
-// content file, so unlike firstFile's it may be a symlink out of the project.
-func (rp *ReusablePatterns) codeFileExists(candidates iter.Seq[string]) bool {
-	for candidate := range candidates {
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && rp.caseExactUnder(rp.root, candidate) {
+// codeFileExists reports whether one of the paths is a file, spelled as the
+// file system spells it. A code file is never read, only told apart from a
+// missing content file, so unlike firstFile's it may be a symlink out of the
+// project. A path outside the project root counts, and is looked at, only with
+// outside set.
+func (rp *ReusablePatterns) codeFileExists(paths []string, outside bool) bool {
+	root := rp.resolvedRootPath()
+	for _, path := range paths {
+		if !outside && !relWithin(root, path) {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && !info.IsDir() && rp.caseExactUnder(root, path) {
 			return true
 		}
 	}

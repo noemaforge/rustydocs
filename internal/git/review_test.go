@@ -315,6 +315,19 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 	if got, was := textYear(r.Root), textYear(before.Root); got != 2021 || was != 2021 {
 		t.Errorf("configured list: text dated %d, %d before, want 2021", got, was)
 	}
+	// The checkout's own configuration counts too, which Git before 2.98 needs.
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	lastModifiedTestGit(t, repo.Dir, nil, "config", "blame.ignoreRevsFile", IgnoreRevsFile)
+	repo.Commit(time.Now(), "list the reformat", map[string]string{IgnoreRevsFile: reformat + "\n"})
+	repo.Commit(time.Now(), "unlist it", map[string]string{IgnoreRevsFile: "\n"})
+	named, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer named.Close()
+	if got := textYear(named.Root); got != 2020 {
+		t.Errorf("list named by the checkout: text dated %d, want 2020", got)
+	}
 	// Nor when it is a symlink, which a snapshot leaves out.
 	if err := os.Remove(repo.Path(IgnoreRevsFile)); err != nil {
 		t.Fatal(err)

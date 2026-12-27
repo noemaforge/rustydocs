@@ -200,12 +200,13 @@ to list previous consumers of deleted or renamed snippets. For those changes,
 path. It includes newly added pages and leaves out pages the PR fixed.
 `broken_imports` lists the head pages that still import the missing path, even
 if they no longer use the imported name. It also covers component files such as
-`.jsx`, but not imports through an alias or a package name. Exclusions still
-apply, and unresolved references can make coverage incomplete. Use
-`--snippet-impact=false` to skip this additional scan.
+`.jsx`, but not imports through an alias, a package name or a symlinked
+directory. Exclusions still apply, and unresolved references can make coverage
+incomplete. Use `--snippet-impact=false` to skip this additional scan.
 
 Section ages follow the merge base's `.git-blame-ignore-revs`, so a PR that
-changes that file cannot change them.
+changes that file cannot change them. Git 2.98 and later read the file by
+default. Earlier versions need `blame.ignoreRevsFile` set to its name.
 
 ### Hand a review to an agent
 

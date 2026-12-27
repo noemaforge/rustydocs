@@ -335,9 +335,9 @@ not touch.
   missing old path, each with `path` and `references` (`line` and byte
   `column` of the module specifier). A page is listed whether or not it uses
   the imported name, and the file can be of any kind, such as a `.jsx`
-  component. An import that another file still satisfies is not listed. An
-  import of a file outside the project root must include the extension. Imports
-  through an alias, a package name or a loader prefix are not followed.
+  component. An import that another file still satisfies is not listed. Imports
+  through an alias, a package name, a loader prefix, a static directory such as
+  `public/` or a symlinked directory are not followed.
   Empty and null mean the same as for `broken_consumers`.
 
 An unused changed file has no row. Incomplete coverage cannot show that a

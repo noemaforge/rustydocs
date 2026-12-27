@@ -81,6 +81,10 @@ type ParserCapabilities struct {
 	// import line is text and a component tag names nothing. See
 	// EvaluatesImports.
 	MDXOnlyImports bool
+	// ImportsTypeScriptSources lets an import spelled with a JavaScript
+	// extension name the TypeScript file it is compiled from, as Vite does:
+	// "./Card.jsx" for Card.tsx.
+	ImportsTypeScriptSources bool
 	// PathCapturesOnly performs direct path lookup without legacy directory,
 	// shortcode, or cached-name fallbacks, preserving the root boundary.
 	PathCapturesOnly bool

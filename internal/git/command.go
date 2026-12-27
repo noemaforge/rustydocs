@@ -3,6 +3,8 @@ package git
 import (
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // Command returns the Git command that reads the repository at or above dir.
@@ -18,6 +20,10 @@ import (
 // These command-line settings take precedence over system, global, repository
 // and environment-supplied configuration.
 //
+// A path is always a file's name, never a pattern, whatever the caller's
+// GIT_*_PATHSPECS variables say: "[id].mdx" is one file. A command that needs a
+// pattern passes --no-literal-pathspecs.
+//
 // --no-optional-locks keeps status from rewriting the index it reads.
 func Command(dir string, args ...string) *exec.Cmd {
 	disabledHooks := filepath.Join(dir, ".git", "rustydocs-disabled-hooks")
@@ -29,5 +35,9 @@ func Command(dir string, args ...string) *exec.Cmd {
 	}
 	cmd := exec.Command("git", append(options, args...)...)
 	cmd.Dir = dir
+	cmd.Env = append(slices.DeleteFunc(cmd.Environ(), func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		return strings.HasPrefix(name, "GIT_") && strings.HasSuffix(name, "_PATHSPECS")
+	}), "GIT_LITERAL_PATHSPECS=1")
 	return cmd
 }

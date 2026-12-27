@@ -31,15 +31,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   head and for `--compare`. A PR that adds or edits the file no longer changes
   the age of sections it did not touch, and a malformed file no longer fails the
   review. If the merge base's own file is malformed or a symlink, the review
-  warns and does without it.
+  warns and does without it. With Git older than 2.98, the review reads the file
+  when the checkout's `blame.ignoreRevsFile` names it, as a scan does.
+- A snippet whose name holds pattern characters, such as `[id].mdx`, is dated by
+  its own commits only. The `GIT_GLOB_PATHSPECS` and `GIT_ICASE_PATHSPECS`
+  variables no longer affect a scan or a review.
+- A `textconv` program in the user's Git configuration no longer runs on scanned
+  pages. It could leave sections without a date.
 - An MDX import that starts with `./` or `../` resolves from the importing page
   only, as it does in the site build. Rustydocs also searched `snippets/` and
   the project root, so an import left behind when a snippet moved there was
   reported as working.
 - An import without an extension that names a component, such as `./Setup` for
   `Setup.jsx`, is no longer reported as unresolved. The component wins over a
-  `Setup.mdx` beside it, as it does in the site build. Escapes in an import
-  path are decoded.
+  `Setup.mdx` beside it, as it does in the site build. The same goes for one
+  that leaves the project root, where only a component can be. Escapes in an
+  import path are decoded, and a `?query` or `#fragment` after a file name is
+  ignored.
 - Under the Starlight profile, imports count on `.mdx` pages only. On `.md` and
   `.mdoc` pages Astro shows them as text, so an import line there belongs to
   its section and a component tag names no file.

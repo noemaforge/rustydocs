@@ -880,6 +880,8 @@ func TestResolveImportPath_Bases(t *testing.T) {
 	ir.repo.Write("guides/Widget.jsx", "export default 1\n")
 	ir.repo.Write("guides/panel/index.tsx", "export default 1\n")
 	ir.repo.Write("guides/index.mdx", "index\n")
+	ir.repo.Write("guides/c#.mdx", "c\n")
+	ir.repo.Write("guides/pack/package.json", "{}\n")
 	ir.repo.Write("index.js", "export default 1\n")
 	ir.repo.Write("guides/both.mdx", "both\n")
 	ir.repo.Write("guides/both.jsx", "export default 1\n")
@@ -898,7 +900,12 @@ func TestResolveImportPath_Bases(t *testing.T) {
 		{"./both.mdx", "guides/both.mdx", false},
 		{"./deep/..", "guides/index.mdx", false}, // a directory
 		{".", "guides/index.mdx", false},
-		{"..", "", true},                    // index.js
+		{"..", "", true},       // index.js
+		{"./both/", "", false}, // a directory, not both.mdx
+		{"./both.mdx?v=1#x", "guides/both.mdx", false},
+		{"./none.mdx?v=1", "", false},
+		{"./c#.mdx", "guides/c#.mdx", false},
+		{"./pack", "", true},                // package.json names the file
 		{"./widget", "", false},             // not that spelling
 		{"../snippets/gone.mdx", "", false}, // names nothing
 		{"/guides/Widget.jsx", "", true},    // any code file is skipped
@@ -1013,14 +1020,20 @@ func TestResolveImportPath_OutsideRoot(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, ref := range []string{"../../outside.mdx", "../../outside", "/../outside.mdx", "../../none.mdx"} {
-		for candidate := range ir.rp.importCandidates(ref, page) {
+	// Seeing this file would keep "#v" in the name, which is no content then.
+	if err := os.WriteFile(outside+"#v", []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"../../outside.mdx", "../../outside", "/../outside.mdx", "../../none.mdx", "../../outside.mdx#v"} {
+		for candidate := range ir.rp.inRoot(ir.rp.importCandidates(ref, page)) {
 			t.Errorf("%s: would look at %s", ref, candidate)
 		}
-		for candidate := range ir.rp.codeCandidates(ref, page) {
+		for candidate := range ir.rp.inRoot(ir.rp.codeCandidates(ref, page)) {
 			t.Errorf("%s: would look at code file %s", ref, candidate)
 		}
-		if got := ir.rp.resolveImportPath(ref, page); got.path != "" || got.named != "" || got.skipped {
+		// A bundler adds no content extension, so only a component can build.
+		skipped := filepath.Ext(ref) == ""
+		if got := ir.rp.resolveImportPath(ref, page); got.path != "" || got.named != "" || got.skipped != skipped {
 			t.Errorf("%s: %+v", ref, got)
 		}
 	}

@@ -78,7 +78,7 @@ func getFileLastModified(filePath string, review bool, rootFor func(string) (str
 	if review {
 		cmd = Command(gitRoot, "--literal-pathspecs", "log", "-1", logFormat, "HEAD", "--", filepath.ToSlash(relPath))
 	} else {
-		cmd = Command(gitRoot, "log", "-1", logFormat, "--", relPath)
+		cmd = Command(gitRoot, "log", "-1", logFormat, "--", filepath.ToSlash(relPath))
 	}
 
 	output, err := cmd.Output()
@@ -119,8 +119,9 @@ func parseLogInfo(filePath string, output []byte) (*FileInfo, error) {
 
 // GetBlameInfo returns per-line blame information for a file.
 // Uses streaming to handle large files without loading entire output into memory.
+// The lines are the file's own, not those a configured textconv makes of it.
 func GetBlameInfo(filePath string) ([]LineInfo, error) {
-	return readBlame(Command(filepath.Dir(filePath), "blame", "--line-porcelain", filePath))
+	return readBlame(Command(filepath.Dir(filePath), "blame", "--no-textconv", "--line-porcelain", filePath))
 }
 
 // GetReviewBlameInfo reads committed lines from the pinned review tree.

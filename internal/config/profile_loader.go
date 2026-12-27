@@ -60,6 +60,7 @@ type parserCapabilitiesDefinition struct {
 	SkipURLCaptures               bool         `json:"skip_url_captures"`
 	SkipAliasShapedIncludes       bool         `json:"skip_alias_shaped_includes"`
 	MDXOnlyImports                bool         `json:"mdx_only_imports"`
+	ImportsTypeScriptSources      bool         `json:"imports_typescript_sources"`
 	PathCapturesOnly              bool         `json:"path_captures_only"`
 	StripCaptureFragments         bool         `json:"strip_capture_fragments"`
 	AllowedExplicitPathExtensions []string     `json:"allowed_explicit_path_extensions"`

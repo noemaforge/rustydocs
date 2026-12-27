@@ -105,3 +105,19 @@ func TestGitProcessesStartFromCommand(t *testing.T) {
 		}
 	}
 }
+
+// A file name is never a pattern, and a page is blamed as it is written.
+func TestPathsAreLiteral(t *testing.T) {
+	lastModifiedTestEnvironment(t)
+	repo := testutil.NewRepo(t)
+	repo.Commit(day(1), "add", map[string]string{"[id].md": "# A\n\ntext\n", ".gitattributes": "*.md diff=short\n"})
+	repo.Commit(day(2), "add another", map[string]string{"i.md": "# B\n"})
+	lastModifiedTestGit(t, repo.Dir, nil, "config", "diff.short.textconv", "head -n 1")
+	path := repo.Path("[id].md")
+	if info, err := GetFileLastModified(path); err != nil || info == nil || !info.LastModified.Equal(day(1)) {
+		t.Errorf("last modified %+v, %v", info, err)
+	}
+	if lines, err := GetBlameInfo(path); err != nil || len(lines) != 3 {
+		t.Errorf("blame returned %d lines, %v", len(lines), err)
+	}
+}

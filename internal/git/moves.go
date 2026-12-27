@@ -55,8 +55,15 @@ func (c *FileInfoCache) beforeMoves(filePath string, info *FileInfo) *FileInfo {
 	if err != nil {
 		return info
 	}
-	for path := c.gitSpelling(root, filepath.ToSlash(rel)); ; {
+	path, spelled := filepath.ToSlash(rel), false
+	for {
 		commit := c.commitMoves(root, info.LastCommit)
+		if len(commit.moves) == 0 {
+			return info
+		}
+		if !spelled {
+			path, spelled = c.gitSpelling(root, path), true
+		}
 		from, moved := commit.moves[path]
 		if !moved {
 			return info

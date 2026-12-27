@@ -642,16 +642,18 @@ func TestReviewIgnoresChangedIgnoreRevs(t *testing.T) {
 // The file's name is also read where case does not matter, and may be a
 // directory that holds pages.
 func TestReviewIgnoreRevsNameVariants(t *testing.T) {
-	for _, tc := range []struct{ name, path, content, literal string }{
+	for _, tc := range []struct{ name, path, content, variable string }{
 		{"other case", ".GIT-BLAME-IGNORE-REVS", "not a hash\n", ""},
-		{"literal pathspecs", ".git-blame-ignore-revs", "not a hash\n", "1"},
+		{"literal pathspecs", ".git-blame-ignore-revs", "not a hash\n", "GIT_LITERAL_PATHSPECS"},
+		{"glob pathspecs", ".git-blame-ignore-revs", "not a hash\n", "GIT_GLOB_PATHSPECS"},
+		{"icase pathspecs", ".git-blame-ignore-revs", "not a hash\n", "GIT_ICASE_PATHSPECS"},
 		{"directory", ".git-blame-ignore-revs/page.mdx", "# Page\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, _ := newSnippetReviewRepo(t, map[string]string{"docs/a.mdx": "# A\n\none\n"})
 			repo.Commit(time.Now(), "change", map[string]string{"docs/a.mdx": "# A\n\ntwo\n", tc.path: tc.content})
-			if tc.literal != "" {
-				t.Setenv("GIT_LITERAL_PATHSPECS", tc.literal)
+			if tc.variable != "" {
+				t.Setenv(tc.variable, "1")
 			}
 			config := filepath.Join(t.TempDir(), "all.json")
 			if err := os.WriteFile(config, []byte(`{"profile":"mintlify","content_dir":".","no_default_excludes":true}`), 0o600); err != nil {
@@ -757,45 +759,66 @@ func TestReviewBrokenImportsOfCode(t *testing.T) {
 	component := func(n int) string {
 		return strings.Repeat(fmt.Sprintf("export const part%d = () => %d;\n", n, n), 4)
 	}
-	repo, config := newSnippetReviewRepo(t, map[string]string{
+	repo, _ := newSnippetReviewRepo(t, map[string]string{
 		"docs/page.mdx": "import A from './Button.v2'\nimport B from './cfg.data'\nimport C from './Typed.jsx'\nimport D from './Data.js'\n" +
-			"import './style.css#x'\nimport E from './Gone.js'\n\n# Page\n",
+			"import './style.css#x'\nimport E from './Gone.js'\nimport F from './c#.mdx'\nimport G from './a#b.jsx'\n" +
+			"import H from './Card/'\nimport I from './Pack'\n\n# Page\n",
 		"docs/sub/at.mdx":      "import A from '.'\n\n# At\n",
 		"docs/sub/deep/up.mdx": "import A from '..'\n\n# Up\n",
 		// A lexer that cannot tell where the tag closes cannot tell whether
 		// this import is text.
-		"docs/unsure.mdx":    "# Title\n\n<Card a={ {x: 1}/2 } b={`\n\nimport A from './unsure.jsx'\n\n`} />\n",
-		"docs/unsure.jsx":    component(1),
-		"docs/Button.v2.jsx": component(2),
-		"docs/cfg.data.js":   component(3),
-		"docs/Typed.jsx":     component(4),
-		"docs/Data.js":       component(5),
-		"docs/Gone.ts":       component(6),
-		"docs/style.css":     "a {}\n",
-		"docs/sub/index.tsx": component(7),
+		"docs/unsure.mdx":     "# Title\n\n<Card a={ {x: 1}/2 } b={`\n\nimport A from './unsure.jsx'\n\n`} />\n",
+		"docs/unsure.jsx":     component(1),
+		"docs/Button.v2.jsx":  component(2),
+		"docs/cfg.data.js":    component(3),
+		"docs/Typed.jsx":      component(4),
+		"docs/Data.js":        component(5),
+		"docs/Gone.ts":        component(6),
+		"docs/style.css":      "a {}\n",
+		"docs/sub/index.tsx":  component(7),
+		"docs/c#.mdx":         "C\n",
+		"docs/a#b.jsx":        component(8),
+		"docs/Card/index.jsx": component(9),
+		"docs/Pack.jsx":       component(10),
 	})
-	for _, name := range []string{"unsure.jsx", "Button.v2.jsx", "cfg.data.js", "style.css", "Gone.ts", "sub/index.tsx"} {
+	for _, name := range []string{"unsure.jsx", "Button.v2.jsx", "cfg.data.js", "style.css", "Gone.ts", "sub/index.tsx", "c#.mdx", "a#b.jsx"} {
 		if err := os.Remove(repo.Path("docs/" + name)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Vite reads the TypeScript file for the JavaScript name.
-	for from, to := range map[string]string{"docs/Typed.jsx": "docs/Typed.tsx", "docs/Data.js": "docs/Data.ts"} {
+	for from, to := range map[string]string{
+		"docs/Typed.jsx": "docs/Typed.tsx", "docs/Data.js": "docs/Data.ts",
+		"docs/Card/index.jsx": "docs/Card.jsx", // "./Card/" is a directory
+		"docs/Pack.jsx":       "docs/Card/main.jsx",
+	} {
 		if err := os.Rename(repo.Path(from), repo.Path(to)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	repo.Commit(time.Now(), "remove", nil)
-	result, _ := runSnippetReview(t, config)
-	want := map[string]string{
-		"docs/Button.v2.jsx": "docs/page.mdx",
-		"docs/cfg.data.js":   "docs/page.mdx",
-		"docs/style.css":     "docs/page.mdx",
-		"docs/Gone.ts":       "docs/page.mdx",
-		"docs/sub/index.tsx": "docs/sub/at.mdx docs/sub/deep/up.mdx",
-	}
-	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
-		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
+	repo.Commit(time.Now(), "remove", map[string]string{"docs/Pack/package.json": "{\"main\": \"../Card/main.jsx\"}\n"})
+	for _, profile := range []string{"mintlify", "docusaurus", "starlight"} {
+		config := filepath.Join(t.TempDir(), "trusted.json")
+		if err := os.WriteFile(config, fmt.Appendf(nil, `{"profile":%q,"content_dir":"docs","project_root":"."}`, profile), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result, _ := runSnippetReview(t, config)
+		want := map[string]string{
+			"docs/Button.v2.jsx":  "docs/page.mdx",
+			"docs/cfg.data.js":    "docs/page.mdx",
+			"docs/style.css":      "docs/page.mdx",
+			"docs/c#.mdx":         "docs/page.mdx",
+			"docs/a#b.jsx":        "docs/page.mdx",
+			"docs/Card/index.jsx": "docs/page.mdx",
+			"docs/sub/index.tsx":  "docs/sub/at.mdx docs/sub/deep/up.mdx",
+		}
+		if profile == "starlight" {
+			want["docs/Gone.ts"] = "docs/page.mdx" // Vite read it for Gone.js
+		} else {
+			want["docs/Typed.jsx"], want["docs/Data.js"] = "docs/page.mdx", "docs/page.mdx"
+		}
+		if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s broken imports:\n got %v\nwant %v", profile, got, want)
+		}
 	}
 }
 
@@ -848,37 +871,51 @@ func TestReviewBrokenImportsOldPathUnknown(t *testing.T) {
 // A link over a removed path that nothing names leaves nothing in doubt.
 func TestReviewUnknownOldPathNobodyNames(t *testing.T) {
 	repo, config := newSnippetReviewRepo(t, map[string]string{
-		"docs/page.mdx":     "# Page\n\n<Snippet file=\"note.mdx\" />\n",
-		"snippets/note.mdx": "Note\n",
-		"lib/x.go":          "package lib\n",
+		"docs/page.mdx":        "# Page\n\n<Snippet file=\"note.mdx\" />\n",
+		"snippets/note.mdx":    "Note\n",
+		"lib/x.go":             "package lib\n",
+		"docs/guides.mdx":      "import A from './guides/card.jsx'\n\n# Guides\n",
+		"docs/guides/card.jsx": "export default () => 1;\n",
 	})
+	if err := os.Remove(repo.Path("docs/guides/card.jsx")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(repo.Path("lib"), repo.Path("vendored")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink("vendored", repo.Path("lib")); err != nil {
 		t.Skip(err)
 	}
+	// A link beside a directory says nothing about the files in it, though
+	// "./guides" could name either.
+	if err := os.Symlink("page.mdx", repo.Path("docs/guides.md")); err != nil {
+		t.Fatal(err)
+	}
 	repo.Commit(time.Now(), "vendor", map[string]string{"snippets/note.mdx": "Note, edited\n"})
 	result, _ := runSnippetReview(t, config)
-	if head := result.SnippetImpact.Head.Coverage; head.Status != "complete" || len(head.Limitations) != 0 {
-		t.Errorf("head coverage %+v", head)
+	if head := strings.Join(result.SnippetImpact.Head.Coverage.Limitations, " "); strings.Contains(head, "may still supply") {
+		t.Errorf("head limitations %q", head)
 	}
-	if got := result.SnippetImpact.Snippets; len(got) != 1 || got[0].Path != "snippets/note.mdx" {
-		t.Errorf("snippets %+v", got)
+	var paths []string
+	for _, s := range result.SnippetImpact.Snippets {
+		paths = append(paths, fmt.Sprint(s.Path, " ", len(s.BrokenImports)))
+	}
+	if want := []string{"docs/guides/card.jsx 1", "snippets/note.mdx 0"}; !slices.Equal(paths, want) {
+		t.Errorf("snippets %q, want %q", paths, want)
 	}
 }
 
-// A site can import a file kept beside it. Only the exact name counts there,
-// since nothing outside the project root is opened.
+// A site can import a file kept beside it.
 func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
 	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", map[string]string{
 		"site/docs.json":     `{"name":"Site","navigation":{"pages":["page"]}}`,
-		"site/page.mdx":      "import { Card } from '../ui/card.jsx'\nimport Notes from '../NOTES.md'\nimport Guess from '../ui/guess'\n\n# Page\n<Notes />\n",
+		"site/page.mdx":      "import { Card } from '../ui/card.jsx'\nimport Notes from '../NOTES.md'\nimport Guess from '../ui/guess'\nimport Kept from '../ui/kept'\n\n# Page\n<Notes />\n",
 		"site/snippets/a.md": "A\n",
 		"ui/card.jsx":        "export const Card = () => null;\n",
 		"ui/guess.jsx":       "export const Guess = () => 1;\n",
+		"ui/kept.jsx":        strings.Repeat("export const Kept = () => 2;\n", 4),
 		"NOTES.md":           "Notes\n",
 	})
 	for _, name := range []string{"ui/card.jsx", "ui/guess.jsx", "NOTES.md"} {
@@ -886,13 +923,16 @@ func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.Rename(repo.Path("ui/kept.jsx"), repo.Path("ui/kept.tsx")); err != nil {
+		t.Fatal(err)
+	}
 	repo.Commit(time.Now(), "remove", nil)
 	config := filepath.Join(t.TempDir(), "trusted.json")
 	if err := os.WriteFile(config, []byte(`{"profile":"mintlify","content_dir":"site"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	result, _ := runSnippetReview(t, config)
-	want := map[string]string{"ui/card.jsx": "site/page.mdx", "NOTES.md": "site/page.mdx"}
+	want := map[string]string{"ui/card.jsx": "site/page.mdx", "ui/guess.jsx": "site/page.mdx", "NOTES.md": "site/page.mdx"}
 	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
 		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
 	}

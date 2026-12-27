@@ -23,6 +23,7 @@ type Review struct {
 	// not be read, or not by Git, so blame passes over no commit.
 	IgnoreRevsUnusable bool `json:"-"`
 	ignoreRevs         []byte
+	ignoreRevsNamed    bool // by the source repository's configuration
 	// Omitted are the symlinks and submodules left out of the pinned tree.
 	Omitted []OmittedEntry `json:"-"`
 }
@@ -179,10 +180,11 @@ func (f *ReviewFile) RemovedPath() string {
 
 // markUnknownPaths sets OldPathUnknown on each file.
 func (r *Review) markUnknownPaths() {
-	omitted := make(map[string]bool, 2*len(r.Omitted))
+	omitted := make(map[string]bool, len(r.Omitted))
+	stems := make(map[string]bool, 2*len(r.Omitted))
 	for _, entry := range r.Omitted {
 		omitted[entry.Path] = true
-		omitted[referenceStem(entry.Path)] = true
+		stems[entry.Path], stems[referenceStem(entry.Path)] = true, true
 	}
 	for i := range r.Files {
 		f := &r.Files[i]
@@ -190,7 +192,7 @@ func (r *Review) markUnknownPaths() {
 		if old == "" {
 			continue
 		}
-		f.OldPathUnknown = omitted[referenceStem(old)]
+		f.OldPathUnknown = stems[referenceStem(old)]
 		for dir := old; dir != "" && !f.OldPathUnknown; {
 			f.OldPathUnknown = omitted[dir]
 			dir = dir[:max(strings.LastIndexByte(dir, '/'), 0)]
@@ -210,7 +212,7 @@ func (r *Review) PrepareBefore() (*Review, error) {
 	if err := before.materialize(r.Root); err != nil {
 		return nil, fmt.Errorf("prepare review merge base: %w", err)
 	}
-	before.ignoreRevs = r.ignoreRevs
+	before.ignoreRevs, before.ignoreRevsNamed = r.ignoreRevs, r.ignoreRevsNamed
 	if err := before.pinIgnoreRevs(); err != nil {
 		before.Close()
 		return nil, fmt.Errorf("prepare review merge base blame: %w", err)
@@ -344,6 +346,13 @@ const IgnoreRevsFile = ".git-blame-ignore-revs"
 // scan. A list that cannot be used counts as empty, so the change that repairs
 // it can be reviewed.
 func (r *Review) readIgnoreRevs(source string) error {
+	// Git before 2.98 reads the file only when a configuration names it, often
+	// the checkout's own, which a snapshot does not have. No name is no error.
+	names, _ := reviewGit(source, nil, "config", "--get-all", "blame.ignoreRevsFile")
+	for name := range strings.Lines(string(names)) {
+		name = strings.TrimPrefix(strings.TrimSpace(name), ":(optional)")
+		r.ignoreRevsNamed = r.ignoreRevsNamed || name == IgnoreRevsFile
+	}
 	entry, err := r.git(nil, "ls-tree", "--full-tree", "-z", r.MergeBase, "--", IgnoreRevsFile)
 	if err != nil {
 		return err
@@ -377,7 +386,11 @@ func (r *Review) pinIgnoreRevs() error {
 	if err := os.RemoveAll(path); err != nil {
 		return err
 	}
-	return os.WriteFile(path, r.ignoreRevs, 0600)
+	if err := os.WriteFile(path, r.ignoreRevs, 0600); err != nil || !r.ignoreRevsNamed {
+		return err
+	}
+	_, err := r.git(nil, "config", "blame.ignoreRevsFile", IgnoreRevsFile)
+	return err
 }
 
 // validIgnoreRevs reports whether git blame can parse a list of commits: one

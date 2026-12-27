@@ -38,7 +38,7 @@ func CheckIgnore(dir string, paths []string) (map[string]bool, error) {
 	// --stdin with -z takes NUL-separated pathnames and echoes back, also
 	// NUL-separated, exactly those that are ignored — in the spelling they were
 	// given, which is what lets the caller match results to its own paths.
-	cmd := Command(dir, "check-ignore", "--stdin", "-z")
+	cmd := Command(dir, "--no-literal-pathspecs", "check-ignore", "--stdin", "-z")
 	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
 
 	var stdout, stderr bytes.Buffer
