@@ -22,7 +22,9 @@ import (
 //
 // A path is always a file's name, never a pattern, whatever the caller's
 // GIT_*_PATHSPECS variables say: "[id].mdx" is one file. A command that needs a
-// pattern passes --no-literal-pathspecs.
+// pattern passes --no-literal-pathspecs. GIT_CONFIG is dropped as well: only
+// git config obeys it, and would read or write that file instead of the
+// repository's configuration.
 //
 // --no-optional-locks keeps status from rewriting the index it reads.
 func Command(dir string, args ...string) *exec.Cmd {
@@ -37,7 +39,7 @@ func Command(dir string, args ...string) *exec.Cmd {
 	cmd.Dir = dir
 	cmd.Env = append(slices.DeleteFunc(cmd.Environ(), func(variable string) bool {
 		name, _, _ := strings.Cut(variable, "=")
-		return strings.HasPrefix(name, "GIT_") && strings.HasSuffix(name, "_PATHSPECS")
+		return name == "GIT_CONFIG" || strings.HasPrefix(name, "GIT_") && strings.HasSuffix(name, "_PATHSPECS")
 	}), "GIT_LITERAL_PATHSPECS=1")
 	return cmd
 }

@@ -1023,7 +1023,7 @@ func AnalyzeReviewDependencies(cfg *config.Config, root string, at time.Time, ch
 	if dir == "" {
 		dir = cfg.ReusablesDir
 	}
-	index := parser.NewRemovedPaths(removed, cfg.ProjectRoot, dir, cfg.Reusables.Extensions)
+	index := parser.NewRemovedPaths(root, removed, cfg.ProjectRoot, dir, cfg.Reusables.Extensions)
 	return analyzeSelected(cfg, nil, nil, root, at, index)
 }
 

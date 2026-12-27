@@ -52,13 +52,7 @@ func (c *FileInfoCache) batchFileLastModified(path string) (*FileInfo, bool) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, false
 	}
-	rel = filepath.ToSlash(rel)
-	if strings.ContainsAny(rel, ":*?[") {
-		// The baseline intentionally passes an ordinary Git pathspec, not a
-		// literal path. A filename with magic may select several other files.
-		return nil, false
-	}
-	info, ok := c.batch(root).files[rel]
+	info, ok := c.batch(root).files[filepath.ToSlash(rel)]
 	if !ok {
 		// An absent HEAD entry could be untracked, deleted then recreated, or
 		// an unusual spelling. Only the baseline can distinguish these cases.
@@ -148,17 +142,6 @@ func (c *FileInfoCache) readLastModified(root, revision string, paths ...string)
 }
 
 func (c *FileInfoCache) batchHistorySafe(root string) bool {
-	// GIT_CONFIG makes `git config --list` inspect that file, while the
-	// history commands still honor GIT_CONFIG_COUNT and related overrides.
-	// Without inspecting the same effective config, keep the baseline path.
-	if _, set := os.LookupEnv("GIT_CONFIG"); set {
-		return false
-	}
-	for _, name := range []string{"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"} {
-		if _, set := os.LookupEnv(name); set {
-			return false
-		}
-	}
 	// log.showRoot=false, log.follow, and diff settings can change the
 	// baseline's history selection. Conservatively keep all log/diff overrides
 	// on the baseline, including config injected through Git's environment.

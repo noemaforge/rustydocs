@@ -239,6 +239,7 @@ func findDependencies(content string, startLine int, rp *ReusablePatterns, readF
 // RemovedPaths indexes old paths once for all pages in the pinned tree.
 // Its keys are absolute candidates. Only repository-relative values leave the parser.
 type RemovedPaths struct {
+	repo    string // the review root the paths lie in
 	paths   map[string]string
 	layouts []string
 	legacy  legacyPaths
@@ -246,8 +247,8 @@ type RemovedPaths struct {
 
 // NewRemovedPaths preserves the lookup order even when a whole directory
 // disappeared. A sorted theme list also handles a deleted theme's last file.
-func NewRemovedPaths(paths map[string]string, root, dir string, extensions []string) *RemovedPaths {
-	r := &RemovedPaths{paths: paths, legacy: make(legacyPaths)}
+func NewRemovedPaths(repo string, paths map[string]string, root, dir string, extensions []string) *RemovedPaths {
+	r := &RemovedPaths{repo: repo, paths: paths, legacy: make(legacyPaths)}
 	themes := filepath.Join(root, "themes")
 	var names, legacy []string
 	for path := range paths {
@@ -353,25 +354,32 @@ func (rp *ReusablePatterns) removedImport(ref, source string) string {
 	if isBareModuleSpecifier(ref) {
 		return ""
 	}
-	content := isImportableContent(ref)
-	if !content || filepath.Ext(ref) == "" {
-		code := rp.codeCandidates(ref, source)
-		old := rp.removedAmong(code)
-		if rp.codeFileExists(code, old != "") {
-			return ""
-		}
-		if old != "" {
-			return old
-		}
-	}
-	if !content {
+	code, content := rp.importFiles(ref, source)
+	oldCode, oldContent := rp.removedAmong(code), rp.removedAmong(content)
+	if oldCode == "" && oldContent == "" || rp.fileExists(rp.removedPaths.repo, code) {
 		return ""
 	}
-	candidates := rp.importCandidates(ref, source)
-	if _, ok := rp.firstFile(rp.inRoot(candidates)); ok {
+	if oldCode != "" {
+		return oldCode
+	}
+	if _, ok := rp.firstFile(rp.inRoot(content)); ok {
 		return ""
 	}
-	return rp.removedAmong(candidates)
+	return oldContent
+}
+
+// importFiles returns the code files and the content files a normalized
+// specifier can name. One without an extension names content only inside the
+// project root (see resolveImportPath).
+func (rp *ReusablePatterns) importFiles(ref, source string) (code, content []string) {
+	importable, extensionless := isImportableContent(ref), filepath.Ext(ref) == ""
+	if !importable || extensionless {
+		code = rp.codeCandidates(ref, source)
+	}
+	if importable && (!extensionless || relWithin(rp.resolvedRootPath(), rp.namedImportPath(ref, source))) {
+		content = rp.importCandidates(ref, source)
+	}
+	return code, content
 }
 
 // removedAmong returns the first of the paths that Git had before the change

@@ -881,6 +881,9 @@ func TestResolveImportPath_Bases(t *testing.T) {
 	ir.repo.Write("guides/panel/index.tsx", "export default 1\n")
 	ir.repo.Write("guides/index.mdx", "index\n")
 	ir.repo.Write("guides/c#.mdx", "c\n")
+	ir.repo.Write("guides/d.mdx", "d\n")
+	ir.repo.Write("guides/d#-notes.mdx", "notes\n")
+	ir.repo.Write("guides/d#-card.jsx", "export default 1\n")
 	ir.repo.Write("guides/pack/package.json", "{}\n")
 	ir.repo.Write("index.js", "export default 1\n")
 	ir.repo.Write("guides/both.mdx", "both\n")
@@ -905,6 +908,10 @@ func TestResolveImportPath_Bases(t *testing.T) {
 		{"./both.mdx?v=1#x", "guides/both.mdx", false},
 		{"./none.mdx?v=1", "", false},
 		{"./c#.mdx", "guides/c#.mdx", false},
+		{"./d#-notes", "guides/d#-notes.mdx", false},
+		{"./d#-card", "", true},
+		{"./d#-none", "guides/d.mdx", false},
+		{"./c#.mdx?raw", "", false},         // names ./c, as Vite reads it
 		{"./pack", "", true},                // package.json names the file
 		{"./widget", "", false},             // not that spelling
 		{"../snippets/gone.mdx", "", false}, // names nothing

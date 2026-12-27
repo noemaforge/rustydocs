@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Setup.mdx` beside it, as it does in the site build. The same goes for one
   that leaves the project root, where only a component can be. Escapes in an
   import path are decoded, and a `?query` or `#fragment` after a file name is
-  ignored.
+  ignored. A `#` can still be part of the name.
 - Under the Starlight profile, imports count on `.mdx` pages only. On `.md` and
   `.mdoc` pages Astro shows them as text, so an import line there belongs to
   its section and a component tag names no file.

@@ -389,7 +389,7 @@ func (r *Review) pinIgnoreRevs() error {
 	if err := os.WriteFile(path, r.ignoreRevs, 0600); err != nil || !r.ignoreRevsNamed {
 		return err
 	}
-	_, err := r.git(nil, "config", "blame.ignoreRevsFile", IgnoreRevsFile)
+	_, err := r.git(nil, "config", "--local", "blame.ignoreRevsFile", IgnoreRevsFile)
 	return err
 }
 

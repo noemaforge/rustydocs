@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -488,7 +489,7 @@ func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarg
 	if filepath.Ext(ref) == "" {
 		// Outside the project nothing is looked at, and only a component can
 		// be there: no bundler adds a content extension.
-		if outside := rp.root != "" && named != "" && !inRoot; outside || rp.codeFileExists(rp.codeCandidates(ref, sourceFile), false) {
+		if outside := rp.root != "" && named != "" && !inRoot; outside || rp.fileExists(rp.resolvedRootPath(), rp.codeCandidates(ref, sourceFile)) {
 			return importTarget{skipped: true}
 		}
 	}
@@ -503,19 +504,32 @@ func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarg
 }
 
 // moduleName returns a normalized specifier without what follows "?" or "#",
-// which a bundler reads as an option of the import, unless a file, present or
-// removed, has the whole name.
+// which a bundler reads as an option of the import. A "#" before any "?" may
+// belong to the file's name instead, so the whole specifier is kept when it
+// names a file, present or removed. As in removedImport, files outside the
+// project root are looked at only beside a removed one.
 func (rp *ReusablePatterns) moduleName(ref, sourceFile string) string {
 	ref = normalizeSpecifier(ref)
 	at := strings.IndexAny(ref, "?#")
 	if at < 0 || isBareModuleSpecifier(ref) {
 		return ref
 	}
-	// The exact name is a code candidate whatever its extension.
-	if files := rp.codeCandidates(ref, sourceFile); rp.removedAmong(files) != "" || rp.codeFileExists(files, false) {
+	name := normalizeSpecifier(ref[:at])
+	if ref[at] == '?' {
+		return name
+	}
+	files := slices.Concat(rp.importFiles(ref, sourceFile))
+	if rp.removedAmong(files) != "" {
 		return ref
 	}
-	return normalizeSpecifier(ref[:at])
+	base := rp.resolvedRootPath()
+	if rp.removedAmong(slices.Concat(rp.importFiles(name, sourceFile))) != "" {
+		base = rp.removedPaths.repo
+	}
+	if rp.fileExists(base, files) {
+		return ref
+	}
+	return name
 }
 
 // normalizeSpecifier returns a module specifier in slash form. One that names
@@ -616,18 +630,15 @@ func (rp *ReusablePatterns) codeCandidates(ref, sourceFile string) []string {
 	return append(paths, filepath.Join(name, "package.json"))
 }
 
-// codeFileExists reports whether one of the paths is a file, spelled as the
-// file system spells it. A code file is never read, only told apart from a
-// missing content file, so unlike firstFile's it may be a symlink out of the
-// project. A path outside the project root counts, and is looked at, only with
-// outside set.
-func (rp *ReusablePatterns) codeFileExists(paths []string, outside bool) bool {
-	root := rp.resolvedRootPath()
+// fileExists reports whether one of the paths is a file below base, spelled as
+// the file system spells it. A path outside base is not looked at. The file is
+// not read, so unlike firstFile's it may be a symlink out of the project.
+func (rp *ReusablePatterns) fileExists(base string, paths []string) bool {
 	for _, path := range paths {
-		if !outside && !relWithin(root, path) {
+		if !relWithin(base, path) {
 			continue
 		}
-		if info, err := os.Stat(path); err == nil && !info.IsDir() && rp.caseExactUnder(root, path) {
+		if info, err := os.Stat(path); err == nil && !info.IsDir() && rp.caseExactUnder(base, path) {
 			return true
 		}
 	}

@@ -320,11 +320,24 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 	lastModifiedTestGit(t, repo.Dir, nil, "config", "blame.ignoreRevsFile", IgnoreRevsFile)
 	repo.Commit(time.Now(), "list the reformat", map[string]string{IgnoreRevsFile: reformat + "\n"})
 	repo.Commit(time.Now(), "unlist it", map[string]string{IgnoreRevsFile: "\n"})
+	// A file GIT_CONFIG names is neither read for it nor written.
+	const others = "[blame]\n\tignoreRevsFile = a ; mine\n\tignoreRevsFile = b\n"
+	other := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(other, []byte(others), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG", other)
 	named, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer named.Close()
+	if got, err := os.ReadFile(other); err != nil || string(got) != others {
+		t.Errorf("GIT_CONFIG file now %q, %v", got, err)
+	}
+	if out, err := named.git(nil, "config", "--local", "blame.ignoreRevsFile"); err != nil || strings.TrimSpace(string(out)) != IgnoreRevsFile {
+		t.Errorf("snapshot names %q, %v", out, err)
+	}
 	if got := textYear(named.Root); got != 2020 {
 		t.Errorf("list named by the checkout: text dated %d, want 2020", got)
 	}

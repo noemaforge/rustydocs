@@ -910,15 +910,23 @@ func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
 	repo.Commit(time.Now().AddDate(-1, 0, 0), "base", map[string]string{
-		"site/docs.json":     `{"name":"Site","navigation":{"pages":["page"]}}`,
-		"site/page.mdx":      "import { Card } from '../ui/card.jsx'\nimport Notes from '../NOTES.md'\nimport Guess from '../ui/guess'\nimport Kept from '../ui/kept'\n\n# Page\n<Notes />\n",
+		"site/docs.json": `{"name":"Site","navigation":{"pages":["page"]}}`,
+		"site/page.mdx": "import { Card } from '../ui/card.jsx'\nimport Notes from '../NOTES.md'\nimport Guess from '../ui/guess'\nimport Kept from '../ui/kept'\n" +
+			"import Beside from '../ui/beside'\nimport Sharp from '../ui/c#.jsx'\nimport Side from '../ui/panel/side.jsx'\nimport Top from '../ui/panel/top'\n\n# Page\n<Notes />\n",
 		"site/snippets/a.md": "A\n",
 		"ui/card.jsx":        "export const Card = () => null;\n",
 		"ui/guess.jsx":       "export const Guess = () => 1;\n",
 		"ui/kept.jsx":        strings.Repeat("export const Kept = () => 2;\n", 4),
+		"ui/beside.jsx":      "export default 3;\n",
+		"ui/beside.md":       "Beside\n",
+		"ui/c#.jsx":          "export default 4;\n",
+		"ui/c.jsx":           "export default 5;\n",
+		"ui/panel/side.jsx":  strings.Repeat("export const side = 6;\n", 4),
+		"ui/panel/top.jsx":   strings.Repeat("export const top = 7;\n", 4),
 		"NOTES.md":           "Notes\n",
 	})
-	for _, name := range []string{"ui/card.jsx", "ui/guess.jsx", "NOTES.md"} {
+	// ui/beside.jsx and ui/c#.jsx still satisfy their imports.
+	for _, name := range []string{"ui/card.jsx", "ui/guess.jsx", "ui/beside.md", "ui/c.jsx", "NOTES.md"} {
 		if err := os.Remove(repo.Path(name)); err != nil {
 			t.Fatal(err)
 		}
@@ -926,13 +934,22 @@ func TestReviewBrokenImportsOutsideProjectRoot(t *testing.T) {
 	if err := os.Rename(repo.Path("ui/kept.jsx"), repo.Path("ui/kept.tsx")); err != nil {
 		t.Fatal(err)
 	}
+	// A new case is a new name, also where the disk finds the file by the old one.
+	for _, move := range [][]string{{"ui/panel", "ui/moving"}, {"ui/moving", "ui/Panel"}} {
+		if out, err := exec.Command("git", "mv", move[0], move[1]).CombinedOutput(); err != nil {
+			t.Fatalf("git mv: %v: %s", err, out)
+		}
+	}
 	repo.Commit(time.Now(), "remove", nil)
 	config := filepath.Join(t.TempDir(), "trusted.json")
 	if err := os.WriteFile(config, []byte(`{"profile":"mintlify","content_dir":"site"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	result, _ := runSnippetReview(t, config)
-	want := map[string]string{"ui/card.jsx": "site/page.mdx", "ui/guess.jsx": "site/page.mdx", "NOTES.md": "site/page.mdx"}
+	want := map[string]string{
+		"ui/card.jsx": "site/page.mdx", "ui/guess.jsx": "site/page.mdx", "NOTES.md": "site/page.mdx",
+		"ui/panel/side.jsx": "site/page.mdx", "ui/panel/top.jsx": "site/page.mdx",
+	}
 	if got := brokenImports(t, result.SnippetImpact.Snippets); !reflect.DeepEqual(got, want) {
 		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
 	}
