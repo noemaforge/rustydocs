@@ -22,6 +22,7 @@ type importDeclaration struct {
 	startLine, endLine  int
 	bindings            []string
 	specifier           string
+	specifierAt         int // offset of the specifier, after its quote
 	// tentative: read inside a JSX tag or expression MDX reads on past a
 	// blank line, whose close the lexer is unsure of (tentativeImports).
 	tentative bool
@@ -744,6 +745,9 @@ func parseImportStatement(t *jsText, i int) (importDeclaration, bool) {
 		if !ok || !l.keyword("from") {
 			return d, false
 		}
+	}
+	if _, ok = l.peek(); ok {
+		d.specifierAt = l.pos + 1
 	}
 	if d.specifier, ok = l.stringLiteral(); !ok || d.specifier == "" {
 		return d, false

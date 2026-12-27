@@ -31,7 +31,8 @@ type FileInfoCache struct {
 	review       bool
 	lastModified bool
 	repositories map[string]*lastModifiedEntry
-	directories  map[string]*fileInfoRootEntry
+	moves        map[repositoryCommit]*movesEntry
+	roots        repositoryRoots
 	// runGit is a test seam for accelerator commands only. Set before sharing.
 	runGit func(root, input string, args ...string) ([]byte, error)
 
@@ -51,6 +52,11 @@ type fileInfoEntry struct {
 	once sync.Once
 	info *FileInfo
 	err  error
+
+	// content is info with the commits that only moved the file passed over
+	// (ContentLastModified).
+	contentOnce sync.Once
+	content     *FileInfo
 }
 
 // NewFileInfoCache returns an empty cache ready for concurrent use.
@@ -86,7 +92,12 @@ func (c *FileInfoCache) FileLastModified(filePath string) (*FileInfo, error) {
 	if c == nil {
 		return GetFileLastModified(filePath)
 	}
+	entry := c.lookedUp(filePath)
+	return withPath(entry.info, filePath), entry.err
+}
 
+// lookedUp returns filePath's entry with its lookup done.
+func (c *FileInfoCache) lookedUp(filePath string) *fileInfoEntry {
 	lookup := c.lookup
 	if lookup == nil {
 		lookup = c.lookupFileLastModified
@@ -96,17 +107,20 @@ func (c *FileInfoCache) FileLastModified(filePath string) (*FileInfo, error) {
 	entry.once.Do(func() {
 		entry.info, entry.err = lookup(filePath)
 	})
+	return entry
+}
 
-	if entry.info == nil {
-		return nil, entry.err
+// withPath hands back a copy carrying the caller's own spelling of the path,
+// so the result is indistinguishable from an uncached call
+// (GetFileLastModified sets FileInfo.Path to the path it was given) and
+// callers never share a pointer with one another.
+func withPath(info *FileInfo, filePath string) *FileInfo {
+	if info == nil {
+		return nil
 	}
-	// Hand back a copy carrying the caller's own spelling of the path, so the
-	// result is indistinguishable from an uncached call (GetFileLastModified
-	// sets FileInfo.Path to the path it was given) and callers never share a
-	// pointer with one another.
-	info := *entry.info
-	info.Path = filePath
-	return &info, entry.err
+	out := *info
+	out.Path = filePath
+	return &out
 }
 
 // entryFor returns the entry for key, creating it if absent. The map lock is

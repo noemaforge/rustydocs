@@ -1,0 +1,33 @@
+package git
+
+import (
+	"os/exec"
+	"path/filepath"
+)
+
+// Command returns the Git command that reads the repository at or above dir.
+// Every Git process of a scan or a review starts here, because the content
+// being read is not trusted: a directory in it can be laid out as a Git
+// repository of its own, and Git started inside would adopt that directory's
+// configuration, which can name programs to run.
+//
+// safe.bareRepository=explicit makes Git refuse such a directory. A checkout,
+// a linked worktree and a submodule are found through their .git entry, which
+// Git never lets a tree contain, and keep working. Git ignores the setting
+// before version 2.38. Hooks and fsmonitor are switched off in any repository.
+// These command-line settings take precedence over system, global, repository
+// and environment-supplied configuration.
+//
+// --no-optional-locks keeps status from rewriting the index it reads.
+func Command(dir string, args ...string) *exec.Cmd {
+	disabledHooks := filepath.Join(dir, ".git", "rustydocs-disabled-hooks")
+	options := []string{
+		"--no-optional-locks",
+		"-c", "core.hooksPath=" + disabledHooks,
+		"-c", "core.fsmonitor=false",
+		"-c", "safe.bareRepository=explicit",
+	}
+	cmd := exec.Command("git", append(options, args...)...)
+	cmd.Dir = dir
+	return cmd
+}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -15,12 +14,9 @@ import (
 type lastModifiedEntry struct {
 	once  sync.Once
 	files map[string]FileInfo // nil means this repository must use git log
-}
 
-type fileInfoRootEntry struct {
-	once sync.Once
-	root string
-	err  error
+	movesOnce sync.Once
+	moves     map[string]map[string]string // by commit, see loadMoves
 }
 
 func (c *FileInfoCache) lookupFileLastModified(path string) (*FileInfo, error) {
@@ -29,30 +25,13 @@ func (c *FileInfoCache) lookupFileLastModified(path string) (*FileInfo, error) {
 			return info, nil
 		}
 	}
-	return getFileLastModified(path, c.review)
+	return getFileLastModified(path, c.review, c.GitRoot)
 }
 
-// Select the repository from the original parent before resolving the target,
-// just like GetFileLastModified. Coalesce cold directory-root probes too, so
-// concurrent distinct files in one directory do not spawn duplicate probes.
-func (c *FileInfoCache) rootFor(path string) (string, error) {
-	key := normaliseCachePath(filepath.Dir(path))
-	c.mu.Lock()
-	if c.directories == nil {
-		c.directories = make(map[string]*fileInfoRootEntry)
-	}
-	entry := c.directories[key]
-	if entry == nil {
-		entry = &fileInfoRootEntry{}
-		c.directories[key] = entry
-	}
-	c.mu.Unlock()
-	entry.once.Do(func() { entry.root, entry.err = GetGitRootForPath(path) })
-	return entry.root, entry.err
-}
-
+// batchFileLastModified selects the repository from the original parent before
+// resolving the target, just like GetFileLastModified.
 func (c *FileInfoCache) batchFileLastModified(path string) (*FileInfo, bool) {
-	root, err := c.rootFor(path)
+	root, err := c.GitRoot(path)
 	if err != nil {
 		return nil, false
 	}
@@ -80,6 +59,18 @@ func (c *FileInfoCache) batchFileLastModified(path string) (*FileInfo, bool) {
 		// literal path. A filename with magic may select several other files.
 		return nil, false
 	}
+	info, ok := c.batch(root).files[rel]
+	if !ok {
+		// An absent HEAD entry could be untracked, deleted then recreated, or
+		// an unusual spelling. Only the baseline can distinguish these cases.
+		return nil, false
+	}
+	info.Path = path
+	return &info, true
+}
+
+// batch returns the repository's batch, loading it on the first call.
+func (c *FileInfoCache) batch(root string) *lastModifiedEntry {
 	c.mu.Lock()
 	if c.repositories == nil {
 		c.repositories = make(map[string]*lastModifiedEntry)
@@ -91,22 +82,14 @@ func (c *FileInfoCache) batchFileLastModified(path string) (*FileInfo, bool) {
 	}
 	c.mu.Unlock()
 	entry.once.Do(func() { entry.files = c.loadLastModified(root) })
-	info, ok := entry.files[rel]
-	if !ok {
-		// An absent HEAD entry could be untracked, deleted then recreated, or
-		// an unusual spelling. Only the baseline can distinguish these cases.
-		return nil, false
-	}
-	info.Path = path
-	return &info, true
+	return entry
 }
 
 func (c *FileInfoCache) gitOutput(root, input string, args ...string) ([]byte, error) {
 	if c.runGit != nil {
 		return c.runGit(root, input, args...)
 	}
-	cmd := exec.Command("git", args...)
-	cmd.Dir = root
+	cmd := Command(root, args...)
 	cmd.Stdin = strings.NewReader(input)
 	return cmd.Output()
 }

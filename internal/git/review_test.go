@@ -178,7 +178,7 @@ func TestReviewRemovalAnchors(t *testing.T) {
 	}
 }
 
-func TestReviewCommandDisablesInheritedHookSettings(t *testing.T) {
+func TestCommandDisablesInheritedHookSettings(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GIT_CONFIG_COUNT", "2")
 	t.Setenv("GIT_CONFIG_KEY_0", "core.hooksPath")
@@ -192,7 +192,7 @@ func TestReviewCommandDisablesInheritedHookSettings(t *testing.T) {
 		{"core.hooksPath", filepath.Join(dir, ".git", "rustydocs-disabled-hooks")},
 		{"core.fsmonitor", "false"},
 	} {
-		out, err := ReviewCommand(dir, "config", "--get", tc.key).Output()
+		out, err := Command(dir, "config", "--get", tc.key).Output()
 		if err != nil || strings.TrimSpace(string(out)) != tc.value {
 			t.Fatalf("%s resolved to %q, %v", tc.key, out, err)
 		}
@@ -217,5 +217,71 @@ func TestReviewBlankContextWithInheritedConfig(t *testing.T) {
 	if len(r.Files) != 1 || !reflect.DeepEqual(r.Files[0].ChangedLines, []LineRange{{3, 3}}) ||
 		!reflect.DeepEqual(r.Files[0].HunkLines, []LineRange{{1, 4}}) {
 		t.Fatalf("wrong ranges with inherited diff.suppressBlankEmpty: %+v", r.Files)
+	}
+}
+
+// The list of commits blame passes over comes from the merge base, whatever
+// the change under review does to the file.
+func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), "add", map[string]string{"a.md": "# A\n\ntext\n"})
+	repo.Commit(time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC), "reformat", map[string]string{"a.md": "# A\n\n  text\n"})
+	reformat := strings.TrimSpace(string(lastModifiedTestGit(t, repo.Dir, nil, "rev-parse", "HEAD")))
+	lastModifiedTestGit(t, repo.Dir, nil, "branch", "-M", "trunk")
+
+	textYear := func(dir string) int {
+		t.Helper()
+		lines, err := GetReviewBlameInfo(filepath.Join(dir, "a.md"))
+		if err != nil || len(lines) != 3 {
+			t.Fatalf("review blame: %v, %v", lines, err)
+		}
+		return lines[2].Timestamp.UTC().Year()
+	}
+	head := map[string]func(){
+		"malformed": func() { repo.Write(IgnoreRevsFile, "not a hash\n") },
+		"listed":    func() { repo.Write(IgnoreRevsFile, reformat+"\n") },
+		"deleted":   func() { _ = os.Remove(repo.Path(IgnoreRevsFile)) },
+		"directory": func() { _ = os.Remove(repo.Path(IgnoreRevsFile)); repo.Write(IgnoreRevsFile+"/x", "x\n") },
+		"untouched": func() {},
+	}
+	for _, base := range []string{"", reformat + "\n"} {
+		lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "trunk")
+		if base != "" {
+			repo.Commit(time.Now(), "list the reformat", map[string]string{IgnoreRevsFile: base})
+		}
+		// What this Git does with the merge base's own file.
+		scan, err := GetBlameInfo(repo.Path("a.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := scan[2].Timestamp.UTC().Year()
+		for name, change := range head {
+			lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "change", "trunk")
+			change()
+			repo.Commit(time.Now(), name, map[string]string{"b.md": name + "\n"})
+			r, err := PrepareReview(repo.Dir, "trunk", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := textYear(r.Root); got != want {
+				t.Errorf("%s with base %q: text dated %d, want %d", name, base, got, want)
+			}
+			r.Close()
+			lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "trunk")
+		}
+	}
+	// A configuration naming the file must not fail when the change adds it.
+	lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "change", "trunk~1")
+	repo.Commit(time.Now(), "add the list", map[string]string{IgnoreRevsFile: "not a hash\n"})
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "blame.ignoreRevsFile")
+	t.Setenv("GIT_CONFIG_VALUE_0", IgnoreRevsFile)
+	r, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if got := textYear(r.Root); got != 2021 {
+		t.Errorf("configured list: text dated %d, want 2021", got)
 	}
 }

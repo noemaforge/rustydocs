@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -511,5 +512,128 @@ func TestReviewBrokenLegacyConsumers(t *testing.T) {
 		if s.Base == nil || len(s.BrokenConsumers) != 1 || s.BrokenConsumers[0].Path != "docs/page.md" {
 			t.Errorf("lost legacy consumer: %+v", s)
 		}
+	}
+}
+
+func TestReviewBrokenImportsAtHead(t *testing.T) {
+	const note = "import Note from '/snippets/note.mdx';\n\n# Page\n"
+	repo, config := newSnippetReviewRepo(t, map[string]string{
+		"docs/import-only.mdx": "# Page\n",
+		"docs/rendered.mdx":    note + "<Note />\n",
+		"docs/fixed.mdx":       note + "<Note />\n",
+		"docs/example.mdx":     "# Page\n\n```mdx\n" + note + "```\n",
+		"docs/excluded.mdx":    note,
+		"docs/table.mdx":       "---\ntitle: Table\n---\nimport {\n  Table,\n} from \"../snippets/table.jsx\";\nimport \"../snippets/table.css\";\nimport raw from '/snippets/table.jsx?raw';\n\n# Page\n<Table />\n",
+		"docs/moved.mdx":       "import Moved from '/snippets/moved'\nimport { Card } from '/snippets/card.jsx'\n\n# Page\n",
+		"docs/satisfied.mdx":   "import Either from '/snippets/either'\nimport Pkg from 'snippets/note.mdx'\n\n# Page\n",
+		"snippets/note.mdx":    "Note\n",
+		"snippets/table.jsx":   "export const Table = () => <table />;\n",
+		"snippets/table.css":   "table { color: red }\n",
+		"snippets/moved.mdx":   "Moved without changes\n",
+		"snippets/card.jsx":    "export const Card = () => <div>card</div>;\n",
+		"snippets/either.mdx":  "Either\n",
+		"snippets/either.md":   "Or\n",
+		"snippets/unused.jsx":  "export const Unused = () => null;\n",
+	})
+	raw, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		t.Fatal(err)
+	}
+	settings["exclude_paths"] = []string{"excluded.mdx"}
+	if raw, err = json.Marshal(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"note.mdx", "table.jsx", "table.css", "either.mdx", "unused.jsx"} {
+		if err := os.Remove(repo.Path("snippets/" + name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, move := range [][2]string{{"moved.mdx", "renamed.mdx"}, {"card.jsx", "Card.jsx.new"}} {
+		if err := os.Rename(repo.Path("snippets/"+move[0]), repo.Path("snippets/"+move[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo.Commit(time.Now(), "remove snippets", map[string]string{
+		"docs/import-only.mdx": "\ufeffimport Note from '/snippets/note.mdx';\r\nimport Again from \"../snippets/note.mdx\";\r\n\r\n# Page\r\n",
+		"docs/fixed.mdx":       "# Page\n",
+	})
+
+	result, dir := runSnippetReview(t, config)
+	got := map[string]string{}
+	for _, s := range result.SnippetImpact.Snippets {
+		old := s.OldPath
+		if old == "" {
+			old = s.Path
+		}
+		var pages []string
+		for _, page := range s.BrokenImports {
+			var at []string
+			for _, ref := range page.References {
+				at = append(at, fmt.Sprintf("%d:%d", ref.Line, ref.Column))
+			}
+			pages = append(pages, page.Path+" "+strings.Join(at, " "))
+		}
+		got[old] = strings.Join(pages, ", ")
+		if s.BrokenImports == nil {
+			t.Errorf("%s: broken_imports is null", old)
+		}
+	}
+	want := map[string]string{
+		"snippets/note.mdx":  "docs/import-only.mdx 1:19 2:20, docs/rendered.mdx 1:19",
+		"snippets/table.jsx": "docs/table.mdx 6:9 8:18",
+		"snippets/table.css": "docs/table.mdx 7:9",
+		"snippets/moved.mdx": "docs/moved.mdx 1:20",
+		"snippets/card.jsx":  "docs/moved.mdx 2:23",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("broken imports:\n got %v\nwant %v", got, want)
+	}
+	// Broken consumers still list only the sections rendering the snippet.
+	for _, s := range result.SnippetImpact.Snippets {
+		if s.Path == "snippets/note.mdx" && (len(s.BrokenConsumers) != 1 || s.BrokenConsumers[0].Path != "docs/rendered.mdx") {
+			t.Errorf("broken consumers %+v", s.BrokenConsumers)
+		}
+	}
+	md, err := os.ReadFile(filepath.Join(dir, "snippet-impact.md"))
+	if err != nil || !bytes.Contains(md, []byte("**Broken imports at head**")) || !bytes.Contains(md, []byte("| ` docs/import-only.mdx ` | L1:C19, L2:C20 |")) {
+		t.Fatalf("markdown %v:\n%s", err, md)
+	}
+	run := runAgentContext(t, "--config", config, "--base", "HEAD^", "--head", "HEAD")
+	if run.err != nil || len(run.doc.SnippetImpact.Snippets) != len(want) {
+		t.Fatalf("agent context: %v\n%s", run.err, run.stdout)
+	}
+	for _, s := range run.doc.SnippetImpact.Snippets {
+		if s.Path == "snippets/table.jsx" && !reflect.DeepEqual(s.BrokenImports, []report.AgentImport{{Path: "docs/table.mdx", References: []report.ReferenceLocation{{Line: 6, Column: 9}, {Line: 8, Column: 18}}}}) {
+			t.Errorf("agent imports %+v", s.BrokenImports)
+		}
+	}
+}
+
+// A review of a change to .git-blame-ignore-revs dates sections as before the
+// change, and its pinned tree still counts as clean.
+func TestReviewIgnoresChangedIgnoreRevs(t *testing.T) {
+	repo, config := newSnippetReviewRepo(t, map[string]string{"docs/a.mdx": "# A\n\none\n\n# B\n\ntwo\n"})
+	repo.Commit(time.Now(), "change", map[string]string{
+		"docs/a.mdx":             "# A\n\none\n\n# B\n\nthree\n",
+		".git-blame-ignore-revs": "not a hash\n",
+	})
+	result, _ := runSnippetReview(t, config)
+	if len(result.Files) != 1 || len(result.Files[0].Sections) != 2 {
+		t.Fatalf("files %+v", result.Files)
+	}
+	for _, r := range result.Repositories {
+		if r.Dirty == nil || *r.Dirty {
+			t.Errorf("pinned tree reported dirty: %+v", r)
+		}
+	}
+	for _, d := range result.Diagnostics {
+		t.Errorf("unexpected diagnostic %+v", d)
 	}
 }

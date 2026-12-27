@@ -198,9 +198,14 @@ Review checks the configured content tree for references. It uses the merge base
 to list previous consumers of deleted or renamed snippets. For those changes,
 `broken_consumers` lists only head sections that still reference the missing
 path. It includes newly added pages and leaves out pages the PR fixed.
-Exclusions still apply, and
+`broken_imports` lists the head pages that still import the missing path, even
+if they no longer use the imported name. It also covers component files such as
+`.jsx`. Exclusions still apply, and
 unresolved references can make coverage incomplete. Use `--snippet-impact=false`
 to skip this additional scan.
+
+Section ages follow the merge base's `.git-blame-ignore-revs`, so a PR that
+changes that file cannot change them.
 
 ### Hand a review to an agent
 
@@ -735,7 +740,7 @@ The report contains no persisted review state or review-status controls.
 2. **Parses** content to identify sections by headers (`#`, `##`, `###`); content above the first header is analyzed as a leading `(preamble)` section, with `---`/`+++` frontmatter and non-rendered MDX imports skipped; fenced code cannot introduce headings
 3. **Runs** `git blame` concurrently to get per-line modification dates
 4. **Detects** reusable components (Hugo shortcodes, JSX — `hugo` profile; `<Snippet file>` includes — `mintlify` profile) and checks their freshness
-5. **Calculates** section staleness from its most recent committed line, folded with resolved supporting snippet dates
+5. **Calculates** section staleness from its most recent committed line, folded with resolved supporting snippet dates (a commit that only moves a snippet does not count)
 6. **Generates** reports in JSON, Markdown, and HTML
 
 ## GitHub Actions

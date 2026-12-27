@@ -98,10 +98,10 @@ For a deletion or rename, list the sections that still reference the missing pat
 ```bash
 jq '.snippet_impact.snippets[]?
   | select(.status == "deleted" or .status == "renamed")
-  | {removed_path: (.old_path // .path), broken_consumers}' reports/review.json
+  | {removed_path: (.old_path // .path), broken_consumers, broken_imports}' reports/review.json
 ```
 
-Each entry in `broken_consumers` gives the page path, section, heading path, start line and reference locations at the head revision. An empty array means the lookup ran and found none. A null value means the lookup was unavailable. Check head coverage for exclusions and failed files before concluding every page was fixed.
+Each entry in `broken_consumers` gives the page path, section, heading path, start line and reference locations at the head revision. An empty array means the lookup ran and found none. A null value means the lookup was unavailable. `broken_imports` lists the pages that still import the missing path, with the line and column of each import. It includes pages that no longer use the imported name, and imports of component files such as `.jsx`. Check head coverage for exclusions and failed files before concluding every page was fixed.
 
 ## Hand a review to an agent
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -178,9 +177,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
-	cmd.Dir = cwd
-	raw, err := cmd.Output()
+	raw, err := git.Command(cwd, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return reviewFailed("repository_unavailable", fmt.Errorf("find repository: %w", err))
 	}

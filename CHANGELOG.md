@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- For deleted and renamed files, `broken_imports` in `review.json` and
+  `--agent-context` lists the pages that still import the old path at the PR
+  head, with the import locations. It includes pages that no longer use the
+  imported name and imports of component files such as `.jsx`, which
+  `broken_consumers` leaves out. `snippet-impact.md` shows them as **Broken
+  imports at head**.
+
+### Changed
+
+- A commit that only moves or renames a snippet no longer counts as an update
+  to it. The snippet keeps the date of the last commit that changed its text,
+  so moving snippets does not make the sections that use them look fresh.
+- A scan looks up the repository root once per repository instead of once per
+  directory, which removes one Git process for each content directory.
+
+### Fixed
+
+- `rustydocs review` reads `.git-blame-ignore-revs` from the merge base. A PR
+  that adds or edits the file no longer changes the age of sections it did
+  not touch, and a malformed file no longer fails the review.
+
+### Security
+
+- Every Git command runs with `safe.bareRepository=explicit`, and with hooks
+  and `core.fsmonitor` disabled, so Git does not adopt configuration found in
+  the content being scanned or reviewed. The bare repository setting needs
+  Git 2.38 or later.
+
 ## [0.10.0] - 2026-12-23
 
 ### Added

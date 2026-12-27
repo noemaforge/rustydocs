@@ -317,7 +317,7 @@ not touch.
   scanned. Each has `scope`, `status` (`complete`, `partial` or
   `unavailable`), `analyzed_files`, `failed_files`, `unresolved_references`,
   `partial_references` and `limitations`.
-- `snippets`: changed paths with observed consumers. Each has `path`, `status`,
+- `snippets`: changed paths with observed consumers or broken imports. Each has `path`, `status`,
   optional `old_path`, and `head` and `base` usage, or `null` on a side with no
   observed consumers. Usage has `page_count`, `section_count` and `consumers`
   with `path`, `section_id`, `title`, `heading_path`, `start_line` and
@@ -327,6 +327,11 @@ not touch.
   fields as `consumers`. These head sections still reference the missing old
   path. An empty array means none were found. Null means the head lookup was
   unavailable or the change was neither a deletion nor a rename.
+- It also has `broken_imports`: the head pages whose MDX imports still name the
+  missing old path, each with `path` and `references` (`line` and byte
+  `column` of the module specifier). A page is listed whether or not it uses
+  the imported name, and the file can be of any kind, such as a `.jsx`
+  component. Empty and null mean the same as for `broken_consumers`.
 
 An unused changed file has no row. Incomplete coverage cannot show that a
 snippet has no consumers.

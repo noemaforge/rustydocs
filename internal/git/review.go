@@ -139,6 +139,10 @@ func PrepareReview(dir, base, head string) (*Review, error) {
 	if err := r.materialize(dir); err != nil {
 		return nil, fmt.Errorf("prepare review head: %w", err)
 	}
+	if err := r.pinIgnoreRevs(); err != nil {
+		r.Close()
+		return nil, fmt.Errorf("prepare review blame: %w", err)
+	}
 	r.Files, err = r.diffFiles()
 	if err != nil {
 		r.Close()
@@ -188,23 +192,11 @@ func resolveCommit(dir, role, ref string) (string, error) {
 }
 
 func reviewGit(dir string, input []byte, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	return runReviewGit(cmd, input, args[0])
-}
-
-// ReviewCommand runs Git against a private review snapshot. The command-line
-// settings take precedence over system, global and environment-supplied config.
-func ReviewCommand(dir string, args ...string) *exec.Cmd {
-	disabledHooks := filepath.Join(dir, ".git", "rustydocs-disabled-hooks")
-	options := []string{"--no-optional-locks", "-c", "core.hooksPath=" + disabledHooks, "-c", "core.fsmonitor=false"}
-	cmd := exec.Command("git", append(options, args...)...)
-	cmd.Dir = dir
-	return cmd
+	return runReviewGit(Command(dir, args...), input, args[0])
 }
 
 func (r *Review) git(input []byte, args ...string) ([]byte, error) {
-	return runReviewGit(ReviewCommand(r.Root, args...), input, args[0])
+	return reviewGit(r.Root, input, args...)
 }
 
 func runReviewGit(cmd *exec.Cmd, input []byte, operation string) ([]byte, error) {
@@ -281,6 +273,38 @@ func (r *Review) snapshot(dir string) error {
 	}
 	_, err = r.git(nil, "checkout-index", "--all", "--index")
 	return err
+}
+
+// IgnoreRevsFile lists commits that git blame passes over, such as one that
+// only reformatted the files. Git reads it from the root of the working tree.
+const IgnoreRevsFile = ".git-blame-ignore-revs"
+
+// pinIgnoreRevs gives the head tree the merge base's IgnoreRevsFile. The list
+// decides which commit a line is dated to, and one Git cannot parse stops
+// blame, so the change under review must not supply it. Commits listed before
+// the change are still passed over, as they are in a scan.
+func (r *Review) pinIgnoreRevs() error {
+	path := filepath.Join(r.Root, IgnoreRevsFile)
+	entry, err := r.git(nil, "ls-tree", "--full-tree", "-z", r.MergeBase, "--", IgnoreRevsFile)
+	if err != nil {
+		return err
+	}
+	// "100644 blob <oid>\t<path>": a symlink is left out of a snapshot.
+	var revs []byte
+	fields := strings.Fields(string(entry))
+	if len(fields) > 2 && strings.HasPrefix(fields[0], "100") {
+		if revs, err = r.git(nil, "cat-file", "blob", fields[2]); err != nil {
+			return err
+		}
+	} else if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return nil
+	}
+	// A list the change adds becomes an empty one: a user's configuration can
+	// name the file, and blame fails when a named file is missing.
+	if err := os.RemoveAll(path); err != nil {
+		return err
+	}
+	return os.WriteFile(path, revs, 0600)
 }
 
 // Directory restores an empty placeholder for a configured directory that was

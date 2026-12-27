@@ -111,7 +111,7 @@ func observeLastModified(c *FileInfoCache) (map[string]int, *sync.Mutex) {
 // spelling. Git reports forward slashes on Windows; filepath uses backslashes.
 func batchForPath(t testing.TB, c *FileInfoCache, path string) *lastModifiedEntry {
 	t.Helper()
-	root, err := c.rootFor(path)
+	root, err := c.GitRoot(path)
 	if err != nil {
 		t.Fatalf("resolve batch repository: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestFileInfoCache_DefaultDoesNotProbeLastModified(t *testing.T) {
 			return nil, nil
 		}
 		assertLastModifiedBaseline(t, c, repo.Path("snippets/shared.mdx"))
-		if len(c.repositories) != 0 || len(c.directories) != 0 {
+		if len(c.repositories) != 0 {
 			t.Fatal("default cache created accelerator state")
 		}
 	}
