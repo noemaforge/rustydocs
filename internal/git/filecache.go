@@ -34,6 +34,7 @@ type FileInfoCache struct {
 	moves        map[repositoryCommit]*movesEntry
 	readMoves    map[repositoryCommit]map[string]string // see preloadMoves
 	roots        repositoryRoots
+	blame        map[string]*blameEntry // by repository root
 	// runGit is a test seam for accelerator commands only. Set before sharing.
 	runGit func(root, input string, args ...string) ([]byte, error)
 

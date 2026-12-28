@@ -28,6 +28,8 @@ type TemplateData struct {
 	ReusableCoverage                  string
 	Diagnostics                       []string
 	FileLevelOnly                     bool
+	// BlameFailures counts the files with history that git blame failed on.
+	BlameFailures int
 }
 
 // ReusableTemplateData presents supporting-file history without review state.
@@ -89,7 +91,7 @@ func displayAuthors(authors []string) string {
 // readableData builds findings and provenance from the same snapshot used by JSON.
 func readableData(results *analyzer.Results, cfg *config.Config) TemplateData {
 	scan := buildJSON(results, cfg)
-	data := TemplateData{GeneratedDate: scan.GeneratedAt, ThresholdDays: cfg.ThresholdDays, Summary: scan.Summary, FileLevelOnly: cfg.FileLevelOnly, ReusableCoverage: coverageDescription(scan.ReusableUsage.Coverage)}
+	data := TemplateData{BlameFailures: len(results.BlameFailures()), GeneratedDate: scan.GeneratedAt, ThresholdDays: cfg.ThresholdDays, Summary: scan.Summary, FileLevelOnly: cfg.FileLevelOnly, ReusableCoverage: coverageDescription(scan.ReusableUsage.Coverage)}
 	usage := map[string]ReusableUsage{}
 	for _, item := range scan.ReusableUsage.Reusables {
 		usage[item.ReusableID] = item

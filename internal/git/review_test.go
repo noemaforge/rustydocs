@@ -231,7 +231,7 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 
 	textYear := func(dir string) int {
 		t.Helper()
-		lines, err := GetReviewBlameInfo(filepath.Join(dir, "a.md"))
+		lines, err := NewFileInfoCache().ReviewBlameInfo(filepath.Join(dir, "a.md"))
 		if err != nil || len(lines) != 3 {
 			t.Fatalf("review blame: %v, %v", lines, err)
 		}
@@ -290,8 +290,8 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, was := textYear(r.Root), textYear(before.Root); got != 2021 || was != 2021 || !r.IgnoreRevsUnusable {
-			t.Errorf("broken base, %s: text dated %d, %d before, unusable %v", name, got, was, r.IgnoreRevsUnusable)
+		if got, was := textYear(r.Root), textYear(before.Root); got != 2021 || was != 2021 || len(r.UnusableIgnoreRevs) != 1 {
+			t.Errorf("broken base, %s: text dated %d, %d before, unusable %v", name, got, was, r.UnusableIgnoreRevs)
 		}
 		before.Close()
 		r.Close()
@@ -315,7 +315,7 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 	if got, was := textYear(r.Root), textYear(before.Root); got != 2021 || was != 2021 {
 		t.Errorf("configured list: text dated %d, %d before, want 2021", got, was)
 	}
-	// The checkout's own configuration counts too, which Git before 2.98 needs.
+	// The checkout's own configuration can name the file as well.
 	t.Setenv("GIT_CONFIG_COUNT", "0")
 	lastModifiedTestGit(t, repo.Dir, nil, "config", "blame.ignoreRevsFile", IgnoreRevsFile)
 	repo.Commit(time.Now(), "list the reformat", map[string]string{IgnoreRevsFile: reformat + "\n"})
@@ -335,9 +335,6 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 	if got, err := os.ReadFile(other); err != nil || string(got) != others {
 		t.Errorf("GIT_CONFIG file now %q, %v", got, err)
 	}
-	if out, err := named.git(nil, "config", "--local", "blame.ignoreRevsFile"); err != nil || strings.TrimSpace(string(out)) != IgnoreRevsFile {
-		t.Errorf("snapshot names %q, %v", out, err)
-	}
 	if got := textYear(named.Root); got != 2020 {
 		t.Errorf("list named by the checkout: text dated %d, want 2020", got)
 	}
@@ -355,8 +352,8 @@ func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer linked.Close()
-	if got := textYear(linked.Root); got != 2021 || !linked.IgnoreRevsUnusable {
-		t.Errorf("linked list: text dated %d, unusable %v", got, linked.IgnoreRevsUnusable)
+	if got := textYear(linked.Root); got != 2021 || len(linked.UnusableIgnoreRevs) != 1 {
+		t.Errorf("linked list: text dated %d, unusable %v", got, linked.UnusableIgnoreRevs)
 	}
 }
 
@@ -394,8 +391,8 @@ func TestReviewIgnoreRevsInPartialClone(t *testing.T) {
 		if err != nil {
 			t.Fatalf("offline %v: %v", offline, err)
 		}
-		if r.IgnoreRevsUnusable != offline {
-			t.Errorf("offline %v: unusable %v", offline, r.IgnoreRevsUnusable)
+		if (r.UnusableIgnoreRevs != nil) != offline {
+			t.Errorf("offline %v: unusable %v", offline, r.UnusableIgnoreRevs)
 		}
 		r.Close()
 	}

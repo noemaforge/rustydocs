@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ### Added
 
 - For deleted and renamed files, `broken_imports` in `review.json` and
@@ -16,8 +18,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `broken_consumers` leaves out. `snippet-impact.md` shows them as **Broken
   imports at head**.
 
+- A scan warns when `git blame` fails on pages that have history, with the
+  number of pages and Git's reason. The Markdown and HTML reports show the
+  number. The sections of those pages have no date of their own, so the stale
+  count could be too low without a word about it. The exit code is unchanged.
+
 ### Changed
 
+- Scans and reviews pass over the commits listed in the repository's
+  `.git-blame-ignore-revs` with every Git version. Only Git 2.98 and later read
+  the file by default, so the same page could have two ages on two machines. If
+  your repository has the file and you use an older Git, some sections become
+  older. An empty `blame.ignoreRevsFile` setting turns the file off. A file Git
+  cannot parse counts as empty, with a warning. Git older than 2.98 still fails
+  on a missing or malformed file that `blame.ignoreRevsFile` names. A scan then
+  warns, and a review can stop with an error.
 - A commit that only moves or renames a snippet no longer counts as an update
   to it. The snippet keeps the date it had before the move, so moving snippets
   does not make the sections that use them look fresh. A move made by a merge
@@ -31,8 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   head and for `--compare`. A PR that adds or edits the file no longer changes
   the age of sections it did not touch, and a malformed file no longer fails the
   review. If the merge base's own file is malformed or a symlink, the review
-  warns and does without it. With Git older than 2.98, the review reads the file
-  when the checkout's `blame.ignoreRevsFile` names it, as a scan does.
+  warns and does without it.
 - A snippet whose name holds pattern characters, such as `[id].mdx`, is dated by
   its own commits only. The `GIT_GLOB_PATHSPECS` and `GIT_ICASE_PATHSPECS`
   variables no longer affect a scan or a review.
@@ -66,6 +80,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `core.fsmonitor` disabled, so Git does not adopt configuration found in
   the content being scanned or reviewed. The bare repository setting needs
   Git 2.38 or later.
+- A review disables the hooks defined in the Git configuration, which Git
+  supports since 2.54. One could run inside the snapshot of the PR, where its
+  command could name a file from the PR. A scan disables them with Git 2.98 or
+  later. With an older Git, one can run if a partial clone fetches a file.
+- A review passes over the same commits as a scan of the checkout, including
+  those in other lists that `blame.ignoreRevsFile` names. It reads a list inside
+  the checkout from the merge base, so a PR cannot use one to change the age of
+  sections it did not touch.
+- Release binaries and the container are built with Go 1.27.5, which has the
+  security fixes made since 1.27.1.
 
 ## [0.10.0] - 2026-12-23
 
@@ -872,7 +896,8 @@ Earlier releases predate this changelog; see the
 [git history](https://github.com/noemaforge/rustydocs/commits/main) and
 [releases](https://github.com/noemaforge/rustydocs/releases).
 
-[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/noemaforge/rustydocs/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/noemaforge/rustydocs/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/noemaforge/rustydocs/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/noemaforge/rustydocs/compare/v0.8.0...v0.9.0

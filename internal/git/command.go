@@ -17,6 +17,10 @@ import (
 // a linked worktree and a submodule are found through their .git entry, which
 // Git never lets a tree contain, and keep working. Git ignores the setting
 // before version 2.38. Hooks and fsmonitor are switched off in any repository.
+// The hook.<event>.enabled settings are for hooks the configuration defines,
+// which core.hooksPath does not cover, and name the events the commands used
+// here raise. They need Git 2.98; a review also turns off each hook by name,
+// see Review.disableConfiguredHooks.
 // These command-line settings take precedence over system, global, repository
 // and environment-supplied configuration.
 //
@@ -32,6 +36,8 @@ func Command(dir string, args ...string) *exec.Cmd {
 	options := []string{
 		"--no-optional-locks",
 		"-c", "core.hooksPath=" + disabledHooks,
+		"-c", "hook.post-index-change.enabled=false",
+		"-c", "hook.reference-transaction.enabled=false",
 		"-c", "core.fsmonitor=false",
 		"-c", "safe.bareRepository=explicit",
 	}
