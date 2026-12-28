@@ -367,6 +367,17 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 			"they are reported as unknown, not fresh.\n", missing)
 	}
 
+	// Blame failing on files that have history leaves their sections without
+	// dates, and the stale count above can be too low.
+	if failures := results.BlameFailures(); len(failures) > 0 {
+		fmt.Fprintf(stdout, "  Files git blame failed on (section ages unknown): %d\n", len(failures))
+		fmt.Fprintf(stderr, "\nWarning: %s\n", describeBlameFailures(failures))
+	}
+	for _, list := range results.UnusableIgnoreRevs() {
+		fmt.Fprintf(stderr, "\nWarning: unable to use %s, so no commit it lists is passed over when dating lines. "+
+			"The file must be readable and hold one full commit hash per line.\n", list)
+	}
+
 	// What the default exclusions removed. Printed before the zero-files
 	// warning rather than after it — unlike the skipped-extensions note, which
 	// is suppressed there — because when a run scans nothing the exclusions are
@@ -419,6 +430,22 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 	}
 
 	return nil
+}
+
+// describeBlameFailures returns the warning for files whose sections could not
+// be dated. One cause usually breaks every file, so it quotes the first only,
+// by the line that ended Git rather than a warning before it.
+func describeBlameFailures(failures []analyzer.BlameFailure) string {
+	message := strings.TrimPrefix(failures[0].Err.Error(), "git blame failed: ")
+	reason, _, _ := strings.Cut(message, "\n")
+	for line := range strings.Lines(message) {
+		if strings.HasPrefix(line, "fatal: ") {
+			reason = strings.TrimSpace(line)
+			break
+		}
+	}
+	return fmt.Sprintf("git blame failed on %d file(s), so their sections have no dates of their own "+
+		"and the stale count may be too low. The first is %s (%s).", len(failures), failures[0].Path, reason)
 }
 
 // describeUnresolvedReusables returns the stderr note for a run in which some

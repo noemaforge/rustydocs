@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -19,11 +20,11 @@ type Review struct {
 	Files     []ReviewFile `json:"files"`
 	Root      string       `json:"-"`
 
-	// IgnoreRevsUnusable reports that the merge base's IgnoreRevsFile could
-	// not be read, or not by Git, so blame passes over no commit.
-	IgnoreRevsUnusable bool `json:"-"`
-	ignoreRevs         []byte
-	ignoreRevsNamed    bool // by the source repository's configuration
+	// UnusableIgnoreRevs names the lists of commits to pass over that could
+	// not be read, or not by Git. They count as empty.
+	UnusableIgnoreRevs []string `json:"-"`
+	ignoreRevs         []byte   // the other lists, see readIgnoreRevs
+	hooksOff           []string // see disableConfiguredHooks
 	// Omitted are the symlinks and submodules left out of the pinned tree.
 	Omitted []OmittedEntry `json:"-"`
 }
@@ -212,7 +213,7 @@ func (r *Review) PrepareBefore() (*Review, error) {
 	if err := before.materialize(r.Root); err != nil {
 		return nil, fmt.Errorf("prepare review merge base: %w", err)
 	}
-	before.ignoreRevs, before.ignoreRevsNamed = r.ignoreRevs, r.ignoreRevsNamed
+	before.ignoreRevs = r.ignoreRevs
 	if err := before.pinIgnoreRevs(); err != nil {
 		before.Close()
 		return nil, fmt.Errorf("prepare review merge base blame: %w", err)
@@ -256,7 +257,33 @@ func reviewGit(dir string, input []byte, args ...string) ([]byte, error) {
 }
 
 func (r *Review) git(input []byte, args ...string) ([]byte, error) {
-	return reviewGit(r.Root, input, args...)
+	cmd := Command(r.Root, append(slices.Clip(r.hooksOff), args...)...)
+	if len(r.hooksOff) > 0 {
+		cmd.Env = append(cmd.Env, hookOffVariable+"=false")
+	}
+	return runReviewGit(cmd, input, args[0])
+}
+
+const hookOffVariable = "RUSTYDOCS_HOOK_ENABLED"
+
+// disableConfiguredHooks turns off, by name, every hook the configuration
+// defines. Git from 2.54 on runs such a hook when a command writes the
+// snapshot's index, in the snapshot, where a relative path in the hook's
+// command names a file the change under review supplies. --config-env takes
+// any name, also one with "=" in it, and a pattern for git config would miss
+// one that is not valid in the user's locale.
+func (r *Review) disableConfiguredHooks() error {
+	keys, err := r.git(nil, "config", "--null", "--name-only", "--list")
+	if err != nil {
+		return err
+	}
+	r.hooksOff = nil
+	for key := range strings.SplitSeq(string(keys), "\x00") {
+		if hook, ok := strings.CutSuffix(key, ".event"); ok && strings.HasPrefix(hook, "hook.") {
+			r.hooksOff = append(r.hooksOff, "--config-env="+hook+".enabled="+hookOffVariable)
+		}
+	}
+	return nil
 }
 
 func runReviewGit(cmd *exec.Cmd, input []byte, operation string) ([]byte, error) {
@@ -287,7 +314,15 @@ func (r *Review) snapshot(dir string) error {
 	if len(r.Head) == 64 {
 		format = "sha256"
 	}
+	// Init raises an event already. Afterwards an includeIf for the snapshot's
+	// place can add hooks.
+	if err := r.disableConfiguredHooks(); err != nil {
+		return err
+	}
 	if _, err := r.git(nil, "init", "-q", "--template=", "--object-format="+format); err != nil {
+		return err
+	}
+	if err := r.disableConfiguredHooks(); err != nil {
 		return err
 	}
 	gitDir := filepath.Join(r.Root, ".git")
@@ -335,27 +370,76 @@ func (r *Review) snapshot(dir string) error {
 	return err
 }
 
-// IgnoreRevsFile lists commits that git blame passes over, such as one that
-// only reformatted the files. Git reads it from the root of the working tree.
-const IgnoreRevsFile = ".git-blame-ignore-revs"
-
-// readIgnoreRevs reads the merge base's IgnoreRevsFile, for both snapshots of
-// the review. The list decides which commit a line is dated to, and one Git
-// cannot parse stops blame, so the change under review must not supply it.
-// Commits listed before the change are still passed over, as they are in a
-// scan. A list that cannot be used counts as empty, so the change that repairs
+// readIgnoreRevs reads the lists of commits a scan of the source checkout
+// passes over, for both snapshots of the review. A list decides which commit a
+// line is dated to, and one Git cannot parse stops blame, so the change under
+// review must not supply it: a list in the working tree is read from the merge
+// base. A list that cannot be used counts as empty, so the change that repairs
 // it can be reviewed.
 func (r *Review) readIgnoreRevs(source string) error {
-	// Git before 2.98 reads the file only when a configuration names it, often
-	// the checkout's own, which a snapshot does not have. No name is no error.
-	names, _ := reviewGit(source, nil, "config", "--get-all", "blame.ignoreRevsFile")
-	for name := range strings.Lines(string(names)) {
-		name = strings.TrimPrefix(strings.TrimSpace(name), ":(optional)")
-		r.ignoreRevsNamed = r.ignoreRevsNamed || name == IgnoreRevsFile
-	}
-	entry, err := r.git(nil, "ls-tree", "--full-tree", "-z", r.MergeBase, "--", IgnoreRevsFile)
+	root, err := GetGitRootForPath(filepath.Join(source, "x"))
 	if err != nil {
-		return err
+		root = source
+	}
+	root = normaliseCachePath(filepath.FromSlash(root))
+	setting := readIgnoreRevsSetting(root)
+	lists := append(setting.others, missingOptionalIgnoreRevs(root)...)
+	if !setting.off {
+		lists = append(lists, IgnoreRevsFile)
+	}
+	for _, list := range lists {
+		var revs []byte
+		path := filepath.FromSlash(list)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, path)
+		}
+		rel, inside := pathInTree(root, path)
+		if inside {
+			revs, err = r.readBaseFile(root, rel)
+		} else {
+			revs, err = os.ReadFile(path)
+		}
+		if err != nil || !validIgnoreRevs(revs, len(r.Head)) {
+			if inside {
+				list = rel + " from the merge base"
+			}
+			r.UnusableIgnoreRevs = append(r.UnusableIgnoreRevs, list)
+			continue
+		}
+		r.ignoreRevs = append(append(r.ignoreRevs, revs...), '\n')
+	}
+	return nil
+}
+
+// pathInTree returns path relative to root, with slashes, if it is a file of
+// that tree or leads to one. The file can be missing. The change under review
+// may have replaced a directory of the tree with a symlink, so the path counts
+// as it is written, and only one that is not in the tree is resolved.
+func pathInTree(root, path string) (rel string, inside bool) {
+	for _, place := range []string{path, normaliseCachePath(path)} {
+		// The outermost directory that is root, however it is spelled.
+		for dir := filepath.Dir(place); ; dir = filepath.Dir(dir) {
+			if normaliseCachePath(dir) == root {
+				if r, err := filepath.Rel(dir, place); err == nil {
+					rel, inside = filepath.ToSlash(r), true
+				}
+			}
+			if dir == filepath.Dir(dir) {
+				break
+			}
+		}
+		if inside {
+			break
+		}
+	}
+	return rel, inside
+}
+
+// readBaseFile returns a file of the merge base, or nothing if it has none.
+func (r *Review) readBaseFile(source, path string) ([]byte, error) {
+	entry, err := r.git(nil, "ls-tree", "--full-tree", "-z", r.MergeBase, "--", path)
+	if err != nil {
+		return nil, err
 	}
 	// "100644 blob <oid>\t<path>"
 	fields := strings.Fields(string(entry))
@@ -363,53 +447,26 @@ func (r *Review) readIgnoreRevs(source string) error {
 	case len(fields) > 2 && strings.HasPrefix(fields[0], "100"):
 		// A partial clone may lack the file, and only the source repository
 		// has a remote to fetch it from.
-		revs, err := reviewGit(source, nil, "cat-file", "blob", fields[2])
-		if err == nil && validIgnoreRevs(revs, len(r.Head)) {
-			r.ignoreRevs = revs
-		} else {
-			r.IgnoreRevsUnusable = true
-		}
+		return reviewGit(source, nil, "cat-file", "blob", fields[2])
 	case len(fields) > 2 && fields[0] == "120000":
-		r.IgnoreRevsUnusable = true // a snapshot follows no symlink
+		return nil, errors.New("a snapshot follows no symlink")
 	}
-	return nil
+	return nil, nil
 }
 
-// pinIgnoreRevs puts the list readIgnoreRevs read in place of the snapshot's
-// own. An empty one is written too: a user's configuration can name the file,
-// and blame fails when a named file is missing.
+// pinIgnoreRevs puts the lists readIgnoreRevs read in place of the snapshot's
+// own file, the only one ReviewBlameInfo names. An empty one is written too:
+// the user's configuration can name the file, and Git before 2.98 fails when a
+// configured file is missing.
 func (r *Review) pinIgnoreRevs() error {
 	path := filepath.Join(r.Root, IgnoreRevsFile)
-	if info, err := os.Lstat(path); err == nil && info.IsDir() && len(r.ignoreRevs) == 0 {
-		return nil // blame reads past a directory
+	if info, err := os.Lstat(path); err == nil && info.IsDir() && len(bytes.TrimSpace(r.ignoreRevs)) == 0 {
+		return nil // ReviewBlameInfo passes by a directory
 	}
 	if err := os.RemoveAll(path); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, r.ignoreRevs, 0600); err != nil || !r.ignoreRevsNamed {
-		return err
-	}
-	_, err := r.git(nil, "config", "--local", "blame.ignoreRevsFile", IgnoreRevsFile)
-	return err
-}
-
-// validIgnoreRevs reports whether git blame can parse a list of commits: one
-// full object name to a line, with space around it and "#" comments allowed.
-// A NUL byte is not, even in a comment.
-func validIgnoreRevs(revs []byte, length int) bool {
-	if bytes.IndexByte(revs, 0) >= 0 {
-		return false
-	}
-	for line := range strings.SplitSeq(string(revs), "\n") {
-		line, _, _ = strings.Cut(line, "#")
-		if line = strings.Trim(line, " \t\r"); line == "" {
-			continue
-		}
-		if len(line) != length || strings.Trim(line, "0123456789abcdefABCDEF") != "" {
-			return false
-		}
-	}
-	return true
+	return os.WriteFile(path, r.ignoreRevs, 0600)
 }
 
 // Directory restores an empty placeholder for a configured directory that was

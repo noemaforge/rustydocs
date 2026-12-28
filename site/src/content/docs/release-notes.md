@@ -4,7 +4,38 @@ description: What changed in each Rustydocs release and what to check when you u
 ---
 To upgrade, follow the [installation guide](../installation/) for your platform. The [changelog](https://github.com/noemaforge/rustydocs/blob/main/CHANGELOG.md) lists every change, and [GitHub releases](https://github.com/noemaforge/rustydocs/releases) has the downloads and checksums.
 
+## v0.11.0
+
+### Moving a snippet no longer makes pages look fresh
+
+If you move or rename a snippet without editing it, the snippet keeps its old date. The sections that use it keep their ages too. Before, one commit that tidied up a snippets folder could make every page using those snippets look freshly updated.
+
+### Reformatting commits are passed over with every Git
+
+List a commit that only reformats pages in `.git-blame-ignore-revs`, and Rustydocs dates the lines by the commits before it. Git reads that file by itself only from version 2.98 on, so a scan on your laptop and one in CI could report different ages. Now both read it.
+
+### A failed `git blame` is reported
+
+When `git blame` fails, the sections of that page have no date and drop out of the stale count. A scan could end with far fewer stale sections and no explanation. It now prints a warning with Git's reason, and the Markdown and HTML reports show how many pages are affected. See [troubleshooting](../troubleshooting/#a-section-has-an-unknown-age).
+
+### Find imports a pull request left behind
+
+When a PR deletes or renames a file, open **Broken imports at head** in `snippet-impact.md`. It lists the pages that still import the old path, including pages that no longer use the imported name and imports of `.jsx` components. Any of them breaks the site build.
+
+### Safer Git calls
+
+Rustydocs turns off Git hooks and ignores Git configuration that comes with the content it scans. Release binaries are built with Go 1.27.5.
+
+### Upgrade notes
+
+- Some ages change without an edit to the page. Sections look older if their snippet was only moved, or if your repository has a `.git-blame-ignore-revs` file and you use Git older than 2.98.
+- JSON reports stay on schema 2.0 and agent context stays on 1.0. If your parser rejects unknown fields, allow `broken_imports`.
+- Use Git 2.38 or later. An older Git ignores the setting that keeps configuration in the scanned content from being used.
+- Once v0.11.0 is published, set `VERSION` to `0.11.0` in the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml) or use `ghcr.io/noemaforge/rustydocs:v0.11.0`.
+
 ## v0.10.0
+
+_Released December 23, 2026._
 
 ### See when Git history limits an age
 
@@ -17,7 +48,7 @@ When a PR deletes or renames a snippet, open **Broken consumers at head** in `sn
 ### Upgrade notes
 
 - JSON reports stay on schema 2.0 and agent context stays on 1.0. If your parser rejects unknown fields, allow `own_age_is_lower_bound`, `age_is_lower_bound` and `broken_consumers`. See the [JSON examples](../json/#find-consumers-of-a-snippet).
-- Once v0.10.0 is published, set `VERSION` to `0.10.0` in the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml) or use `ghcr.io/noemaforge/rustydocs:v0.10.0`.
+- In the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml), set `VERSION` to `0.10.0`. The container image is `ghcr.io/noemaforge/rustydocs:v0.10.0`.
 
 ## v0.9.1
 

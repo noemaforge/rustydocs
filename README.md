@@ -205,8 +205,7 @@ directory. Exclusions still apply, and unresolved references can make coverage
 incomplete. Use `--snippet-impact=false` to skip this additional scan.
 
 Section ages follow the merge base's `.git-blame-ignore-revs`, so a PR that
-changes that file cannot change them. Git 2.98 and later read the file by
-default. Earlier versions need `blame.ignoreRevsFile` set to its name.
+changes that file cannot change them.
 
 ### Hand a review to an agent
 
@@ -738,7 +737,7 @@ The report contains no persisted review state or review-status controls.
 
 1. **Resolves** a profile (`--profile`, or auto-detected from the content dir) and **scans** the files whose extensions it lists
 2. **Parses** content to identify sections by headers (`#`, `##`, `###`); content above the first header is analyzed as a leading `(preamble)` section, with `---`/`+++` frontmatter and non-rendered MDX imports skipped; fenced code cannot introduce headings
-3. **Runs** `git blame` concurrently to get per-line modification dates
+3. **Runs** `git blame` concurrently to get per-line modification dates, passing over the commits listed in the repository's `.git-blame-ignore-revs`
 4. **Detects** reusable components (Hugo shortcodes, JSX — `hugo` profile; `<Snippet file>` includes — `mintlify` profile) and checks their freshness
 5. **Calculates** section staleness from its most recent committed line, folded with resolved supporting snippet dates (a commit that only moves a snippet does not count)
 6. **Generates** reports in JSON, Markdown, and HTML

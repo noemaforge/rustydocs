@@ -286,8 +286,8 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		}
 	}
 	selection.NoteOmitted(rv.Root, rv.Omitted)
-	if rv.IgnoreRevsUnusable {
-		fmt.Fprintf(stderr, "Warning: unable to use %s from the merge base, so no commit is passed over when dating lines\n", git.IgnoreRevsFile)
+	for _, list := range rv.UnusableIgnoreRevs {
+		fmt.Fprintf(stderr, "Warning: unable to use %s, so no commit it lists is passed over when dating lines\n", list)
 	}
 	rv.Files = filtered
 	if err := rv.PopulateRanges(); err != nil {

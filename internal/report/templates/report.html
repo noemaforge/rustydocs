@@ -34,6 +34,7 @@ table {width:100%;border-collapse:collapse;text-align:left;font-size:.9rem} th,t
 </div>
 {{if .FileLevelOnly}}<p class="notice">File-only mode: sections were not analyzed. This report does not provide a complete section inventory.</p>{{end}}
 {{if .Summary.FilesMissingHistory}}<p class="notice">{{.Summary.FilesMissingHistory}} file(s) had no git history. Their own freshness is unknown; supporting snippets may still supply a date.</p>{{end}}
+{{if .BlameFailures}}<p class="notice">git blame failed on {{.BlameFailures}} file(s). The own ages of their sections are unknown, so the stale count may be too low.</p>{{end}}
 <section id="stale"><h2>Stale sections</h2>{{range .Files}}{{template "file" .}}{{else}}<p class="empty">No stale documentation found.</p>{{end}}</section>
 <section id="snippet-updates"><h2>Sections made fresh by snippets</h2><p>These sections have stale own content and a supporting Git date within the cutoff. Their prose may still need review.</p>{{range .SnippetFiles}}{{template "file" .}}{{else}}<p class="empty">No sections made fresh by snippets.</p>{{end}}</section>
 <section id="unknown"><h2>Unknown or partial history</h2><p>A section with unknown own history can have an effective date from its dependencies. Incomplete supporting evidence and analysis failures appear here alongside the available dates.</p>{{range .UnknownFiles}}{{template "file" .}}{{else}}<p class="empty">No files with unknown or partial history.</p>{{end}}</section>

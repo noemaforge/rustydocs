@@ -120,14 +120,10 @@ func parseLogInfo(filePath string, output []byte) (*FileInfo, error) {
 // GetBlameInfo returns per-line blame information for a file.
 // Uses streaming to handle large files without loading entire output into memory.
 // The lines are the file's own, not those a configured textconv makes of it.
+// The commits the repository's IgnoreRevsFile lists are passed over. A run that
+// asks about many files uses FileInfoCache.BlameInfo, which reads it once.
 func GetBlameInfo(filePath string) ([]LineInfo, error) {
-	return readBlame(Command(filepath.Dir(filePath), "blame", "--no-textconv", "--line-porcelain", filePath))
-}
-
-// GetReviewBlameInfo reads committed lines from the pinned review tree.
-func GetReviewBlameInfo(filePath string) ([]LineInfo, error) {
-	cmd := Command(filepath.Dir(filePath), "blame", "--line-porcelain", "HEAD", "--", "./"+filepath.Base(filePath))
-	return readBlame(cmd)
+	return (*FileInfoCache)(nil).BlameInfo(filePath)
 }
 
 func readBlame(cmd *exec.Cmd) ([]LineInfo, error) {

@@ -13,6 +13,7 @@ import (
 	"github.com/noemaforge/rustydocs/internal/config"
 	"github.com/noemaforge/rustydocs/internal/git"
 	"github.com/noemaforge/rustydocs/internal/parser"
+	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
 // fixedNow is the pinned "now" used by these tests. Choosing a stable instant
@@ -476,6 +477,46 @@ func TestMissingHistoryReporting(t *testing.T) {
 	// Template emits the warning under {{if .FilesMissingHistory}}.
 	if !strings.Contains(html, "had no git history") {
 		t.Errorf("HTML missing the missing-history warning note:\n%s", html)
+	}
+}
+
+// A report must say that its stale count may be too low because blame failed.
+func TestBlameFailureReporting(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "init", map[string]string{"docs/a.md": "# A\n\nold\n"})
+	render := func() string {
+		t.Helper()
+		cfg := config.DefaultConfig()
+		cfg.ContentDir = repo.Path("docs")
+		res, err := analyzer.Analyze(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out string
+		for name, generate := range map[string]func(*analyzer.Results, *config.Config, string) error{"md": GenerateMarkdown, "html": GenerateHTML} {
+			path := filepath.Join(t.TempDir(), name)
+			if err := generate(res, cfg, path); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out += string(data)
+		}
+		return out
+	}
+	if out := render(); strings.Contains(out, "blame failed") {
+		t.Errorf("a clean scan reports a failure:\n%s", out)
+	}
+	if out, err := git.Command(repo.Dir, "config", "blame.ignoreRevsFile", "missing-list").CombinedOutput(); err != nil {
+		t.Fatalf("git config: %v\n%s", err, out)
+	}
+	out := render()
+	for _, want := range []string{"the stale count may be too low):** 1\n", "git blame failed on 1 file(s)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("reports lack %q:\n%s", want, out)
+		}
 	}
 }
 

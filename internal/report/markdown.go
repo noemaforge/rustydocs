@@ -20,6 +20,9 @@ func GenerateMarkdown(results *analyzer.Results, cfg *config.Config, outputPath 
 	if data.Summary.FilesMissingHistory > 0 {
 		fmt.Fprintf(&sb, "- **Files with no git history (own staleness unknown):** %d\n", data.Summary.FilesMissingHistory)
 	}
+	if data.BlameFailures > 0 {
+		fmt.Fprintf(&sb, "- **Files git blame failed on (section ages unknown, the stale count may be too low):** %d\n", data.BlameFailures)
+	}
 	sb.WriteString("\n")
 	if data.FileLevelOnly {
 		sb.WriteString("File-only mode: sections were not analyzed; this is not a complete section inventory.\n\n")

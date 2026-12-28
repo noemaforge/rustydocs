@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/noemaforge/rustydocs/internal/git"
 	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
@@ -184,6 +185,59 @@ func TestRunArgs_WarnsOnMissingHistory(t *testing.T) {
 	}
 	if rep := readJSONReport(t, outDir); rep.Summary.FilesMissingHistory != 1 {
 		t.Errorf("files_missing_history = %d, want 1", rep.Summary.FilesMissingHistory)
+	}
+}
+
+// A scan whose sections got no dates must say so: the stale count alone reads
+// like good news.
+func TestRunArgs_WarnsWhenBlameFails(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(time.Now().AddDate(-1, 0, 0), "init", map[string]string{
+		"docs/a.md": "# A\n\nold\n", "docs/b.md": "# B\n\nold\n",
+	})
+	repo.Write("docs/new.md", "# New\n")
+	scan := func() (stdout, stderr string) {
+		t.Helper()
+		var out, errb bytes.Buffer
+		err := runArgs([]string{"--content-dir", repo.Path("docs"), "--output-dir", t.TempDir()}, &out, &errb)
+		if err != nil {
+			t.Fatalf("runArgs: %v", err)
+		}
+		return out.String(), errb.String()
+	}
+
+	repo.Write(git.IgnoreRevsFile, "not a commit\n")
+	out, errb := scan()
+	if !strings.Contains(out, "Stale sections: 2 ") || strings.Contains(errb, "git blame failed") {
+		t.Errorf("a list Git cannot parse cost the pages their dates:\n%s%s", out, errb)
+	}
+	if !strings.Contains(errb, "unable to use "+repo.Path(git.IgnoreRevsFile)) {
+		t.Errorf("no warning about the list: %q", errb)
+	}
+
+	if err := os.Remove(repo.Path(git.IgnoreRevsFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, errb = scan(); strings.Contains(errb, "blame") && !strings.Contains(errb, "no git history") {
+		t.Errorf("unexpected warning: %q", errb)
+	}
+
+	// Git warns about this one first, which is not why blame fails.
+	if out, err := git.Command(repo.Dir, "config", "blame.coloring", "none-such").CombinedOutput(); err != nil {
+		t.Fatalf("git config: %v\n%s", err, out)
+	}
+	if out, err := git.Command(repo.Dir, "config", "blame.ignoreRevsFile", "missing-list").CombinedOutput(); err != nil {
+		t.Fatalf("git config: %v\n%s", err, out)
+	}
+	out, errb = scan()
+	if !strings.Contains(out, "Files git blame failed on (section ages unknown): 2\n") {
+		t.Errorf("stdout does not count the files:\n%s", out)
+	}
+	// new.md has no history at all, which has its own warning.
+	for _, want := range []string{"git blame failed on 2 file(s)", "The first is a.md (fatal: ", "missing-list", "1 file(s) had no git history"} {
+		if !strings.Contains(errb, want) {
+			t.Errorf("stderr lacks %q: %q", want, errb)
+		}
 	}
 }
 

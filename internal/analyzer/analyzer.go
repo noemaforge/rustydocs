@@ -80,6 +80,9 @@ type FileAnalysis struct {
 	// any report. The count is its length: the loop that fills it already
 	// visits each distinct capture on the file exactly once.
 	unresolvedReusableRefs []string
+	// blameErr is why git blame failed on the file, or nil. Its sections then
+	// have no dates of their own. Diagnostic only, see Results.BlameFailures.
+	blameErr error
 	// HistoryMissing is true when git produced no timestamps for the file
 	// (neither file-level nor line-level), e.g. a file that was never
 	// committed, a content tree that is not a git repository, or a blame
@@ -170,6 +173,10 @@ type Results struct {
 	// UnresolvedReusables / UnresolvedReusableRefs), not part of any report.
 	unresolvedReusables int
 	unresolvedRefs      []string
+
+	// unusableIgnoreRevs holds the .git-blame-ignore-revs files that could not
+	// be read or parsed. Diagnostic only (see UnusableIgnoreRevs).
+	unusableIgnoreRevs []string
 }
 
 // TotalFiles returns the total number of files analyzed.
@@ -198,6 +205,31 @@ func (r *Results) FilesMissingHistory() int {
 		}
 	}
 	return count
+}
+
+// BlameFailures returns the files whose sections have no dates of their own
+// because git blame failed, though the file has history. The files counted by
+// FilesMissingHistory are not among them. Each has a blame_failed diagnostic.
+func (r *Results) BlameFailures() []BlameFailure {
+	var failures []BlameFailure
+	for _, f := range r.Files {
+		if f.blameErr != nil && !f.HistoryMissing {
+			failures = append(failures, BlameFailure{Path: f.RelativePath, Err: f.blameErr})
+		}
+	}
+	return failures
+}
+
+// BlameFailure is one file git blame failed on, relative to the content root.
+type BlameFailure struct {
+	Path string
+	Err  error
+}
+
+// UnusableIgnoreRevs returns the .git-blame-ignore-revs files that were
+// counted as empty because they could not be read or parsed.
+func (r *Results) UnusableIgnoreRevs() []string {
+	return slices.Clone(r.unusableIgnoreRevs)
 }
 
 // FilesExcluded returns the number of files that matched the content
@@ -765,14 +797,14 @@ func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache 
 	var diagnostics []Diagnostic
 	var sections []parser.Section
 	var linesInfo []git.LineInfo
+	var blameErr error
 
 	if !cfg.FileLevelOnly {
-		var blameErr error
 		switch {
 		case !review:
-			linesInfo, blameErr = git.GetBlameInfo(filePath)
+			linesInfo, blameErr = cache.BlameInfo(filePath)
 		case len(content) > 0:
-			linesInfo, blameErr = git.GetReviewBlameInfo(filePath)
+			linesInfo, blameErr = cache.ReviewBlameInfo(filePath)
 		}
 		if blameErr != nil {
 			if review {
@@ -958,6 +990,7 @@ func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache 
 		Diagnostics:          diagnostics,
 
 		unresolvedReusableRefs: unresolvedReusableRefs,
+		blameErr:               blameErr,
 	}, nil
 }
 
@@ -1396,6 +1429,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 
 		unresolvedReusables: unresolved,
 		unresolvedRefs:      unresolvedRefs,
+		unusableIgnoreRevs:  fileInfoCache.UnusableIgnoreRevs(),
 	}
 	results.captureContext(fileInfoCache, baseDir, review, reviewRoot, !dependenciesOnly)
 	return results, nil
