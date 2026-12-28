@@ -3,6 +3,7 @@ package git
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -88,14 +89,18 @@ func TestGitRootThroughSubmoduleSymlinkAndEnvironment(t *testing.T) {
 	inner := testutil.NewRepo(t)
 	inner.Commit(time.Now(), "inner", map[string]string{"guide/page.md": "inner\n"})
 	repo := testutil.NewRepo(t)
-	repo.Commit(time.Now(), "docs", map[string]string{"docs/page.md": "outer\n", "space /docs/page.md": "s\n"})
+	spaced := "space "
+	if runtime.GOOS == "windows" {
+		spaced = " space" // no name ends in a space there
+	}
+	repo.Commit(time.Now(), "docs", map[string]string{"docs/page.md": "outer\n", spaced + "/docs/page.md": "s\n"})
 	lastModifiedTestGit(t, repo.Dir, nil, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner.Dir, "docs/sub")
 	link := repo.Path("docs/link")
 	if err := os.Symlink(filepath.Join(inner.Dir, "guide"), link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	lastModifiedTestGit(t, repo.Path("space "), nil, "init", "-q")
-	dirs := []string{repo.Path("docs"), repo.Path("docs/sub/guide"), link, repo.Path("space /docs"), repo.Path("space ")}
+	lastModifiedTestGit(t, repo.Path(spaced), nil, "init", "-q")
+	dirs := []string{repo.Path("docs"), repo.Path("docs/sub/guide"), link, repo.Path(spaced + "/docs"), repo.Path(spaced)}
 	assertRootsMatchGit(t, NewFileInfoCache(), dirs...)
 
 	// Git does not search the ceiling directory, so the answer for a

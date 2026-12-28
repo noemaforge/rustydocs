@@ -250,13 +250,14 @@ func TestContentLastModifiedDecomposedName(t *testing.T) {
 	assertContentDates(t, repo, map[string]time.Time{"b/" + name: day(1)})
 }
 
-// More paths than one command line can hold are dated all the same.
+// More paths than one command line can hold are dated all the same. Each one is
+// short enough for Git on Windows, which stops at 260 characters by default.
 func TestContentLastModifiedManyLongPaths(t *testing.T) {
 	lastModifiedTestEnvironment(t)
 	repo := testutil.NewRepo(t)
 	files, want, size := map[string]string{}, map[string]time.Time{}, 0
 	for i := 0; size <= maxPathArguments; i++ {
-		name := fmt.Sprintf("%s/s%d.mdx", strings.Repeat("d", 200), i)
+		name := fmt.Sprintf("%s/s%d.mdx", strings.Repeat("d", 60), i)
 		files["a/"+name] = fmt.Sprintf("snippet %d\n", i)
 		want["b/"+name] = day(1)
 		size += len(name)
