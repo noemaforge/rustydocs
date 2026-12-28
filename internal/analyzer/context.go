@@ -2,7 +2,6 @@ package analyzer
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -49,15 +48,8 @@ func relativePath(base, path string) string {
 }
 
 // gitOutput captures optional repository metadata without turning absence into a scan failure.
-func gitOutput(root string, review bool, args ...string) (string, bool) {
-	var cmd *exec.Cmd
-	if review {
-		cmd = git.ReviewCommand(root, args...)
-	} else {
-		cmd = exec.Command("git", args...)
-		cmd.Dir = root
-	}
-	data, err := cmd.Output()
+func gitOutput(root string, args ...string) (string, bool) {
+	data, err := git.Command(root, args...).Output()
 	return string(data), err == nil
 }
 
@@ -113,7 +105,7 @@ func (r *Results) SupportingFileAtRevision(path string) (present, known bool) {
 
 // captureContext snapshots repository metadata at analysis time. Export never
 // re-queries Git or rereads content, so later checkout changes cannot alter it.
-func (r *Results) captureContext(baseDir string, review bool, reviewRoot string, captureRoots bool) {
+func (r *Results) captureContext(cache *git.FileInfoCache, baseDir string, review bool, reviewRoot string, captureRoots bool) {
 	r.Locations = map[string]Location{}
 	r.Repositories = []Repository{}
 	r.RootCommits = make(map[string]map[string]bool)
@@ -123,7 +115,7 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string,
 	anchor := baseDir
 	if reviewRoot != "" {
 		anchor = reviewRoot
-	} else if root, err := git.GetGitRootForPath(filepath.Join(baseDir, "_scan_context")); err == nil {
+	} else if root, err := cache.GitRoot(filepath.Join(baseDir, "_scan_context")); err == nil {
 		anchor = root
 	} else if r.Config.ProjectRoot != "" {
 		anchor = physicalPath(r.Config.ProjectRoot)
@@ -161,13 +153,13 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string,
 		// that do not exist there. Submodules are never materialized.
 		root := reviewRoot
 		if root == "" {
-			// GetGitRootForPath expects a file, so directory context gets a dummy child.
+			// GitRoot expects a file, so directory context gets a dummy child.
 			probe := phys
 			if st, err := os.Stat(phys); err == nil && st.IsDir() {
 				probe = filepath.Join(phys, "_scan_context")
 			}
 			var err error
-			root, err = git.GetGitRootForPath(probe)
+			root, err = cache.GitRoot(probe)
 			if err != nil {
 				r.Locations[path] = Location{Path: relativePath(baseDir, phys)}
 				continue
@@ -178,13 +170,20 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string,
 			rel := relativePath(anchor, root)
 			id := "repo:" + strings.TrimPrefix(parser.Fingerprint(rel), "sha256:")
 			repo = Repository{ID: id, Path: rel, Status: "available"}
-			if out, ok := gitOutput(root, review, "rev-parse", "--verify", "HEAD"); ok {
+			if out, ok := gitOutput(root, "rev-parse", "--verify", "HEAD"); ok {
 				revision := strings.TrimSpace(out)
 				repo.Revision = &revision
 			} else {
 				repo.Status = "partial"
 			}
-			if out, ok := gitOutput(root, review, "status", "--porcelain=v1", "-z", "--untracked-files=normal"); ok {
+			status := []string{"status", "--porcelain=v1", "-z", "--untracked-files=normal"}
+			if review {
+				// A review replaces this one file of its snapshot, whichever
+				// case it is spelled in where that names the same file.
+				status = append([]string{"--no-literal-pathspecs"}, status...)
+				status = append(status, "--", ".", ":(top,exclude,icase)"+git.IgnoreRevsFile)
+			}
+			if out, ok := gitOutput(root, status...); ok {
 				dirty := out != ""
 				repo.Dirty = &dirty
 				if dirty {
@@ -193,7 +192,7 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string,
 			} else {
 				repo.Status = "partial"
 			}
-			out, ok := gitOutput(root, review, "rev-parse", "--is-shallow-repository")
+			out, ok := gitOutput(root, "rev-parse", "--is-shallow-repository")
 			out = strings.TrimSpace(out)
 			if ok && (out == "true" || out == "false") {
 				shallow := out == "true"
@@ -203,7 +202,7 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string,
 			}
 			// A shallow boundary looks like a parentless commit to rev-list.
 			if captureRoots && repo.Revision != nil && repo.Shallow != nil && !*repo.Shallow {
-				if roots, ok := gitOutput(root, review, "rev-list", "--max-parents=0", *repo.Revision); ok {
+				if roots, ok := gitOutput(root, "rev-list", "--max-parents=0", *repo.Revision); ok {
 					for _, hash := range strings.Fields(roots) {
 						if r.RootCommits[id] == nil {
 							r.RootCommits[id] = make(map[string]bool)
@@ -225,7 +224,7 @@ func (r *Results) captureContext(baseDir string, review bool, reviewRoot string,
 		}
 		revisionFiles, checked := revisionFilesByRoot[root]
 		if !checked {
-			if out, ok := gitOutput(root, review, "ls-tree", "--full-tree", "-r", "-z", *repo.Revision); ok {
+			if out, ok := gitOutput(root, "ls-tree", "--full-tree", "-r", "-z", *repo.Revision); ok {
 				revisionFiles = regularTreePaths(out)
 			}
 			revisionFilesByRoot[root] = revisionFiles

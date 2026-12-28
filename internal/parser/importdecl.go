@@ -3,15 +3,17 @@ package parser
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
 // importDeclaration is one MDX import declaration: its byte span, without the
 // line terminator, its one-based, inclusive line span, the local names it
-// binds (none for a side-effect import) and its module specifier, as written
-// between the quotes.
+// binds (none for a side-effect import) and its module specifier, the value
+// between the quotes with any escapes decoded.
 //
 // The span runs from the "import" keyword through the trailing text its line
 // may carry (see importDeclarations); a declaration followed on the same line
@@ -22,6 +24,7 @@ type importDeclaration struct {
 	startLine, endLine  int
 	bindings            []string
 	specifier           string
+	specifierAt         int // offset of the specifier, after its quote
 	// tentative: read inside a JSX tag or expression MDX reads on past a
 	// blank line, whose close the lexer is unsure of (tentativeImports).
 	tentative bool
@@ -745,9 +748,13 @@ func parseImportStatement(t *jsText, i int) (importDeclaration, bool) {
 			return d, false
 		}
 	}
+	if _, ok = l.peek(); ok {
+		d.specifierAt = l.pos + 1
+	}
 	if d.specifier, ok = l.stringLiteral(); !ok || d.specifier == "" {
 		return d, false
 	}
+	d.specifier = unescapeJS(d.specifier)
 	d.coreEnd = l.pos
 	return d, true
 }
@@ -824,6 +831,63 @@ func (l *jsLexer) stringLiteral() (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// unescapeJS returns the value of a string literal's contents. Contents with an
+// escape JavaScript does not allow are returned as written.
+func unescapeJS(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var units []uint16
+	for i := 0; i < len(s); {
+		if s[i] != '\\' {
+			r, size := utf8.DecodeRuneInString(s[i:])
+			units = utf16.AppendRune(units, r)
+			i += size
+			continue
+		}
+		i++
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		digits := ""
+		switch r {
+		case '\n': // a continued line
+			continue
+		case 'x':
+			digits = s[i:min(i+2, len(s))]
+			i += 2
+		case 'u':
+			if rest, ok := strings.CutPrefix(s[i:], "{"); ok {
+				digits, _, _ = strings.Cut(rest, "}")
+				i += len(digits) + 2
+			} else {
+				digits = s[i:min(i+4, len(s))]
+				i += 4
+			}
+		case 'b', 'f', 'n', 'r', 't', 'v':
+			r = map[rune]rune{'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}[r]
+		case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+			// A module allows no octal escape: "\0" stands alone.
+			if r != '0' || i < len(s) && s[i] >= '0' && s[i] <= '9' {
+				return s
+			}
+			r = 0
+		}
+		if r == 'x' || r == 'u' {
+			value, err := strconv.ParseUint(digits, 16, 32)
+			if err != nil || value > unicode.MaxRune || i > len(s) {
+				return s
+			}
+			if value <= 0xFFFF {
+				units = append(units, uint16(value)) // may be half of a pair
+				continue
+			}
+			r = rune(value)
+		}
+		units = utf16.AppendRune(units, r)
+	}
+	return string(utf16.Decode(units))
 }
 
 // namespaceImport consumes "* as NS".

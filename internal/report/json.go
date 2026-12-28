@@ -113,6 +113,7 @@ type JSONFile struct {
 	Sections       []JSONSection `json:"sections"`
 
 	ownHistoryPartial bool
+	removedImports    []parser.RemovedImport
 	// historyPartialBySupportOnly records, for a fresh scan, that the page's
 	// history is partial only because supporting files of some of its
 	// sections are unavailable (JSONSection.supportHistoryPartial). A decoded
@@ -474,7 +475,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 	inventory := map[string]JSONReusable{}
 	for _, f := range results.Files {
 		loc := location(results, f.Path, f.RelativePath)
-		jf := JSONFile{ID: identity("file", loc.RepositoryID, loc.Path), RepositoryID: loc.RepositoryID, Path: loc.Path, ContentPath: f.RelativePath, AnalysisStatus: f.AnalysisStatus, HistoryStatus: "available", Sections: []JSONSection{}}
+		jf := JSONFile{ID: identity("file", loc.RepositoryID, loc.Path), RepositoryID: loc.RepositoryID, Path: loc.Path, ContentPath: f.RelativePath, AnalysisStatus: f.AnalysisStatus, HistoryStatus: "available", Sections: []JSONSection{}, removedImports: f.RemovedImports}
 		jf.ownHistoryPartial = !repositoriesWithHistory[optionalID(loc.RepositoryID)] || results.HasUncommittedChanges(f.Path)
 		if jf.AnalysisStatus == "" {
 			jf.AnalysisStatus = "analyzed"

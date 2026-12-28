@@ -56,6 +56,9 @@ type ReusablePatterns struct {
 	// per source file; see importsFor.
 	importMap   bool
 	importCache map[string]map[string]importTarget
+	// inertComponents is set on a page that does not run the imports its
+	// profile's other pages do: a component tag there names no file.
+	inertComponents bool
 	// componentPattern records, per entry of patterns, whether it is the
 	// shared component pattern (config.MDXComponentPattern) rather than a
 	// pattern that only ever matches an include. It is what gives a capture a
@@ -128,7 +131,8 @@ type ReusableConfig struct {
 	Resolver     config.Resolver
 	Capabilities config.ParserCapabilities
 	// ImportMap enables the MDX import-map layer on top of the resolver; see
-	// config.Profile.ImportMap (#68).
+	// config.Profile.ImportMap (#68). It stays off for a FileExtension whose
+	// pages do not run imports (ParserCapabilities.EvaluatesImports).
 	ImportMap bool
 	// FileExtension is the extension of the file being analyzed, lowercase and
 	// dot-prefixed. A built-in pattern whose extension constraint
@@ -157,9 +161,10 @@ func NewReusablePatternsFor(rc ReusableConfig) (*ReusablePatterns, error) {
 		shortcodeIssues:  make(map[string][]SupportIssue),
 		shortcodeMissing: make(map[string][]string),
 		cache:            rc.Cache,
-		importMap:        rc.ImportMap,
+		importMap:        rc.ImportMap && rc.Capabilities.EvaluatesImports(rc.FileExtension),
 		removedPaths:     rc.RemovedPaths,
 	}
+	rp.inertComponents = rc.ImportMap && !rp.importMap
 	// Retain nil versus empty capability lists while isolating this parser
 	// from later mutations to the caller's configuration.
 	rp.capabilities.AllowedExplicitPathExtensions = slices.Clone(rc.Capabilities.AllowedExplicitPathExtensions)
@@ -368,6 +373,10 @@ func ResolveReusable(reusableName, sourceFile string, rp *ReusablePatterns) (*gi
 		}
 	}
 
+	if rp.inertComponents && isComponentSymbol(reusableName) && !rp.fromIncludePattern(reusableName) {
+		return nil, ResolutionSkipped
+	}
+
 	if info := rp.resolveExisting(reusableName, sourceFile); info != nil {
 		return info, ResolutionResolved
 	}
@@ -516,7 +525,13 @@ func (rp *ReusablePatterns) lookupDirectPath(ref, sourceFile string) *git.FileIn
 // path in exactly that case so two uncommitted files referenced by the same
 // relative capture do not collapse into one reported row (#7).
 func (rp *ReusablePatterns) resolveDirectPath(ref, sourceFile string) (string, bool) {
-	for candidate := range rp.directCandidates(ref, sourceFile) {
+	return rp.firstFile(rp.directCandidates(ref, sourceFile))
+}
+
+// firstFile returns the first candidate that is a file inside the project
+// root, spelled as the file system spells it.
+func (rp *ReusablePatterns) firstFile(candidates iter.Seq[string]) (string, bool) {
+	for candidate := range candidates {
 		if !rp.withinRoot(candidate) {
 			// A reference that leaves the docs project — with "..", or
 			// through a symlink that points out of the tree — must not
@@ -570,7 +585,7 @@ func (rp *ReusablePatterns) directCandidates(ref, sourceFile string) iter.Seq[st
 		}
 
 		for _, base := range bases {
-			for _, candidate := range rp.pathCandidates(base, ref) {
+			for _, candidate := range rp.pathCandidates(base, ref, rp.extensions) {
 				if !yield(candidate) {
 					return
 				}
@@ -682,9 +697,9 @@ func (rp *ReusablePatterns) directPathBases(ref, sourceFile string) (bases []str
 
 // pathCandidates returns the files tried for a slash-separated reference under
 // one base directory, in order. A reference that already carries an extension
-// is taken as-is; an extensionless one mirrors lookupInDir, trying each
-// reusable extension and then the directory's index file.
-func (rp *ReusablePatterns) pathCandidates(base, ref string) []string {
+// is taken as-is; an extensionless one mirrors lookupInDir, trying each of
+// extensions and then the directory's index file.
+func (rp *ReusablePatterns) pathCandidates(base, ref string, extensions []string) []string {
 	joined := filepath.Join(base, filepath.FromSlash(ref))
 	if filepath.Ext(ref) != "" {
 		return []string{filepath.Clean(joined)}
@@ -693,12 +708,12 @@ func (rp *ReusablePatterns) pathCandidates(base, ref string) []string {
 	if indexNames == nil {
 		indexNames = []string{"index"}
 	}
-	candidates := make([]string, 0, 1+(1+len(indexNames))*len(rp.extensions))
+	candidates := make([]string, 0, 1+(1+len(indexNames))*len(extensions))
 	candidates = append(candidates, filepath.Clean(joined))
-	for _, ext := range rp.extensions {
+	for _, ext := range extensions {
 		candidates = append(candidates, filepath.Clean(joined+ext))
 	}
-	for _, ext := range rp.extensions {
+	for _, ext := range extensions {
 		for _, name := range indexNames {
 			candidates = append(candidates, filepath.Clean(filepath.Join(joined, name+ext)))
 		}

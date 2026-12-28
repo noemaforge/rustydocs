@@ -178,7 +178,7 @@ func TestReviewRemovalAnchors(t *testing.T) {
 	}
 }
 
-func TestReviewCommandDisablesInheritedHookSettings(t *testing.T) {
+func TestCommandDisablesInheritedHookSettings(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GIT_CONFIG_COUNT", "2")
 	t.Setenv("GIT_CONFIG_KEY_0", "core.hooksPath")
@@ -192,7 +192,7 @@ func TestReviewCommandDisablesInheritedHookSettings(t *testing.T) {
 		{"core.hooksPath", filepath.Join(dir, ".git", "rustydocs-disabled-hooks")},
 		{"core.fsmonitor", "false"},
 	} {
-		out, err := ReviewCommand(dir, "config", "--get", tc.key).Output()
+		out, err := Command(dir, "config", "--get", tc.key).Output()
 		if err != nil || strings.TrimSpace(string(out)) != tc.value {
 			t.Fatalf("%s resolved to %q, %v", tc.key, out, err)
 		}
@@ -217,5 +217,186 @@ func TestReviewBlankContextWithInheritedConfig(t *testing.T) {
 	if len(r.Files) != 1 || !reflect.DeepEqual(r.Files[0].ChangedLines, []LineRange{{3, 3}}) ||
 		!reflect.DeepEqual(r.Files[0].HunkLines, []LineRange{{1, 4}}) {
 		t.Fatalf("wrong ranges with inherited diff.suppressBlankEmpty: %+v", r.Files)
+	}
+}
+
+// The list of commits blame passes over comes from the merge base, whatever
+// the change under review does to the file.
+func TestReviewBlameUsesMergeBaseIgnoreRevs(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), "add", map[string]string{"a.md": "# A\n\ntext\n"})
+	repo.Commit(time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC), "reformat", map[string]string{"a.md": "# A\n\n  text\n"})
+	reformat := strings.TrimSpace(string(lastModifiedTestGit(t, repo.Dir, nil, "rev-parse", "HEAD")))
+	lastModifiedTestGit(t, repo.Dir, nil, "branch", "-M", "trunk")
+
+	textYear := func(dir string) int {
+		t.Helper()
+		lines, err := GetReviewBlameInfo(filepath.Join(dir, "a.md"))
+		if err != nil || len(lines) != 3 {
+			t.Fatalf("review blame: %v, %v", lines, err)
+		}
+		return lines[2].Timestamp.UTC().Year()
+	}
+	head := map[string]func(){
+		"malformed": func() { repo.Write(IgnoreRevsFile, "not a hash\n") },
+		"listed":    func() { repo.Write(IgnoreRevsFile, reformat+"\n") },
+		"deleted":   func() { _ = os.Remove(repo.Path(IgnoreRevsFile)) },
+		"directory": func() { _ = os.Remove(repo.Path(IgnoreRevsFile)); repo.Write(IgnoreRevsFile+"/x", "x\n") },
+		"untouched": func() {},
+	}
+	for _, base := range []string{"", reformat + "\n"} {
+		lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "trunk")
+		if base != "" {
+			repo.Commit(time.Now(), "list the reformat", map[string]string{IgnoreRevsFile: base})
+		}
+		// What this Git does with the merge base's own file.
+		scan, err := GetBlameInfo(repo.Path("a.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := scan[2].Timestamp.UTC().Year()
+		for name, change := range head {
+			lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "change", "trunk")
+			change()
+			repo.Commit(time.Now(), name, map[string]string{"b.md": name + "\n"})
+			r, err := PrepareReview(repo.Dir, "trunk", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := r.PrepareBefore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, was := textYear(r.Root), textYear(before.Root); got != want || was != want {
+				t.Errorf("%s with base %q: text dated %d, %d before, want %d", name, base, got, was, want)
+			}
+			before.Close()
+			r.Close()
+			lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "trunk")
+		}
+	}
+	// A list Git cannot parse counts as empty, so its repair can be reviewed.
+	lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "broken", "trunk~1")
+	repo.Commit(time.Now(), "break the list", map[string]string{IgnoreRevsFile: "not a hash\n"})
+	for _, name := range []string{"listed", "deleted", "untouched"} {
+		lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "change", "broken")
+		head[name]()
+		repo.Commit(time.Now(), name, map[string]string{"b.md": name + "\n"})
+		r, err := PrepareReview(repo.Dir, "broken", "HEAD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := r.PrepareBefore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, was := textYear(r.Root), textYear(before.Root); got != 2021 || was != 2021 || !r.IgnoreRevsUnusable {
+			t.Errorf("broken base, %s: text dated %d, %d before, unusable %v", name, got, was, r.IgnoreRevsUnusable)
+		}
+		before.Close()
+		r.Close()
+	}
+	// A configuration naming the file must not fail when the change adds it.
+	lastModifiedTestGit(t, repo.Dir, nil, "checkout", "-q", "-B", "change", "trunk~1")
+	repo.Commit(time.Now(), "add the list", map[string]string{IgnoreRevsFile: "not a hash\n"})
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "blame.ignoreRevsFile")
+	t.Setenv("GIT_CONFIG_VALUE_0", IgnoreRevsFile)
+	r, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	before, err := r.PrepareBefore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer before.Close()
+	if got, was := textYear(r.Root), textYear(before.Root); got != 2021 || was != 2021 {
+		t.Errorf("configured list: text dated %d, %d before, want 2021", got, was)
+	}
+	// The checkout's own configuration counts too, which Git before 2.98 needs.
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	lastModifiedTestGit(t, repo.Dir, nil, "config", "blame.ignoreRevsFile", IgnoreRevsFile)
+	repo.Commit(time.Now(), "list the reformat", map[string]string{IgnoreRevsFile: reformat + "\n"})
+	repo.Commit(time.Now(), "unlist it", map[string]string{IgnoreRevsFile: "\n"})
+	// A file GIT_CONFIG names is neither read for it nor written.
+	const others = "[blame]\n\tignoreRevsFile = a ; mine\n\tignoreRevsFile = b\n"
+	other := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(other, []byte(others), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG", other)
+	named, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer named.Close()
+	if got, err := os.ReadFile(other); err != nil || string(got) != others {
+		t.Errorf("GIT_CONFIG file now %q, %v", got, err)
+	}
+	if out, err := named.git(nil, "config", "--local", "blame.ignoreRevsFile"); err != nil || strings.TrimSpace(string(out)) != IgnoreRevsFile {
+		t.Errorf("snapshot names %q, %v", out, err)
+	}
+	if got := textYear(named.Root); got != 2020 {
+		t.Errorf("list named by the checkout: text dated %d, want 2020", got)
+	}
+	// Nor when it is a symlink, which a snapshot leaves out.
+	if err := os.Remove(repo.Path(IgnoreRevsFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("listed", repo.Path(IgnoreRevsFile)); err != nil {
+		t.Skip(err)
+	}
+	repo.Commit(time.Now(), "link the list", map[string]string{"listed": reformat + "\n"})
+	repo.Commit(time.Now(), "change", map[string]string{"b.md": "linked\n"})
+	linked, err := PrepareReview(repo.Dir, "HEAD^", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer linked.Close()
+	if got := textYear(linked.Root); got != 2021 || !linked.IgnoreRevsUnusable {
+		t.Errorf("linked list: text dated %d, unusable %v", got, linked.IgnoreRevsUnusable)
+	}
+}
+
+func TestValidIgnoreRevs(t *testing.T) {
+	const oid = "8eee4b4203e554735a9df8e0c908e072df7d9e9e"
+	for list, want := range map[string]bool{
+		"": true, "\n\n": true, "# only a comment": true, oid: true, oid + "\r\n": true,
+		"\t" + strings.ToUpper(oid) + "  # why\n" + oid + "\n": true,
+		"not a hash\n": false, oid[:12] + "\n": false, oid + " x\n": false, "\f" + oid: false, "# a\x00\n": false,
+		oid + "\n" + oid + oid[:24] + "\n": false,
+	} {
+		if got := validIgnoreRevs([]byte(list), len(oid)); got != want {
+			t.Errorf("%q: %v, want %v", list, got, want)
+		}
+	}
+}
+
+// A partial clone holds the files of its checkout only. The merge base's list
+// comes from the clone's remote, and a review survives not getting it.
+func TestReviewIgnoreRevsInPartialClone(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(day(1), "add", map[string]string{"a.md": "# A\n", IgnoreRevsFile: "# none yet\n"})
+	repo.Commit(day(2), "extend the list", map[string]string{"b.md": "# B\n", IgnoreRevsFile: "# still none\n"})
+	lastModifiedTestGit(t, repo.Dir, nil, "config", "uploadpack.allowFilter", "true")
+	lastModifiedTestGit(t, repo.Dir, nil, "config", "uploadpack.allowAnySHA1InWant", "true")
+	clone := filepath.Join(t.TempDir(), "clone")
+	lastModifiedTestGit(t, repo.Dir, nil, "clone", "-q", "--filter=blob:none", "file://"+filepath.ToSlash(repo.Dir), clone)
+	for _, offline := range []bool{true, false} { // the second review fetches the file
+		if offline {
+			t.Setenv("GIT_NO_LAZY_FETCH", "1")
+		} else {
+			t.Setenv("GIT_NO_LAZY_FETCH", "0")
+		}
+		r, err := PrepareReview(clone, "HEAD^", "HEAD")
+		if err != nil {
+			t.Fatalf("offline %v: %v", offline, err)
+		}
+		if r.IgnoreRevsUnusable != offline {
+			t.Errorf("offline %v: unusable %v", offline, r.IgnoreRevsUnusable)
+		}
+		r.Close()
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -238,6 +239,7 @@ func findDependencies(content string, startLine int, rp *ReusablePatterns, readF
 // RemovedPaths indexes old paths once for all pages in the pinned tree.
 // Its keys are absolute candidates. Only repository-relative values leave the parser.
 type RemovedPaths struct {
+	repo    string // the review root the paths lie in
 	paths   map[string]string
 	layouts []string
 	legacy  legacyPaths
@@ -245,8 +247,8 @@ type RemovedPaths struct {
 
 // NewRemovedPaths preserves the lookup order even when a whole directory
 // disappeared. A sorted theme list also handles a deleted theme's last file.
-func NewRemovedPaths(paths map[string]string, root, dir string, extensions []string) *RemovedPaths {
-	r := &RemovedPaths{paths: paths, legacy: make(legacyPaths)}
+func NewRemovedPaths(repo string, paths map[string]string, root, dir string, extensions []string) *RemovedPaths {
+	r := &RemovedPaths{repo: repo, paths: paths, legacy: make(legacyPaths)}
 	themes := filepath.Join(root, "themes")
 	var names, legacy []string
 	for path := range paths {
@@ -284,37 +286,138 @@ func (r *RemovedPaths) lookup(path string) string {
 	return r.paths[path]
 }
 
+// removed returns the old Git path at candidate when it lies inside base.
+func (rp *ReusablePatterns) removed(base, candidate string) string {
+	if old := rp.removedPaths.lookup(candidate); old != "" && relWithin(base, candidate) {
+		return old
+	}
+	return ""
+}
+
+// firstRemoved returns the first candidate that is a removed path inside the
+// project root.
+func (rp *ReusablePatterns) firstRemoved(candidates iter.Seq[string]) string {
+	for candidate := range candidates {
+		if old := rp.removed(rp.root, candidate); old != "" {
+			return old
+		}
+	}
+	return ""
+}
+
+// RemovedImport is an import declaration naming a removed path.
+type RemovedImport struct {
+	Path         string // repository-relative
+	Line, Column int    // of the module specifier, one-based; Column counts bytes
+}
+
+// RemovedImports returns the page's imports of paths the review removed, in
+// source order. Unlike a missing dependency, such an import needs no use of
+// the name it binds and may name a file of any kind, such as a component:
+// either way the page does not build without the file. Only a pinned review
+// under an import map knows removed paths.
+func (rp *ReusablePatterns) RemovedImports(source string) []RemovedImport {
+	if !rp.importMap || rp.removedPaths == nil || len(rp.removedPaths.paths) == 0 {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Clean(source))
+	if err != nil {
+		return nil
+	}
+	src := strings.ReplaceAll(string(data), "\r\n", "\n")
+	var out []RemovedImport
+	for _, d := range importDeclarations(src) {
+		if d.tentative {
+			continue // MDX binds nothing there, so the page may build
+		}
+		old := rp.removedImport(d.specifier, source)
+		if old == "" {
+			continue
+		}
+		before := src[:d.specifierAt]
+		start := strings.LastIndex(before, "\n") + 1
+		if start == 0 {
+			start = len(byteOrderMark(src)) // no part of the first line's text
+		}
+		out = append(out, RemovedImport{Path: old, Line: 1 + strings.Count(before, "\n"), Column: d.specifierAt - start + 1})
+	}
+	return out
+}
+
+// removedImport returns the removed path an import specifier names, or "".
+// Files are tried in a bundler's order, so an import that another file still
+// satisfies is not reported: code files first, then, for a specifier that can
+// name content, content files. Outside the project root, only a specifier that
+// names one of Git's old paths has the files beside that path looked at.
+func (rp *ReusablePatterns) removedImport(ref, source string) string {
+	ref = rp.moduleName(ref, source)
+	if isBareModuleSpecifier(ref) {
+		return ""
+	}
+	code, content := rp.importFiles(ref, source)
+	oldCode, oldContent := rp.removedAmong(code), rp.removedAmong(content)
+	if oldCode == "" && oldContent == "" || rp.fileExists(rp.removedPaths.repo, code) {
+		return ""
+	}
+	if oldCode != "" {
+		return oldCode
+	}
+	if rp.fileExists(rp.removedPaths.repo, content) {
+		return ""
+	}
+	return oldContent
+}
+
+// importFiles returns the code files and the content files a normalized
+// specifier can name. One without an extension that leaves the project root
+// names no content (see resolveImportPath).
+func (rp *ReusablePatterns) importFiles(ref, source string) (code, content []string) {
+	importable, extensionless := isImportableContent(ref), filepath.Ext(ref) == ""
+	if !importable || extensionless {
+		code = rp.codeCandidates(ref, source)
+	}
+	if importable && !(extensionless && rp.leavesRoot(rp.namedImportPath(ref, source))) {
+		content = rp.importCandidates(ref, source)
+	}
+	return code, content
+}
+
+// removedAmong returns the first of the paths that Git had before the change
+// and has no more. It opens nothing, so a path may lie anywhere.
+func (rp *ReusablePatterns) removedAmong(paths []string) string {
+	for _, path := range paths {
+		if old := rp.removedPaths.lookup(path); old != "" {
+			return old
+		}
+	}
+	return ""
+}
+
 // missingPath follows resolver precedence when several possible targets
 // disappeared together. Only consider old Git paths, without opening them.
 func (rp *ReusablePatterns) missingPath(ref, source string) string {
-	match := func(base, candidate string) string {
-		if old := rp.removedPaths.lookup(candidate); old != "" && relWithin(base, candidate) {
-			return old
-		}
-		return ""
-	}
-	imported := false
 	if rp.importMap && !rp.fromIncludePattern(ref) {
 		if target, ok := rp.importsFor(source)[ref]; ok {
-			ref = target.missingRef
-			imported = true
-		}
-	}
-	if imported || rp.resolver == config.ResolverPath || rp.capabilities.PathCapturesOnly {
-		for candidate := range rp.directCandidates(ref, source) {
-			if old := match(rp.root, candidate); old != "" {
+			// A removed component is RemovedImports' alone.
+			if old := rp.removedImport(target.missingRef, source); isImportableContent(old) {
 				return old
 			}
+			return ""
 		}
 	}
-	if imported || rp.capabilities.PathCapturesOnly {
+	if rp.resolver == config.ResolverPath || rp.capabilities.PathCapturesOnly {
+		if old := rp.firstRemoved(rp.directCandidates(ref, source)); old != "" {
+			return old
+		}
+	}
+	if rp.capabilities.PathCapturesOnly {
 		return ""
 	}
 	name := normalizeReusableName(ref)
 	if rp.reusablesDir != "" {
 		for _, stem := range []string{name, filepath.Join(name, "index")} {
 			for _, ext := range rp.extensions {
-				if old := match(rp.reusablesDir, filepath.Join(rp.reusablesDir, stem+ext)); old != "" {
+				if old := rp.removed(rp.reusablesDir, filepath.Join(rp.reusablesDir, stem+ext)); old != "" {
 					return old
 				}
 			}
@@ -323,7 +426,7 @@ func (rp *ReusablePatterns) missingPath(ref, source string) string {
 	if rp.resolver == config.ResolverHugo && rp.root != "" {
 		for _, layouts := range rp.removedPaths.layouts {
 			for _, candidate := range shortcodeCandidates(layouts, name) {
-				if old := match(rp.root, candidate); old != "" {
+				if old := rp.removed(rp.root, candidate); old != "" {
 					return old
 				}
 			}
@@ -368,7 +471,7 @@ func ResolveDependency(d Dependency, source string, rp *ReusablePatterns) Depend
 			rp.noteSupportIssue("reusable_support_missing", "supporting file")
 			continue
 		}
-		fi, _ := rp.cache.FileLastModified(target)
+		fi, _ := rp.cache.ContentLastModified(target)
 		d.Files = append(d.Files, DependencyFile{Path: path, Info: fi, Fingerprint: Fingerprint(string(data))})
 	}
 	d.Issues = append([]SupportIssue{}, rp.supportIssues...)

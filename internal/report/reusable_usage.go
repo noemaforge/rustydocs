@@ -27,6 +27,7 @@ type DependencyIndex struct {
 
 	rootRepository string
 	missing        map[string][]ReusableConsumer
+	missingImports map[string][]ReusableImport
 }
 
 // MarkOmittedTreeEntries records entries within the configured content scope
@@ -63,6 +64,15 @@ type ReusableConsumer struct {
 	References   []ReferenceLocation `json:"references"`
 }
 
+// ReusableImport groups a page's imports of one missing file. An import
+// belongs to the page: no section covers it.
+type ReusableImport struct {
+	FileID       string              `json:"file_id"`
+	RepositoryID *string             `json:"repository_id"`
+	Path         string              `json:"path"`
+	References   []ReferenceLocation `json:"references"`
+}
+
 // ReferenceLocation is the captured one-based source line and column.
 type ReferenceLocation struct {
 	Line   int `json:"line"`
@@ -80,6 +90,8 @@ func NewDependencyIndex(scan JSONReport) *DependencyIndex {
 		},
 		Reusables: []ReusableUsage{},
 		missing:   map[string][]ReusableConsumer{},
+
+		missingImports: map[string][]ReusableImport{},
 	}
 	for _, repo := range scan.Repositories {
 		if repo.Path == "." {
@@ -96,6 +108,15 @@ func NewDependencyIndex(scan JSONReport) *DependencyIndex {
 
 	usageByID := map[string]*ReusableUsage{}
 	for _, file := range scan.Files {
+		imports := map[string][]ReferenceLocation{}
+		for _, removed := range file.removedImports {
+			imports[removed.Path] = append(imports[removed.Path], ReferenceLocation{Line: removed.Line, Column: removed.Column})
+		}
+		for path, refs := range imports {
+			index.missingImports[path] = append(index.missingImports[path], ReusableImport{
+				FileID: file.ID, RepositoryID: file.RepositoryID, Path: file.Path, References: refs,
+			})
+		}
 		for _, section := range file.Sections {
 			locations := map[string][]ReferenceLocation{}
 			missing := map[string][]ReferenceLocation{}
@@ -152,6 +173,11 @@ func NewDependencyIndex(scan JSONReport) *DependencyIndex {
 	})
 	for _, consumers := range index.missing {
 		sortConsumers(consumers)
+	}
+	for _, imports := range index.missingImports {
+		slices.SortFunc(imports, func(a, b ReusableImport) int {
+			return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(optionalID(a.RepositoryID), optionalID(b.RepositoryID)))
+		})
 	}
 	index.Coverage.qualify(scan)
 	return index

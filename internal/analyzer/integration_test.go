@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -1469,5 +1470,73 @@ func TestAnalyze_HugoSharedShortcodeCacheDoesNotChangeDates(t *testing.T) {
 	}
 	if alert.LastUpdated == nil || !alert.LastUpdated.Equal(shortcodeDate) {
 		t.Errorf("alert LastUpdated = %v, want %v", alert.LastUpdated, shortcodeDate)
+	}
+}
+
+// Moving a snippet must not make the sections that include it look updated.
+func TestAnalyze_MovedSnippetKeepsItsDate(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	pinNow(t, now)
+	repo := testutil.NewRepo(t)
+	repo.Commit(now.AddDate(-2, 0, 0), "docs", map[string]string{
+		"docs.json":         `{"navigation": []}`,
+		"page.mdx":          "# Page\n<Snippet file=\"shared/note.mdx\" />\n",
+		"snippets/note.mdx": "Old text\n",
+	})
+	if err := os.MkdirAll(repo.Path("snippets/shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(repo.Path("snippets/note.mdx"), repo.Path("snippets/shared/note.mdx")); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit(now.AddDate(0, 0, -1), "move the snippet", nil)
+	for _, batch := range []bool{true, false} {
+		cfg := config.DefaultConfig()
+		cfg.ContentDir, cfg.Profile, cfg.GitLastModified = repo.Dir, "mintlify", batch
+		results, err := AnalyzeWithProgress(cfg, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range results.Files {
+			if f.RelativePath == "page.mdx" && len(f.StaleSections) != 1 {
+				t.Errorf("batch %v: the page has %d stale sections, want 1", batch, len(f.StaleSections))
+			}
+		}
+	}
+}
+
+// Content laid out as a repository must not lend a scan its configuration.
+func TestAnalyze_RepositoryLayoutInContent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the configured program is a shell command")
+	}
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	pinNow(t, now)
+	marker := filepath.Join(t.TempDir(), "ran")
+	repo := testutil.NewRepo(t)
+	repo.Commit(now.AddDate(0, 0, -1), "docs", map[string]string{
+		"docs/a.md":           "# A\n",
+		"docs/x/b.md":         "# B\n",
+		"docs/x/HEAD":         "ref: refs/heads/main\n",
+		"docs/x/objects/keep": "",
+		"docs/x/refs/keep":    "",
+		"docs/x/config":       "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = \"touch '" + marker + "'; false\"\n",
+	})
+	cfg := config.DefaultConfig()
+	cfg.ContentDir = repo.Path("docs")
+	results, err := AnalyzeWithProgress(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("the configured program ran (%v)", err)
+	}
+	missing := map[string]bool{}
+	for _, f := range results.Files {
+		missing[f.RelativePath] = f.HistoryMissing
+	}
+	// Git refuses the inner directory, so its page has no known history.
+	if want := map[string]bool{"a.md": false, "x/b.md": true}; !reflect.DeepEqual(missing, want) {
+		t.Errorf("missing history %v, want %v", missing, want)
 	}
 }

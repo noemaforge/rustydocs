@@ -1,9 +1,11 @@
 package parser
 
 import (
+	"iter"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -24,6 +26,11 @@ var importContentExtensions = map[string]struct{}{
 	".md":  {},
 	".mdx": {},
 }
+
+// moduleExtensions are the extensions a bundler adds to an extensionless
+// specifier, in Vite's order. They only tell a component import apart from a
+// missing content import; the map follows no code file.
+var moduleExtensions = []string{".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json"}
 
 // importTarget is what one import resolved to.
 //
@@ -462,43 +469,199 @@ func inSpans(spans [][2]int, offset int) bool {
 	return i < len(spans) && spans[i][0] <= offset
 }
 
-// resolveImportPath turns one module path into a target. A leading "/" is
-// project-root relative and a "./" or "../" path is relative to the importing
-// page, which is exactly what resolveDirectPath already implements — including
-// the containment check that keeps an import from reaching outside the project
-// root. That reuse is the point: the import map is a symbol-to-path layer over
-// the existing resolver, not a second resolver.
+// resolveImportPath turns one module path into a target. The candidates are
+// importCandidates'; the checks on them, including the containment check that
+// keeps an import from reaching outside the project root, are the path
+// resolver's (firstFile). That reuse is the point: the import map is a
+// symbol-to-path layer over the existing resolver, not a second resolver.
+//
+// An extensionless import that names a code file ("./Setup" beside Setup.jsx)
+// is a component import, skipped like one that spells the extension out. A
+// bundler tries code files alone, so one wins over a content file of the same
+// name, which is still accepted where no code file is.
 func (rp *ReusablePatterns) resolveImportPath(ref, sourceFile string) importTarget {
+	ref = rp.moduleName(ref, sourceFile)
 	if isBareModuleSpecifier(ref) || !isImportableContent(ref) {
 		return importTarget{skipped: true}
 	}
-	resolved, ok := rp.resolveDirectPath(ref, sourceFile)
-	if !ok {
-		return importTarget{named: rp.namedImportPath(ref, sourceFile), missingRef: ref}
+	named := rp.namedImportPath(ref, sourceFile)
+	if filepath.Ext(ref) == "" {
+		// Outside the project nothing is looked at, and only a component can
+		// be there: no bundler adds a content extension.
+		if rp.leavesRoot(named) || rp.fileExists(rp.resolvedRootPath(), rp.codeCandidates(ref, sourceFile)) {
+			return importTarget{skipped: true}
+		}
 	}
-	return importTarget{path: resolved}
+	if resolved, ok := rp.firstFile(rp.inRoot(rp.importCandidates(ref, sourceFile))); ok {
+		return importTarget{path: resolved}
+	}
+	target := importTarget{missingRef: ref}
+	if relWithin(rp.resolvedRootPath(), named) {
+		target.named = named
+	}
+	return target
 }
 
-// namedImportPath returns the absolute path an unresolved content import names,
-// for labelling only — nothing is stat'ed, because the whole point is that the
-// file is not there. The two spellings resolveDirectPath honours for an import
-// are honoured here too: a leading "/" is project-root relative, and "./" or
-// "../" is relative to the importing page. Anything the caller could not place
-// (no root, or a relative import with no known page) yields "", and the report
-// falls back to the raw capture.
-//
-// Escapes are not filtered here: DisplayName already rejects a path that lands
-// outside the project root, and it is the only caller.
-func (rp *ReusablePatterns) namedImportPath(ref, sourceFile string) string {
-	ref = strings.TrimSpace(ref)
+// leavesRoot reports whether an import's path, from namedImportPath, lies
+// outside a known project root.
+func (rp *ReusablePatterns) leavesRoot(named string) bool {
+	return rp.root != "" && named != "" && !relWithin(rp.resolvedRootPath(), named)
+}
+
+// moduleName returns a normalized specifier without what follows "?" or "#",
+// which a bundler reads as an option of the import. A "#" before any "?" may
+// belong to the file's name instead, so the whole specifier is kept when it
+// names a file, present or removed. A content file it names without the
+// extension comes last, since a bundler does not find it. As in removedImport,
+// files outside the project root are looked at only beside a removed one.
+func (rp *ReusablePatterns) moduleName(ref, sourceFile string) string {
+	ref = normalizeSpecifier(ref)
+	at := strings.IndexAny(ref, "?#")
+	if at < 0 || isBareModuleSpecifier(ref) {
+		return ref
+	}
+	name := normalizeSpecifier(ref[:at])
+	if ref[at] == '?' {
+		return name
+	}
+	code, content := rp.importFiles(ref, sourceFile)
+	if filepath.Ext(ref) != "" {
+		code, content = slices.Concat(code, content), nil // the exact name
+	}
+	cut, cutContent := rp.importFiles(name, sourceFile)
+	base := rp.resolvedRootPath()
+	if rp.removedAmong(slices.Concat(code, content, cut, cutContent)) != "" {
+		base = rp.removedPaths.repo
+	}
+	names := func(files []string) bool {
+		return rp.removedAmong(files) != "" || rp.fileExists(base, files)
+	}
+	if names(code) || !names(cut) && names(content) {
+		return ref
+	}
+	return name
+}
+
+// normalizeSpecifier returns a module specifier in slash form. One that names
+// a directory, as a final "." or ".." does, ends in a slash.
+func normalizeSpecifier(ref string) string {
+	ref = filepath.ToSlash(strings.TrimSpace(ref))
+	if last := ref[strings.LastIndex(ref, "/")+1:]; last == "." || last == ".." {
+		ref += "/"
+	}
+	return ref
+}
+
+// importBase returns the directory a normalized specifier starts from, with
+// symlinks resolved, and the rest of the specifier. A leading "/" is
+// project-root relative, and "./" or "../" is relative to the importing page,
+// at its real path: that is where a bundler reads a page reached through a
+// symlink. The directory is "" when it is not known.
+func (rp *ReusablePatterns) importBase(ref, sourceFile string) (dir, rest string) {
 	if rootRel, ok := strings.CutPrefix(ref, "/"); ok {
-		if root := rp.resolvedRootPath(); root != "" && rootRel != "" {
-			return filepath.Join(root, filepath.FromSlash(rootRel))
+		return rp.resolvedRootPath(), rootRel
+	}
+	if sourceFile == "" {
+		return "", ref
+	}
+	page := absClean(sourceFile)
+	if resolved, err := filepath.EvalSymlinks(page); err == nil {
+		page = resolved
+	}
+	return filepath.Dir(page), ref
+}
+
+// inRoot yields the paths, whose directory importBase returned, that lie inside
+// the project root, spelled from rp.root. Nothing is looked at outside it.
+func (rp *ReusablePatterns) inRoot(paths []string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, path := range paths {
+			if rel, ok := relUnder(rp.resolvedRootPath(), path); ok && !yield(filepath.Join(rp.root, rel)) {
+				return
+			}
 		}
+	}
+}
+
+// importCandidates returns the content files a normalized specifier can name,
+// in lookup order, trying the reusable extensions when it carries none. Its
+// base is importBase's and nothing else: the shared directories directPathBases
+// also searches belong to include captures, and falling back to them here would
+// report an import left behind by a move into snippets/ as resolved. A path
+// may lie outside the project root.
+func (rp *ReusablePatterns) importCandidates(ref, sourceFile string) []string {
+	dir, rest := rp.importBase(ref, sourceFile)
+	if dir == "" || rest == "" {
+		return nil
+	}
+	if strings.HasSuffix(rest, "/") {
+		rest += "index"
+	}
+	return rp.pathCandidates(dir, rest, rp.extensions)
+}
+
+// typeScriptSources are the extensions of the files a specifier spelled with a
+// JavaScript extension also names under ImportsTypeScriptSources: TypeScript
+// code imports a module by the name its compiled file would have.
+var typeScriptSources = map[string][]string{
+	".js": {".ts", ".tsx"}, ".jsx": {".tsx", ".ts"}, ".mjs": {".mts"}, ".cjs": {".cts"},
+}
+
+// codeCandidates returns the files a bundler tries for a normalized specifier
+// of anything but content: the exact name when it has an extension, its
+// TypeScript source, the name with each of moduleExtensions added, since
+// "./Button.v2" may be Button.v2.jsx, and a directory's index file. A
+// package.json there may name another file, so it counts as one too. A path may
+// lie outside the project root.
+func (rp *ReusablePatterns) codeCandidates(ref, sourceFile string) []string {
+	dir, rest := rp.importBase(ref, sourceFile)
+	if dir == "" || rest == "" {
+		return nil
+	}
+	name := filepath.Join(dir, filepath.FromSlash(rest))
+	var paths []string
+	if ext := filepath.Ext(rest); ext != "" {
+		paths = append(paths, name)
+		if rp.capabilities.ImportsTypeScriptSources {
+			for _, source := range typeScriptSources[ext] {
+				paths = append(paths, strings.TrimSuffix(name, ext)+source)
+			}
+		}
+	}
+	stems := []string{name, filepath.Join(name, "index")}
+	if strings.HasSuffix(rest, "/") {
+		stems = stems[1:]
+	}
+	for _, stem := range stems {
+		for _, ext := range moduleExtensions {
+			paths = append(paths, stem+ext)
+		}
+	}
+	return append(paths, filepath.Join(name, "package.json"))
+}
+
+// fileExists reports whether one of the paths is a file below base, spelled as
+// the file system spells it. A path outside base is not looked at. The file is
+// not read, so unlike firstFile's it may be a symlink out of the project.
+func (rp *ReusablePatterns) fileExists(base string, paths []string) bool {
+	for _, path := range paths {
+		if !relWithin(base, path) {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && !info.IsDir() && rp.caseExactUnder(base, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// namedImportPath returns the absolute path an import names as it is written,
+// without looking for a file there, or "" when importBase does not know where
+// to start. The path may lie outside the project root.
+func (rp *ReusablePatterns) namedImportPath(ref, sourceFile string) string {
+	dir, rest := rp.importBase(ref, sourceFile)
+	if dir == "" || rest == "" {
 		return ""
 	}
-	if ref == "" || sourceFile == "" {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(sourceFile), filepath.FromSlash(ref))
+	return filepath.Join(dir, filepath.FromSlash(rest))
 }

@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- For deleted and renamed files, `broken_imports` in `review.json` and
+  `--agent-context` lists the pages that still import the old path at the PR
+  head, with the import locations. It includes pages that no longer use the
+  imported name and imports of component files such as `.jsx`, which
+  `broken_consumers` leaves out. `snippet-impact.md` shows them as **Broken
+  imports at head**.
+
+### Changed
+
+- A commit that only moves or renames a snippet no longer counts as an update
+  to it. The snippet keeps the date it had before the move, so moving snippets
+  does not make the sections that use them look fresh. A move made by a merge
+  commit, or in the same commit as an edit to the snippet, still counts.
+- A scan looks up the repository root once per repository instead of once per
+  directory, which removes one Git process for each content directory.
+
+### Fixed
+
+- `rustydocs review` reads `.git-blame-ignore-revs` from the merge base, for the
+  head and for `--compare`. A PR that adds or edits the file no longer changes
+  the age of sections it did not touch, and a malformed file no longer fails the
+  review. If the merge base's own file is malformed or a symlink, the review
+  warns and does without it. With Git older than 2.98, the review reads the file
+  when the checkout's `blame.ignoreRevsFile` names it, as a scan does.
+- A snippet whose name holds pattern characters, such as `[id].mdx`, is dated by
+  its own commits only. The `GIT_GLOB_PATHSPECS` and `GIT_ICASE_PATHSPECS`
+  variables no longer affect a scan or a review.
+- A `textconv` program in the user's Git configuration no longer runs on scanned
+  pages. It could leave sections without a date.
+- An MDX import that starts with `./` or `../` resolves from the importing page
+  only, as it does in the site build. Rustydocs also searched `snippets/` and
+  the project root, so an import left behind when a snippet moved there was
+  reported as working.
+- An import without an extension that names a component, such as `./Setup` for
+  `Setup.jsx`, is no longer reported as unresolved. The component wins over a
+  `Setup.mdx` beside it, as it does in the site build. The same goes for one
+  that leaves the project root, where only a component can be. Escapes in an
+  import path are decoded, and a `?query` or `#fragment` after a file name is
+  ignored. A `#` can still be part of the name.
+- Under the Starlight profile, imports count on `.mdx` pages only. On `.md` and
+  `.mdoc` pages Astro shows them as text, so an import line there belongs to
+  its section and a component tag names no file.
+- `broken_consumers` is null when a symlink or submodule may still supply the old
+  path to the sections naming it: one at that path, above it, or with the same
+  name and another extension. Head coverage is then `partial`. The review used
+  to list the consumers as broken.
+- A page that is a symlink resolves its `./` and `../` imports from its real
+  directory, as the site build does.
+- `imports_changed` in `--agent-context` is true when a rename between `.mdx`
+  and `.md` turns a Starlight page's imports on or off.
+
+### Security
+
+- Every Git command runs with `safe.bareRepository=explicit`, and with hooks
+  and `core.fsmonitor` disabled, so Git does not adopt configuration found in
+  the content being scanned or reviewed. The bare repository setting needs
+  Git 2.38 or later.
+
 ## [0.10.0] - 2026-12-23
 
 ### Added

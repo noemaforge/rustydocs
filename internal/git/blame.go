@@ -39,13 +39,16 @@ type FileInfo struct {
 
 // GetFileLastModified returns the last modification info for a file using git log.
 func GetFileLastModified(filePath string) (*FileInfo, error) {
-	return getFileLastModified(filePath, false)
+	return getFileLastModified(filePath, false, GetGitRootForPath)
 }
 
-func getFileLastModified(filePath string, review bool) (*FileInfo, error) {
+// logFormat prints the fields of a FileInfo, one to a line.
+const logFormat = "--format=%H%n%an%n%ai"
+
+func getFileLastModified(filePath string, review bool, rootFor func(string) (string, error)) (*FileInfo, error) {
 	// Get git root from the file's directory (not the current working directory)
 	// This is important when analyzing files from different repositories
-	gitRoot, err := GetGitRootForPath(filePath)
+	gitRoot, err := rootFor(filePath)
 	if err != nil {
 		// Fall back to file's directory
 		gitRoot = filepath.Dir(filePath)
@@ -71,20 +74,23 @@ func getFileLastModified(filePath string, review bool) (*FileInfo, error) {
 		}
 	}
 
-	const format = "--format=%H%n%an%n%ai"
 	var cmd *exec.Cmd
 	if review {
-		cmd = ReviewCommand(gitRoot, "--literal-pathspecs", "log", "-1", format, "HEAD", "--", filepath.ToSlash(relPath))
+		cmd = Command(gitRoot, "--literal-pathspecs", "log", "-1", logFormat, "HEAD", "--", filepath.ToSlash(relPath))
 	} else {
-		cmd = exec.Command("git", "log", "-1", format, "--", relPath)
-		cmd.Dir = gitRoot
+		cmd = Command(gitRoot, "log", "-1", logFormat, "--", filepath.ToSlash(relPath))
 	}
 
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}
+	return parseLogInfo(filePath, output)
+}
 
+// parseLogInfo reads what git log prints for logFormat: nil when no commit
+// matched.
+func parseLogInfo(filePath string, output []byte) (*FileInfo, error) {
 	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
 	if len(lines) < 3 {
 		return nil, nil
@@ -113,15 +119,14 @@ func getFileLastModified(filePath string, review bool) (*FileInfo, error) {
 
 // GetBlameInfo returns per-line blame information for a file.
 // Uses streaming to handle large files without loading entire output into memory.
+// The lines are the file's own, not those a configured textconv makes of it.
 func GetBlameInfo(filePath string) ([]LineInfo, error) {
-	cmd := exec.Command("git", "blame", "--line-porcelain", filePath)
-	cmd.Dir = filepath.Dir(filePath)
-	return readBlame(cmd)
+	return readBlame(Command(filepath.Dir(filePath), "blame", "--no-textconv", "--line-porcelain", filePath))
 }
 
 // GetReviewBlameInfo reads committed lines from the pinned review tree.
 func GetReviewBlameInfo(filePath string) ([]LineInfo, error) {
-	cmd := ReviewCommand(filepath.Dir(filePath), "blame", "--line-porcelain", "HEAD", "--", "./"+filepath.Base(filePath))
+	cmd := Command(filepath.Dir(filePath), "blame", "--line-porcelain", "HEAD", "--", "./"+filepath.Base(filePath))
 	return readBlame(cmd)
 }
 
@@ -239,13 +244,7 @@ func isCommitHash(s string) bool {
 // for files in different repositories. Use GetGitRootForPath for files.
 func GetGitRoot() (string, error) {
 	gitRootOnce.Do(func() {
-		cmd := exec.Command("git", "rev-parse", "--show-toplevel")
-		output, err := cmd.Output()
-		if err != nil {
-			cachedGitRootErr = err
-			return
-		}
-		cachedGitRoot = strings.TrimSpace(string(output))
+		cachedGitRoot, cachedGitRootErr = askGitRoot("")
 	})
 	return cachedGitRoot, cachedGitRootErr
 }
@@ -258,7 +257,8 @@ var (
 
 // GetGitRootForPath returns the git root for a specific file path.
 // This is important when the file might be in a different repository
-// than the current working directory.
+// than the current working directory. A run that asks about many directories
+// uses FileInfoCache.GitRoot, which needs one Git process per repository.
 func GetGitRootForPath(filePath string) (string, error) {
 	dir := filepath.Dir(filePath)
 	if !filepath.IsAbs(dir) {
@@ -277,14 +277,10 @@ func GetGitRootForPath(filePath string) (string, error) {
 	gitRootCacheMu.RUnlock()
 
 	// Run git rev-parse from the file's directory
-	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
-	cmd.Dir = dir
-	output, err := cmd.Output()
+	root, err := askGitRoot(dir)
 	if err != nil {
 		return "", err
 	}
-
-	root := strings.TrimSpace(string(output))
 
 	// Cache the result
 	gitRootCacheMu.Lock()

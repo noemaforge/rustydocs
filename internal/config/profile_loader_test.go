@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -25,7 +26,7 @@ func TestEmbeddedProfileParity(t *testing.T) {
 		{"markdown", "92be36cef4ad80150fa79a9f82e6ce765d2dc1407df74b7ed67f35ab9f55fe2e"},
 		{"gitbook", "3e364a7dded6c720cb4e01aae59041e97f73bb67aa3c49a0d727949e50a4f581"},
 		{"hugo", "c3201db64109b131f0f1116d1e896bd03a06f1b41be94d25ee4e6b872118810a"},
-		{"mintlify", "04730b285e427d7691aa0261513a24fb409a1755732d51b386201004b8f0f623"},
+		{"mintlify", "e335047f5ec001237a77894602fcf5713f492c5638aea874b683af1b991ae41b"}, // description reworded since
 		{"starlight", "b0c73bdd0b490f56d39fc54fe23ac21beac8d6a02247437f9cf7029beca8cfd5"},
 	}
 	if len(profiles) != len(want)+1 || profiles[len(want)].Name != ProfileDocusaurus {
@@ -36,6 +37,9 @@ func TestEmbeddedProfileParity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Added since; TestBuiltinProfiles_ParserCapabilities pins its value.
+		starlight := profile.Name == ProfileStarlight
+		data = bytes.Replace(data, fmt.Appendf(nil, `"MDXOnlyImports":%t,"ImportsTypeScriptSources":%t,`, starlight, starlight), nil, 1)
 		if profile.Name != want[i].name || fmt.Sprintf("%x", sha256.Sum256(data)) != want[i].fingerprint {
 			t.Errorf("profile[%d] changed from pre-extraction registry: %s", i, data)
 		}

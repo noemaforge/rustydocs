@@ -41,7 +41,7 @@ Check `status` first.
 | Status | Meaning |
 | --- | --- |
 | `reviewed` | Selected pages or snippets changed and the evidence about the change is complete. |
-| `no_documentation_changes` | No changed path was selected as a page and no changed snippet has observed consumers. |
+| `no_documentation_changes` | No changed path was selected as a page and no changed snippet has observed consumers or broken imports. |
 | `incomplete` | Evidence about the change is missing. `coverage.incomplete_reasons` says what is missing. The rest of the document is still valid. |
 | `failed` | The review produced no evidence. Read `error.code`. |
 
@@ -183,6 +183,8 @@ One entry per selected page.
   page changed which declarations MDX reads: deleting the blank line above
   an import makes it paragraph text, and prose or a fence line run into an
   import block, which MDX cannot compile, unbinds every import on the page.
+  So does a rename between `.mdx` and `.md` under Starlight, which reads
+  imports on `.mdx` pages only.
   A changed or removed import line always sets it, even when the edit only
   moves or reformats the declaration; comparing the declarations at the
   merge base and at head adds nothing for such an edit by itself. The
@@ -317,16 +319,26 @@ not touch.
   scanned. Each has `scope`, `status` (`complete`, `partial` or
   `unavailable`), `analyzed_files`, `failed_files`, `unresolved_references`,
   `partial_references` and `limitations`.
-- `snippets`: changed paths with observed consumers. Each has `path`, `status`,
-  optional `old_path`, and `head` and `base` usage, or `null` on a side with no
-  observed consumers. Usage has `page_count`, `section_count` and `consumers`
+- `snippets`: changed paths with observed consumers or broken imports. Each has
+  `path`, `status`, optional `old_path`, and `head` and `base` usage, or `null`
+  on a side with no observed consumers. Usage has `page_count`, `section_count` and `consumers`
   with `path`, `section_id`, `title`, `heading_path`, `start_line` and
   `references` (`line` and byte `column`). Base locations refer to the merge
   base.
 - Each deleted or renamed snippet also has `broken_consumers`, with the same
   fields as `consumers`. These head sections still reference the missing old
   path. An empty array means none were found. Null means the head lookup was
-  unavailable or the change was neither a deletion nor a rename.
+  unavailable, the change was neither a deletion nor a rename, or a reference
+  to the old path was found that a symlink or submodule may still satisfy.
+  Snippet coverage is then partial.
+- It also has `broken_imports`: the head pages whose MDX imports still name the
+  missing old path, each with `path` and `references` (`line` and byte
+  `column` of the module specifier). A page is listed whether or not it uses
+  the imported name, and the file can be of any kind, such as a `.jsx`
+  component. An import that another file still satisfies is not listed. Imports
+  through an alias, a package name, a loader prefix, a static directory such as
+  `public/` or a symlinked directory are not followed.
+  Empty and null mean the same as for `broken_consumers`.
 
 An unused changed file has no row. Incomplete coverage cannot show that a
 snippet has no consumers.
@@ -362,7 +374,7 @@ Codes:
 | `snippet_impact_disabled` | `--snippet-impact=false` and a changed path could be a supporting file. | Snippet impact was disabled and other paths changed. |
 
 A changed path could be a supporting file when a changed snippet has
-observed consumers, or when it is a plausible include target under the
+observed consumers or broken imports, or when it is a plausible include target under the
 resolved profile:
 
 - a path in the configured reusables directory;

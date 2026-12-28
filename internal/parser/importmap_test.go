@@ -562,11 +562,11 @@ func TestBuildImportMap_FencedCodeIsNotAnImport(t *testing.T) {
 func TestBuildImportMap_MDXCommentsAreNotImports(t *testing.T) {
 	ir := newImportRepo(t)
 	page := ir.repo.Write("docs/page.mdx", `{/*
-import Commented from "./snippets/shared.mdx";
-import AlsoCommented from "./snippets/other.mdx";
+import Commented from "../snippets/shared.mdx";
+import AlsoCommented from "../snippets/other.mdx";
 */}
 
-import Real from "./snippets/shared.mdx";
+import Real from "../snippets/shared.mdx";
 
 # Guide
 
@@ -633,7 +633,7 @@ func TestBuildImportMap_FrontmatterDoesNotStartMDXComment(t *testing.T) {
 		{name: "TOML", frontmatter: "+++\ntitle = \"{/*\"\n+++\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			page := ir.repo.Write("docs/frontmatter-"+tc.name+".mdx", tc.frontmatter+`import Real from "./snippets/shared.mdx";
+			page := ir.repo.Write("docs/frontmatter-"+tc.name+".mdx", tc.frontmatter+`import Real from "../snippets/shared.mdx";
 
 # Guide
 
@@ -656,19 +656,19 @@ func TestBuildImportMap_InlineCodeDoesNotStartMDXComment(t *testing.T) {
 	}{
 		{
 			name: "single backtick span",
-			body: "Literal `{/* code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal `{/* code` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 		{
 			name: "multiline multi-backtick span",
-			body: "Literal ``{/* code\nstill code`` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ``{/* code\nstill code`` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 		{
 			name: "four-backtick span",
-			body: "Literal ````{/* code```` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ````{/* code```` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 		{
 			name: "unmatched run leaves JSX comments active",
-			body: "Literal ` unmatched opener.\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal ` unmatched opener.\n{/*\nimport Commented from \"../snippets/other.mdx\";\n*/}\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 	}
 	for i, tc := range tests {
@@ -694,19 +694,19 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 	}{
 		{
 			name: "escaped single ticks leave comment active",
-			body: "Literal \\` opener.\n{/*\nimport Foo from \"./snippets/other.mdx\";\n*/}\n\\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n",
+			body: "Literal \\` opener.\n{/*\nimport Foo from \"../snippets/other.mdx\";\n*/}\n\\` closer.\n\nimport Real from \"../snippets/shared.mdx\";\n",
 		},
 		{
 			name: "even backslashes do not escape delimiter",
-			body: "Literal \\\\`{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\\\`{/* inline code` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n\n{/*\nimport Commented from \"../snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "backslash does not escape closer inside code span",
-			body: "Literal `{/* inline \\` closer.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal `{/* inline \\` closer.\n\nimport Real from \"../snippets/shared.mdx\";\n\n{/*\nimport Commented from \"../snippets/other.mdx\";\n*/}\n",
 		},
 		{
 			name: "escaped multi-run leaves remaining delimiter",
-			body: "Literal \\``{/* inline code` opener.\n\nimport Real from \"./snippets/shared.mdx\";\n\n{/*\nimport Commented from \"./snippets/other.mdx\";\n*/}\n",
+			body: "Literal \\``{/* inline code` opener.\n\nimport Real from \"../snippets/shared.mdx\";\n\n{/*\nimport Commented from \"../snippets/other.mdx\";\n*/}\n",
 		},
 	}
 	for i, tc := range tests {
@@ -729,7 +729,7 @@ func TestBuildImportMap_EscapedBackticksAndJSXComments(t *testing.T) {
 
 func TestBuildImportMap_ImportInsideInlineCodeIsSkipped(t *testing.T) {
 	ir := newImportRepo(t)
-	page := ir.repo.Write("docs/inline-import.mdx", "`{/*\nimport Fake from \"./snippets/other.mdx\";\n*/}`\n\nimport Real from \"./snippets/shared.mdx\";\n\n# Guide\n\n<Fake /><Real />\n")
+	page := ir.repo.Write("docs/inline-import.mdx", "`{/*\nimport Fake from \"../snippets/other.mdx\";\n*/}`\n\nimport Real from \"../snippets/shared.mdx\";\n\n# Guide\n\n<Fake /><Real />\n")
 	m := ir.rp.buildImportMap(page)
 	if _, ok := m["Fake"]; ok {
 		t.Fatalf("inline-code import was bound: %+v", m["Fake"])
@@ -869,4 +869,183 @@ func slicesContains(haystack []string, needle string) bool {
 		}
 	}
 	return false
+}
+
+// An import has one base: the page's directory, or the project root after a
+// leading "/". Only include captures also search the shared directories.
+func TestResolveImportPath_Bases(t *testing.T) {
+	ir := newImportRepo(t)
+	page := ir.page("guides/bases.mdx", "# Bases\n")
+	ir.repo.Write("guides/near.mdx", "near\n")
+	ir.repo.Write("guides/Widget.jsx", "export default 1\n")
+	ir.repo.Write("guides/panel/index.tsx", "export default 1\n")
+	ir.repo.Write("guides/index.mdx", "index\n")
+	ir.repo.Write("guides/c#.mdx", "c\n")
+	ir.repo.Write("guides/d.mdx", "d\n")
+	ir.repo.Write("guides/d#-notes.mdx", "notes\n")
+	ir.repo.Write("guides/d#-card.jsx", "export default 1\n")
+	ir.repo.Write("guides/pack/package.json", "{}\n")
+	ir.repo.Write("index.js", "export default 1\n")
+	ir.repo.Write("guides/both.mdx", "both\n")
+	ir.repo.Write("guides/both.jsx", "export default 1\n")
+	ir.repo.Write("guides/both#-notes.mdx", "notes\n")
+	ir.repo.Write("guides/both#.mdx", "both\n")
+	for _, tc := range []struct {
+		ref     string
+		path    string
+		skipped bool
+	}{
+		{"/snippets/shared.mdx", "snippets/shared.mdx", false},
+		{"./near", "guides/near.mdx", false},
+		{"./shared.mdx", "", false},          // exists only in snippets/
+		{"./snippets/shared.mdx", "", false}, // exists only from the root
+		{"./Widget", "", true},               // a component beside the page
+		{"./panel", "", true},                // a component directory
+		{"./both", "", true},                 // a bundler adds no .mdx
+		{"./both.mdx", "guides/both.mdx", false},
+		{"./deep/..", "guides/index.mdx", false}, // a directory
+		{".", "guides/index.mdx", false},
+		{"..", "", true},       // index.js
+		{"./both/", "", false}, // a directory, not both.mdx
+		{"./both.mdx?v=1#x", "guides/both.mdx", false},
+		{"./none.mdx?v=1", "", false},
+		{"./c#.mdx", "guides/c#.mdx", false},
+		{"./d#-notes", "guides/d#-notes.mdx", false},
+		{"./d#-card", "", true},
+		{"./d#-none", "guides/d.mdx", false},
+		{"./both#-notes", "", true}, // both.jsx, which a bundler finds
+		{"./both#.mdx", "guides/both#.mdx", false},
+		{"./c#.mdx?raw", "", false},         // names ./c, as Vite reads it
+		{"./pack", "", true},                // package.json names the file
+		{"./widget", "", false},             // not that spelling
+		{"../snippets/gone.mdx", "", false}, // names nothing
+		{"/guides/Widget.jsx", "", true},    // any code file is skipped
+		{"../../outside/x.mdx", "", false},  // outside the project
+	} {
+		want := ""
+		if tc.path != "" {
+			want = ir.repo.Path(tc.path)
+		}
+		if got := ir.rp.resolveImportPath(tc.ref, page); got.path != want || got.skipped != tc.skipped {
+			t.Errorf("%s: %+v, want path %q, skipped %v", tc.ref, got, want, tc.skipped)
+		}
+	}
+}
+
+// A Starlight page that is not MDX shows its import lines as text, so its tags
+// name no file, not even one that happens to share the name.
+func TestMDXOnlyImports(t *testing.T) {
+	ir := newImportRepo(t)
+	const body = "import Shared from \"/snippets/shared.mdx\";\n\n<Shared />\n<Card />\n"
+	ir.repo.Commit(ir.otherDate, "card", map[string]string{"snippets/Card.mdx": "Card\n"})
+	for _, tc := range []struct {
+		ext     string
+		only    bool
+		imports int
+		shared  Resolution
+		card    Resolution
+	}{
+		{".md", false, 1, ResolutionResolved, ResolutionResolved},
+		{".mdx", true, 1, ResolutionResolved, ResolutionResolved},
+		{"", true, 1, ResolutionResolved, ResolutionResolved}, // unknown
+		{".md", true, 0, ResolutionSkipped, ResolutionSkipped},
+		{".mdoc", true, 0, ResolutionSkipped, ResolutionSkipped},
+	} {
+		profile, _ := config.LookupProfile(config.ProfileStarlight)
+		profile.ParserCapabilities.MDXOnlyImports = tc.only
+		rp, err := NewReusablePatternsFor(ReusableConfig{
+			Patterns: profile.ReusablePatterns, Extensions: profile.ReusableExtensions, Root: ir.repo.Dir,
+			Resolver: profile.Resolver, Capabilities: profile.ParserCapabilities, ImportMap: profile.ImportMap,
+			FileExtension: tc.ext,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := ir.page("guides/only"+tc.ext, body)
+		if chunks := ParseReviewSections(body, nil, rp); len(chunks) != 1 || len(chunks[0].Dependencies) != 2 {
+			t.Fatalf("%+v: chunks %+v", tc, chunks)
+		}
+		imports := 0
+		if rp.importMap {
+			imports = len(rp.importsFor(page))
+		}
+		_, shared := ResolveReusable("Shared", page, rp)
+		_, card := ResolveReusable("Card", page, rp)
+		if imports != tc.imports || shared != tc.shared || card != tc.card {
+			t.Errorf("%q, MDX only %v: %d imports, Shared %v, Card %v", tc.ext, tc.only, imports, shared, card)
+		}
+	}
+}
+
+// A bundler reads a page reached through a symlink at its real path, so that is
+// where the page's relative imports start.
+func TestResolveImportPath_SymlinkedPage(t *testing.T) {
+	ir := newImportRepo(t)
+	real := ir.page("shared/page.mdx", "# Page\n")
+	ir.repo.Write("shared/near.mdx", "near\n")
+	ir.repo.Write("guides/far.mdx", "far\n")
+	link := ir.repo.Path("guides/link.mdx")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	if got := ir.rp.resolveImportPath("./near.mdx", link); got.path != ir.repo.Path("shared/near.mdx") {
+		t.Errorf("beside the real page: %+v", got)
+	}
+	got := ir.rp.resolveImportPath("./far.mdx", link)
+	if got.path != "" || got.skipped || filepath.Base(filepath.Dir(got.named)) != "shared" {
+		t.Errorf("beside the link: %+v", got)
+	}
+
+	// The real page may even lie outside the project. What is beside the link
+	// is not what it imports.
+	outside := filepath.Join(t.TempDir(), "page.mdx")
+	if err := os.WriteFile(outside, []byte("# Page\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, ir.repo.Path("guides/out-link.mdx")); err != nil {
+		t.Fatal(err)
+	}
+	if got := ir.rp.resolveImportPath("./far.mdx", ir.repo.Path("guides/out-link.mdx")); got.path != "" || got.named != "" || got.skipped {
+		t.Errorf("beside a link out of the project: %+v", got)
+	}
+
+	// A component is a component wherever its link leads.
+	component := filepath.Join(filepath.Dir(outside), "far.jsx")
+	if err := os.WriteFile(component, []byte("export default 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(component, ir.repo.Path("guides/far.jsx")); err != nil {
+		t.Fatal(err)
+	}
+	if got := ir.rp.resolveImportPath("./far", ir.page("guides/plain.mdx", "# Page\n")); !got.skipped {
+		t.Errorf("a linked component: %+v", got)
+	}
+}
+
+// Nothing outside the project root is looked at, so an import that climbs out
+// of it behaves the same whether or not a file is there.
+func TestResolveImportPath_OutsideRoot(t *testing.T) {
+	ir := newImportRepo(t)
+	page := ir.page("guides/out.mdx", "# Out\n")
+	outside := filepath.Join(filepath.Dir(ir.repo.Dir), "outside.mdx")
+	if err := os.WriteFile(outside, []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Seeing this file would keep "#v" in the name, which is no content then.
+	if err := os.WriteFile(outside+"#v", []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"../../outside.mdx", "../../outside", "/../outside.mdx", "../../none.mdx", "../../outside.mdx#v"} {
+		for candidate := range ir.rp.inRoot(ir.rp.importCandidates(ref, page)) {
+			t.Errorf("%s: would look at %s", ref, candidate)
+		}
+		for candidate := range ir.rp.inRoot(ir.rp.codeCandidates(ref, page)) {
+			t.Errorf("%s: would look at code file %s", ref, candidate)
+		}
+		// A bundler adds no content extension, so only a component can build.
+		skipped := filepath.Ext(ref) == ""
+		if got := ir.rp.resolveImportPath(ref, page); got.path != "" || got.named != "" || got.skipped != skipped {
+			t.Errorf("%s: %+v", ref, got)
+		}
+	}
 }

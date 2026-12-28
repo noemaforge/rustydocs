@@ -66,8 +66,10 @@ func TestBuiltinProfiles_ParserCapabilities(t *testing.T) {
 		{
 			ProfileStarlight,
 			ParserCapabilities{
-				SkipFencedCaptures:      true,
-				SkipAliasShapedIncludes: true,
+				SkipFencedCaptures:       true,
+				SkipAliasShapedIncludes:  true,
+				MDXOnlyImports:           true,
+				ImportsTypeScriptSources: true,
 			},
 			`{% partial file="./_footer.mdoc" /%}`,
 		},

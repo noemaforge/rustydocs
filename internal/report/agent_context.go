@@ -240,11 +240,19 @@ type AgentImpactCoverage struct {
 // AgentSnippet is a changed supporting file with consumers on either side.
 type AgentSnippet struct {
 	BrokenConsumers []AgentConsumer    `json:"broken_consumers"`
+	BrokenImports   []AgentImport      `json:"broken_imports"`
 	Path            string             `json:"path"`
 	OldPath         string             `json:"old_path,omitempty"`
 	Status          string             `json:"status"`
 	Head            *AgentSnippetUsage `json:"head"`
 	Base            *AgentSnippetUsage `json:"base"`
+}
+
+// AgentImport is a head page still importing a removed path, with the
+// locations of the imports.
+type AgentImport struct {
+	Path       string              `json:"path"`
+	References []ReferenceLocation `json:"references"`
 }
 
 // AgentSnippetUsage counts distinct consuming pages and sections.
@@ -947,7 +955,7 @@ func agentSnippetImpact(impact *SnippetImpact, skipped string) *AgentSnippetImpa
 		}
 	}
 	for _, s := range impact.Snippets {
-		out.Snippets = append(out.Snippets, AgentSnippet{BrokenConsumers: agentConsumers(s.BrokenConsumers), Path: s.Path, OldPath: s.OldPath, Status: s.Status, Head: agentUsage(s.Head), Base: agentUsage(s.Base)})
+		out.Snippets = append(out.Snippets, AgentSnippet{BrokenConsumers: agentConsumers(s.BrokenConsumers), BrokenImports: agentImports(s.BrokenImports), Path: s.Path, OldPath: s.OldPath, Status: s.Status, Head: agentUsage(s.Head), Base: agentUsage(s.Base)})
 	}
 	return out
 }
@@ -977,6 +985,17 @@ func agentConsumers(consumers []ReusableConsumer) []AgentConsumer {
 			Path: c.Path, SectionID: c.SectionID, Title: c.Title, HeadingPath: nonnil(c.HeadingPath),
 			StartLine: c.StartLine, References: nonnil(c.References),
 		})
+	}
+	return out
+}
+
+func agentImports(imports []ReusableImport) []AgentImport {
+	if imports == nil {
+		return nil
+	}
+	out := make([]AgentImport, 0, len(imports))
+	for _, page := range imports {
+		out = append(out, AgentImport{Path: page.Path, References: nonnil(page.References)})
 	}
 	return out
 }

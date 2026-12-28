@@ -89,6 +89,9 @@ type FileAnalysis struct {
 	HistoryMissing bool
 	AnalysisStatus string
 	Diagnostics    []Diagnostic
+	// RemovedImports are the page's imports of paths a review removed, found
+	// only by AnalyzeReviewDependencies.
+	RemovedImports []parser.RemovedImport
 }
 
 // IsStale returns true if the file has any stale content.
@@ -408,7 +411,7 @@ func isDefaultExcludedDir(dirPath, name string) bool {
 // does not sit under the root it was attributed to (a symlink out of the tree)
 // falls back to being asked about from the content directory, exactly as
 // before.
-func filterGitIgnored(baseDir string, files []string) (kept []string, dropped int) {
+func filterGitIgnored(cache *git.FileInfoCache, baseDir string, files []string) (kept []string, dropped int) {
 	if len(files) == 0 {
 		return files, 0
 	}
@@ -434,7 +437,7 @@ func filterGitIgnored(baseDir string, files []string) (kept []string, dropped in
 		g.rels = append(g.rels, rel)
 	}
 
-	dirs := resolveDirRoots(files)
+	dirs := resolveDirRoots(cache, files)
 
 	for i, f := range files {
 		info := dirs[filepath.Dir(f)]
@@ -486,18 +489,16 @@ type dirRoot struct{ root, phys string }
 // resolveDirRoots resolves those two facts for every distinct directory the
 // files sit in, concurrently.
 //
-// Concurrently because each root costs a `git rev-parse` subprocess and a docs
+// The run's cache asks Git once per repository. Concurrently because Git's own
+// environment settings can make it ask once per directory instead, and a docs
 // corpus is wide: 552 files spread over 466 directories turned a 6-second run
-// into a 14-second one when they were spawned back to back. Nothing extra is
-// spawned overall — git.GetGitRootForPath's cache is per directory and
-// process-wide, so these are exactly the lookups the blame stage would make
-// later, only made earlier and in parallel.
+// into a 14-second one when those subprocesses were spawned back to back.
 //
 // Each goroutine writes to its own pre-created entry, so the map itself is
 // never written concurrently.
-func resolveDirRoots(files []string) map[string]*dirRoot {
+func resolveDirRoots(cache *git.FileInfoCache, files []string) map[string]*dirRoot {
 	dirs := make(map[string]*dirRoot)
-	// A representative file per directory: GetGitRootForPath takes a file.
+	// A representative file per directory: GitRoot takes a file.
 	samples := make(map[string]string)
 	var order []string
 	for _, f := range files {
@@ -521,7 +522,7 @@ func resolveDirRoots(files []string) map[string]*dirRoot {
 		wg.Go(func() {
 			for d := range ch {
 				info := dirs[d]
-				if root, err := git.GetGitRootForPath(samples[d]); err == nil {
+				if root, err := cache.GitRoot(samples[d]); err == nil {
 					info.root = root
 				}
 				if phys, err := filepath.EvalSymlinks(d); err == nil {
@@ -758,7 +759,7 @@ func analyzeFileMode(filePath string, cfg *config.Config, baseDir string, cache 
 				sections[i].Dependencies[j] = parser.ResolveDependency(dependency, filePath, rp)
 			}
 		}
-		return FileAnalysis{Path: filePath, RelativePath: relativePath, Sections: sections, AnalysisStatus: "analyzed"}, nil
+		return FileAnalysis{Path: filePath, RelativePath: relativePath, Sections: sections, AnalysisStatus: "analyzed", RemovedImports: rp.RemovedImports(filePath)}, nil
 	}
 
 	var diagnostics []Diagnostic
@@ -1014,22 +1015,15 @@ func AnalyzeReviewDependencies(cfg *config.Config, root string, at time.Time, ch
 	// where no old targets need to be matched.
 	removed := make(map[string]string)
 	for _, change := range changes {
-		var old string
-		switch change.Status {
-		case "deleted":
-			old = change.Path
-		case "renamed":
-			old = change.OldPath
-		default:
-			continue
+		if old := change.RemovedPath(); old != "" {
+			removed[filepath.Join(root, filepath.FromSlash(old))] = old
 		}
-		removed[filepath.Join(root, filepath.FromSlash(old))] = old
 	}
 	dir := cfg.Reusables.Dir
 	if dir == "" {
 		dir = cfg.ReusablesDir
 	}
-	index := parser.NewRemovedPaths(removed, cfg.ProjectRoot, dir, cfg.Reusables.Extensions)
+	index := parser.NewRemovedPaths(root, removed, cfg.ProjectRoot, dir, cfg.Reusables.Extensions)
 	return analyzeSelected(cfg, nil, nil, root, at, index)
 }
 
@@ -1234,21 +1228,23 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 	// with an error and is simply not filtered (#69). A review selection
 	// contains only tracked head paths, so ignore rules cannot exclude them.
 	review := selected != nil || dependenciesOnly
-	if !review && !cfg.NoDefaultExcludes {
-		mdFiles, gitIgnored = filterGitIgnored(baseDir, mdFiles)
-	}
-	if selected != nil && len(mdFiles) != len(selected) {
-		return nil, fmt.Errorf("review selected %d Git paths, but found %d files in the head snapshot", len(selected), len(mdFiles))
-	}
 
 	// One git-lookup cache for the whole run, created before the pool starts
 	// and shared by every worker: a shared include is resolved once rather
-	// than once per referencing page (#65).
+	// than once per referencing page (#65), and a repository's root is looked
+	// up once rather than once per directory.
 	fileInfoCache := git.NewFileInfoCache()
 	if review {
 		fileInfoCache = git.NewReviewFileInfoCache(cfg.GitLastModified)
 	} else if cfg.GitLastModified {
 		fileInfoCache = git.NewFileInfoCacheWithLastModified()
+	}
+
+	if !review && !cfg.NoDefaultExcludes {
+		mdFiles, gitIgnored = filterGitIgnored(fileInfoCache, baseDir, mdFiles)
+	}
+	if selected != nil && len(mdFiles) != len(selected) {
+		return nil, fmt.Errorf("review selected %d Git paths, but found %d files in the head snapshot", len(selected), len(mdFiles))
 	}
 
 	// Determine number of workers
@@ -1401,6 +1397,6 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		unresolvedReusables: unresolved,
 		unresolvedRefs:      unresolvedRefs,
 	}
-	results.captureContext(baseDir, review, reviewRoot, !dependenciesOnly)
+	results.captureContext(fileInfoCache, baseDir, review, reviewRoot, !dependenciesOnly)
 	return results, nil
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -15,12 +14,8 @@ import (
 type lastModifiedEntry struct {
 	once  sync.Once
 	files map[string]FileInfo // nil means this repository must use git log
-}
 
-type fileInfoRootEntry struct {
-	once sync.Once
-	root string
-	err  error
+	movesOnce sync.Once // reads the moves of the commits in files
 }
 
 func (c *FileInfoCache) lookupFileLastModified(path string) (*FileInfo, error) {
@@ -29,30 +24,13 @@ func (c *FileInfoCache) lookupFileLastModified(path string) (*FileInfo, error) {
 			return info, nil
 		}
 	}
-	return getFileLastModified(path, c.review)
+	return getFileLastModified(path, c.review, c.GitRoot)
 }
 
-// Select the repository from the original parent before resolving the target,
-// just like GetFileLastModified. Coalesce cold directory-root probes too, so
-// concurrent distinct files in one directory do not spawn duplicate probes.
-func (c *FileInfoCache) rootFor(path string) (string, error) {
-	key := normaliseCachePath(filepath.Dir(path))
-	c.mu.Lock()
-	if c.directories == nil {
-		c.directories = make(map[string]*fileInfoRootEntry)
-	}
-	entry := c.directories[key]
-	if entry == nil {
-		entry = &fileInfoRootEntry{}
-		c.directories[key] = entry
-	}
-	c.mu.Unlock()
-	entry.once.Do(func() { entry.root, entry.err = GetGitRootForPath(path) })
-	return entry.root, entry.err
-}
-
+// batchFileLastModified selects the repository from the original parent before
+// resolving the target, just like GetFileLastModified.
 func (c *FileInfoCache) batchFileLastModified(path string) (*FileInfo, bool) {
-	root, err := c.rootFor(path)
+	root, err := c.GitRoot(path)
 	if err != nil {
 		return nil, false
 	}
@@ -74,12 +52,18 @@ func (c *FileInfoCache) batchFileLastModified(path string) (*FileInfo, bool) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, false
 	}
-	rel = filepath.ToSlash(rel)
-	if strings.ContainsAny(rel, ":*?[") {
-		// The baseline intentionally passes an ordinary Git pathspec, not a
-		// literal path. A filename with magic may select several other files.
+	info, ok := c.batch(root).files[filepath.ToSlash(rel)]
+	if !ok {
+		// An absent HEAD entry could be untracked, deleted then recreated, or
+		// an unusual spelling. Only the baseline can distinguish these cases.
 		return nil, false
 	}
+	info.Path = path
+	return &info, true
+}
+
+// batch returns the repository's batch, loading it on the first call.
+func (c *FileInfoCache) batch(root string) *lastModifiedEntry {
 	c.mu.Lock()
 	if c.repositories == nil {
 		c.repositories = make(map[string]*lastModifiedEntry)
@@ -91,22 +75,14 @@ func (c *FileInfoCache) batchFileLastModified(path string) (*FileInfo, bool) {
 	}
 	c.mu.Unlock()
 	entry.once.Do(func() { entry.files = c.loadLastModified(root) })
-	info, ok := entry.files[rel]
-	if !ok {
-		// An absent HEAD entry could be untracked, deleted then recreated, or
-		// an unusual spelling. Only the baseline can distinguish these cases.
-		return nil, false
-	}
-	info.Path = path
-	return &info, true
+	return entry
 }
 
 func (c *FileInfoCache) gitOutput(root, input string, args ...string) ([]byte, error) {
 	if c.runGit != nil {
 		return c.runGit(root, input, args...)
 	}
-	cmd := exec.Command("git", args...)
-	cmd.Dir = root
+	cmd := Command(root, args...)
 	cmd.Stdin = strings.NewReader(input)
 	return cmd.Output()
 }
@@ -119,16 +95,26 @@ func (c *FileInfoCache) loadLastModified(root string) map[string]FileInfo {
 	if !c.batchHistorySafe(root) {
 		return nil
 	}
-	out, err := c.gitOutput(root, "", "last-modified", "-r", "-z", "HEAD")
+	return c.readLastModified(root, "HEAD")
+}
+
+// readLastModified dates the files of one revision, or only the given paths.
+// The caller has established that a batch answers for the history.
+func (c *FileInfoCache) readLastModified(root, revision string, paths ...string) map[string]FileInfo {
+	args := append([]string{"--literal-pathspecs", "last-modified", "-r", "-z", revision, "--"}, paths...)
+	if len(paths) == 0 {
+		args = []string{"last-modified", "-r", "-z", revision}
+	}
+	out, err := c.gitOutput(root, "", args...)
 	if err != nil {
 		return nil
 	}
-	paths, err := parseLastModified(out)
-	if err != nil || len(paths) == 0 {
+	commits, err := parseLastModified(out)
+	if err != nil || len(commits) == 0 {
 		return nil
 	}
 	unique := make(map[string]bool)
-	for _, oid := range paths {
+	for _, oid := range commits {
 		unique[oid] = true
 	}
 	oids := make([]string, 0, len(unique))
@@ -148,25 +134,14 @@ func (c *FileInfoCache) loadLastModified(root string) map[string]FileInfo {
 	if err != nil {
 		return nil
 	}
-	files := make(map[string]FileInfo, len(paths))
-	for path, oid := range paths {
+	files := make(map[string]FileInfo, len(commits))
+	for path, oid := range commits {
 		files[path] = metadata[oid]
 	}
 	return files
 }
 
 func (c *FileInfoCache) batchHistorySafe(root string) bool {
-	// GIT_CONFIG makes `git config --list` inspect that file, while the
-	// history commands still honor GIT_CONFIG_COUNT and related overrides.
-	// Without inspecting the same effective config, keep the baseline path.
-	if _, set := os.LookupEnv("GIT_CONFIG"); set {
-		return false
-	}
-	for _, name := range []string{"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"} {
-		if _, set := os.LookupEnv(name); set {
-			return false
-		}
-	}
 	// log.showRoot=false, log.follow, and diff settings can change the
 	// baseline's history selection. Conservatively keep all log/diff overrides
 	// on the baseline, including config injected through Git's environment.

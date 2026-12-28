@@ -56,10 +56,25 @@ surviving Hugo shortcode still reads. It has the same shape as `consumers`.
 Locations identify rendered uses, including uses on new or untouched pages.
 The lookup follows resolver precedence when several possible targets disappeared.
 An empty array means the scan found none. A null value means the head lookup
-was unavailable or the change was neither a deletion nor a rename.
+was unavailable, the change was neither a deletion nor a rename, or a reference
+to the old path was found that a symlink or submodule may still satisfy: one at
+that path, above it, or with the same name and another extension. In that last
+case head coverage is `partial`.
 
-The index includes changed paths
-with observed consumers, so an unused changed file produces no impact row.
+`broken_imports` lists the head pages whose MDX imports still name the missing
+path. Each entry has `file_id`, `repository_id`, `path` and `references`, which
+locate the module specifiers. It covers profiles that read MDX imports. A page
+is listed whether or not it uses the imported name, and the missing file can be
+of any kind, such as a `.jsx` component. An import that another file still
+satisfies is not listed. Under the Starlight profile, `./Card.jsx` can name
+`Card.tsx`, as in Vite. Imports through an alias, a package name, a loader
+prefix, a static directory such as `public/` or a symlinked directory are not
+followed, and re-exports (`export … from`) are not listed.
+Empty and null mean the same as for `broken_consumers`.
+
+The index includes changed paths with observed consumers or broken imports,
+including possibly broken ones that are null, so an unused changed file produces
+no impact row.
 An unavailable or incomplete index cannot establish that no consumers exist.
 `omitted_tree_entries` counts symlinks and submodules in scope that the pinned
 review snapshot could not include.
@@ -153,7 +168,8 @@ coverage diagnostics and repository inventory.
   threshold. A date exactly at the cutoff is fresh. The two own fields are
   null when no committed section line supplies a date. The existing
   `age_days`, `is_stale` and `severity` describe the effective date, including
-  its maximum over resolved supporting dates.
+  its maximum over resolved supporting dates. A supporting file is dated by its
+  last commit, passing over commits that only moved or renamed it.
 - `made_fresh_by_reusables` is true when a section with stale own content has
   a fresh effective date supplied by one or more reusables and the available
   evidence supports that attribution. The owning file and all supporting files

@@ -24,9 +24,12 @@ type SnippetImpactEvidence struct {
 }
 
 // ChangedSnippet carries head usage for a current path and merge-base usage
-// for a removed path. An absent side has no observed consumers.
+// for a removed path. An absent side has no observed consumers. For a removed
+// path, BrokenConsumers are the head sections still rendering it and
+// BrokenImports the head pages still importing it, rendered or not.
 type ChangedSnippet struct {
 	BrokenConsumers []ReusableConsumer `json:"broken_consumers"`
+	BrokenImports   []ReusableImport   `json:"broken_imports"`
 	Path            string             `json:"path"`
 	OldPath         string             `json:"old_path,omitempty"`
 	Status          string             `json:"status"`
@@ -36,15 +39,17 @@ type ChangedSnippet struct {
 
 // BuildSnippetImpact joins diff paths against each side's root repository by
 // exact repo-relative path. A path becomes a snippet only through dependency
-// evidence at an applicable revision.
+// evidence at an applicable revision, or through an import left at head.
 func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, headRevision, baseRevision string) *SnippetImpact {
 	impact := &SnippetImpact{
 		Head:     SnippetImpactEvidence{Revision: headRevision, Coverage: impactCoverage(head)},
 		Snippets: []ChangedSnippet{},
 	}
 	headPaths, basePaths := rootUsagePaths(head), rootUsagePaths(base)
+	unknown := false
 	for _, change := range changes {
 		entry := ChangedSnippet{Path: change.Path, OldPath: change.OldPath, Status: change.Status}
+		named := false
 		switch change.Status {
 		case "deleted":
 			entry.Base = basePaths[change.Path]
@@ -54,21 +59,27 @@ func BuildSnippetImpact(changes []git.ReviewFile, head, base *DependencyIndex, h
 		case "added", "modified":
 			entry.Head = headPaths[change.Path]
 		}
-		if change.Status == "deleted" || change.Status == "renamed" {
+		if old := change.RemovedPath(); old != "" {
 			if head != nil && head.rootRepository != "" && head.Coverage.Status != "unavailable" {
-				old := change.Path
-				if change.Status == "renamed" {
-					old = change.OldPath
-				}
 				entry.BrokenConsumers = nonnil(head.missing[old])
+				entry.BrokenImports = nonnil(head.missingImports[old])
+				if change.OldPathUnknown && len(entry.BrokenConsumers)+len(entry.BrokenImports) > 0 {
+					// Something names the path, and may still find it.
+					entry.BrokenConsumers, entry.BrokenImports = nil, nil
+					unknown = true
+					named = true
+				}
 			}
 			if impact.Base == nil {
 				impact.Base = &SnippetImpactEvidence{Revision: baseRevision, Coverage: impactCoverage(base)}
 			}
 		}
-		if entry.Head != nil || entry.Base != nil || len(entry.BrokenConsumers) > 0 {
+		if named || entry.Head != nil || entry.Base != nil || len(entry.BrokenConsumers) > 0 || len(entry.BrokenImports) > 0 {
 			impact.Snippets = append(impact.Snippets, entry)
 		}
+	}
+	if unknown {
+		impact.Head.Coverage.limit("Symbolic links or submodule entries may still supply a removed path, so whether what still names it is broken is not known.")
 	}
 	slices.SortFunc(impact.Snippets, func(a, b ChangedSnippet) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.OldPath, b.OldPath), cmp.Compare(a.Status, b.Status))
@@ -98,6 +109,7 @@ func impactCoverage(index *DependencyIndex) DependencyCoverage {
 		}
 	}
 	coverage := index.Coverage
+	coverage.Limitations = slices.Clone(coverage.Limitations)
 	if index.rootRepository == "" {
 		coverage.Limitations = nonnil(coverage.Limitations)
 		coverage.limit("The root repository could not be identified.")
@@ -148,6 +160,13 @@ func WriteSnippetImpactMarkdown(w io.Writer, impact *SnippetImpact) error {
 				sb.WriteString("**Broken consumers at head** · Still referencing the old path.\n\n")
 				writeConsumers(&sb, snippet.BrokenConsumers)
 			}
+			if len(snippet.BrokenImports) > 0 {
+				sb.WriteString("**Broken imports at head** · Still importing the old path.\n\n| Page | Import locations |\n|---|---|\n")
+				for _, page := range snippet.BrokenImports {
+					fmt.Fprintf(&sb, "| %s | %s |\n", markdownCode(page.Path), locationList(page.References))
+				}
+				sb.WriteString("\n")
+			}
 			writeUsageMarkdown(&sb, "Merge base", snippet.Base, impact.Base.Coverage)
 		}
 	}
@@ -175,13 +194,17 @@ func writeConsumers(sb *strings.Builder, consumers []ReusableConsumer) {
 		if len(consumer.HeadingPath) > 0 {
 			heading = strings.Join(consumer.HeadingPath, " / ")
 		}
-		references := make([]string, 0, len(consumer.References))
-		for _, ref := range consumer.References {
-			references = append(references, fmt.Sprintf("L%d:C%d", ref.Line, ref.Column))
-		}
-		fmt.Fprintf(sb, "| %s | %s | %s |\n", markdownCode(consumer.Path), markdownCode(heading), strings.Join(references, ", "))
+		fmt.Fprintf(sb, "| %s | %s | %s |\n", markdownCode(consumer.Path), markdownCode(heading), locationList(consumer.References))
 	}
 	sb.WriteString("\n")
+}
+
+func locationList(refs []ReferenceLocation) string {
+	locations := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		locations = append(locations, fmt.Sprintf("L%d:C%d", ref.Line, ref.Column))
+	}
+	return strings.Join(locations, ", ")
 }
 
 var markdownCodeEscapes = strings.NewReplacer("\r", "\\r", "\n", "\\n", "\t", "\\t", "|", "\\u007c")

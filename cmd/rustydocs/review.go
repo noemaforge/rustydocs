@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -178,9 +177,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
-	cmd.Dir = cwd
-	raw, err := cmd.Output()
+	raw, err := git.Command(cwd, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return reviewFailed("repository_unavailable", fmt.Errorf("find repository: %w", err))
 	}
@@ -289,6 +286,9 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		}
 	}
 	selection.NoteOmitted(rv.Root, rv.Omitted)
+	if rv.IgnoreRevsUnusable {
+		fmt.Fprintf(stderr, "Warning: unable to use %s from the merge base, so no commit is passed over when dating lines\n", git.IgnoreRevsFile)
+	}
 	rv.Files = filtered
 	if err := rv.PopulateRanges(); err != nil {
 		return err
@@ -419,7 +419,7 @@ func hasGeneratedImpact(dir *os.Root, name string) bool {
 
 func needsBaseDependencies(changes []git.ReviewFile) bool {
 	for _, change := range changes {
-		if change.Status == "deleted" || change.Status == "renamed" {
+		if change.RemovedPath() != "" {
 			return true
 		}
 	}

@@ -121,8 +121,12 @@ section IDs and reference lines. For a deleted or renamed snippet, check
 **Broken consumers at head** first. If two pages used the snippet and the
 PR fixed one, only the page that still uses the old path appears there.
 The merge-base list includes both pages at their original locations.
+**Broken imports at head** lists the pages that still import the old path,
+which breaks the site build even if a page no longer uses the import. It also
+covers component files such as `.jsx`, but not imports through an alias or a
+package name.
 Use the [JSON query](../json/#find-consumers-of-a-snippet) to read
-`broken_consumers` in a workflow.
+`broken_consumers` and `broken_imports` in a workflow.
 
 Check the coverage in each revision before using the list as an inventory of
 all consumers. Unresolved references and failed analyses can hide consumers,

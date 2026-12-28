@@ -99,8 +99,7 @@ func observeLastModified(c *FileInfoCache) (map[string]int, *sync.Mutex) {
 		mu.Lock()
 		counts[args[0]]++
 		mu.Unlock()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = root
+		cmd := Command(root, args...)
 		cmd.Stdin = strings.NewReader(input)
 		return cmd.Output()
 	}
@@ -111,7 +110,7 @@ func observeLastModified(c *FileInfoCache) (map[string]int, *sync.Mutex) {
 // spelling. Git reports forward slashes on Windows; filepath uses backslashes.
 func batchForPath(t testing.TB, c *FileInfoCache, path string) *lastModifiedEntry {
 	t.Helper()
-	root, err := c.rootFor(path)
+	root, err := c.GitRoot(path)
 	if err != nil {
 		t.Fatalf("resolve batch repository: %v", err)
 	}
@@ -126,7 +125,7 @@ func TestFileInfoCache_DefaultDoesNotProbeLastModified(t *testing.T) {
 			return nil, nil
 		}
 		assertLastModifiedBaseline(t, c, repo.Path("snippets/shared.mdx"))
-		if len(c.repositories) != 0 || len(c.directories) != 0 {
+		if len(c.repositories) != 0 {
 			t.Fatal("default cache created accelerator state")
 		}
 	}
@@ -180,6 +179,7 @@ func TestFileInfoCache_LastModifiedLinearHistory(t *testing.T) {
 		"GIT_COMMITTER_DATE=2025-08-09T01:02:03Z",
 	}, "commit", "-q", "-m", "modify rename remove mode")
 	requireLastModified(t, repo.Dir)
+	t.Setenv("GIT_ICASE_PATHSPECS", "1") // affects no command
 	c := NewFileInfoCacheWithLastModified()
 	counts, _ := observeLastModified(c)
 	for rel := range files {
@@ -192,6 +192,9 @@ func TestFileInfoCache_LastModifiedLinearHistory(t *testing.T) {
 	}
 	if entry := batchForPath(t, c, repo.Path("docs/revised.md")); entry == nil || len(entry.files) == 0 {
 		t.Fatal("real Git batch was not enabled")
+	}
+	if _, ok := c.batchFileLastModified(repo.Path("docs/magic[1].md")); !ok {
+		t.Error("the batch did not answer for a name with pattern characters")
 	}
 	info, err := c.FileLastModified(repo.Path("docs/revised.md"))
 	if err != nil || info.LastAuthor != "Different Author" || info.LastModified.Year() != 2024 {
@@ -366,7 +369,7 @@ func TestFileInfoCache_LastModifiedSymlinksAndSubmodule(t *testing.T) {
 
 func TestFileInfoCache_LastModifiedUnsafeHistories(t *testing.T) {
 	lastModifiedTestEnvironment(t)
-	for _, kind := range []string{"merge", "log-root", "log-follow", "diff-config", "replace", "grafts", "shallow", "pathspec-env", "git-config-env"} {
+	for _, kind := range []string{"merge", "log-root", "log-follow", "diff-config", "replace", "grafts", "shallow", "git-config-env"} {
 		t.Run(kind, func(t *testing.T) {
 			repo := newSnippetRepo(t)
 			repo.Commit(commitTime.Add(time.Hour), "second", map[string]string{"other.md": "other\n"})
@@ -396,8 +399,6 @@ func TestFileInfoCache_LastModifiedUnsafeHistories(t *testing.T) {
 					t.Fatal(err)
 				}
 				repo.Dir = resolved
-			case "pathspec-env":
-				t.Setenv("GIT_ICASE_PATHSPECS", "1")
 			case "git-config-env":
 				t.Setenv("GIT_CONFIG", os.DevNull)
 				t.Setenv("GIT_CONFIG_COUNT", "1")

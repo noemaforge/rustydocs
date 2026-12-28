@@ -168,7 +168,7 @@ func agentReview(in agentContextInput) (*git.Review, error) {
 				return nil, err
 			}
 		}
-		if err := setLeadLines(in.review, &f, in.cfg.ResolvedProfile.ImportMap); err != nil {
+		if err := setLeadLines(in.review, &f, in.cfg.ResolvedProfile); err != nil {
 			return nil, err
 		}
 		review.Files = append(review.Files, f)
@@ -189,16 +189,22 @@ func agentReview(in agentContextInput) (*git.Review, error) {
 // sides are both read, since an edit outside the declarations can still
 // change what MDX reads as one (importDeclarationsDiffer); otherwise only
 // the sides the diff changed or removed lines on are.
-func setLeadLines(review *git.Review, f *git.ReviewFile, importMap bool) error {
+func setLeadLines(review *git.Review, f *git.ReviewFile, profile config.Profile) error {
+	hasImports := func(p string) bool {
+		return profile.ImportMap && profile.ParserCapabilities.EvaluatesImports(filepath.Ext(p))
+	}
+	baseImports, headImports := hasImports(cmp.Or(f.OldPath, f.Path)), hasImports(f.Path)
+	importMap := baseImports || headImports
 	bindings := map[string]bool{}
-	changed := len(f.RemovedLines) > 0 || len(f.ChangedLines) > 0
+	// A rename can turn a page's imports on or off without changing a line.
+	changed := len(f.RemovedLines) > 0 || len(f.ChangedLines) > 0 || baseImports != headImports
 	var baseLead, headLead parser.PageLeadInfo
 	if len(f.RemovedLines) > 0 || importMap && changed {
 		base, err := review.BaseContent(f)
 		if err != nil {
 			return err
 		}
-		baseLead = parser.PageLead(string(base), importMap)
+		baseLead = parser.PageLead(string(base), baseImports)
 		if len(f.RemovedLines) > 0 {
 			f.BaseLeadLines = baseLead.Lines
 			f.BaseImportLines = importLines(baseLead, f.RemovedLines, bindings)
@@ -209,7 +215,7 @@ func setLeadLines(review *git.Review, f *git.ReviewFile, importMap bool) error {
 		if err != nil {
 			return err
 		}
-		headLead = parser.PageLead(string(head), importMap)
+		headLead = parser.PageLead(string(head), headImports)
 		if len(f.ChangedLines) > 0 {
 			f.HeadLeadLines = headLead.Lines
 			f.HeadImportLines = importLines(headLead, f.ChangedLines, bindings)

@@ -198,9 +198,15 @@ Review checks the configured content tree for references. It uses the merge base
 to list previous consumers of deleted or renamed snippets. For those changes,
 `broken_consumers` lists only head sections that still reference the missing
 path. It includes newly added pages and leaves out pages the PR fixed.
-Exclusions still apply, and
-unresolved references can make coverage incomplete. Use `--snippet-impact=false`
-to skip this additional scan.
+`broken_imports` lists the head pages that still import the missing path, even
+if they no longer use the imported name. It also covers component files such as
+`.jsx`, but not imports through an alias, a package name or a symlinked
+directory. Exclusions still apply, and unresolved references can make coverage
+incomplete. Use `--snippet-impact=false` to skip this additional scan.
+
+Section ages follow the merge base's `.git-blame-ignore-revs`, so a PR that
+changes that file cannot change them. Git 2.98 and later read the file by
+default. Earlier versions need `blame.ignoreRevsFile` set to its name.
 
 ### Hand a review to an agent
 
@@ -241,9 +247,9 @@ wins.
 | `markdown` | `.md`, `.markdown`         | none                | **off** (plain CommonMark/GFM has no include mechanism) |
 | `gitbook`  | `.md`                      | `.gitbook.yaml` or `SUMMARY.md` | `{% content-ref url="…" %}` and `{% include "…" %}` paths |
 | `docusaurus` | `.md`, `.mdx`            | `docusaurus.config.js` or `docusaurus.config.ts` file | Static Markdown partial imports (`import Foo from './_foo.mdx'` rendered as `<Foo />`), using relative or project-root-relative paths; fenced examples, code/package imports and aliases (including `@site` and `@theme`) are skipped. See [supported subset](docs/docusaurus.md). |
-| `mintlify` | `.md`, `.mdx`              | `docs.json` (current) or `mint.json` (legacy) file whose contents look like a Mintlify config | `<Snippet file="…" />` (either quote style) and MDX imports rendered as `<X />`, resolved as a **path** under `snippets/` / `_snippets/` or the project root; `.jsx`/`.js`/`.css` imports are skipped |
+| `mintlify` | `.md`, `.mdx`              | `docs.json` (current) or `mint.json` (legacy) file whose contents look like a Mintlify config | `<Snippet file="…" />` (either quote style) resolved as a **path** under `snippets/` / `_snippets/` or the project root, and MDX imports rendered as `<X />`, resolved from the project root (`/…`) or the page (`./…`, `../…`); `.jsx`/`.js`/`.css` imports are skipped |
 | `hugo`     | `.md`, `.markdown`, `.mdx` | `layouts/` or `themes/` directory, a `hugo.{toml,yaml,json}` file, or a `config/_default/` Hugo config | Hugo shortcodes + MDX/JSX components, resolved via `layouts/shortcodes` and `themes/*/layouts/shortcodes` |
-| `starlight` | `.md`, `.mdx`, `.mdoc`    | an `astro.config.{mjs,js,ts,mts}` whose contents register the `starlight()` integration (whole-line comments are ignored), or a `package.json` depending on `@astrojs/starlight` | MDX imports (`import X from "./_shared.mdx"`) rendered as `<X />` and Markdoc partials (`{% partial file="./_footer.mdoc" /%}`, captured on `.mdoc` pages — where Markdoc tags render — only), resolved as a **path** within the project root; fenced examples are not captured; `.astro`/`.js` imports, bare package specifiers and tsconfig path aliases (`@/…`), and unimported components — Starlight's built-ins and Markdoc's import-free tags alike — are skipped |
+| `starlight` | `.md`, `.mdx`, `.mdoc`    | an `astro.config.{mjs,js,ts,mts}` whose contents register the `starlight()` integration (whole-line comments are ignored), or a `package.json` depending on `@astrojs/starlight` | MDX imports (`import X from "./_shared.mdx"`) rendered as `<X />` on `.mdx` pages and Markdoc partials (`{% partial file="./_footer.mdoc" /%}`, captured on `.mdoc` pages — where Markdoc tags render — only), resolved as a **path** within the project root; fenced examples are not captured; `.astro`/`.js` imports, bare package specifiers and tsconfig path aliases (`@/…`), and unimported components — Starlight's built-ins and Markdoc's import-free tags alike — are skipped |
 
 **Auto-detection.** When no profile is named, rustydocs walks up from
 `content_dir` one directory at a time looking for the profiles' root markers;
@@ -559,16 +565,17 @@ rustydocs reads the imports at the top of each page — default, named, aliased
 and builds a symbol-to-path map for the whole file before attributing anything,
 because imports sit above the sections that use them. A section's `<X />` then
 folds the imported file's commit date into that section's freshness, exactly as
-a `<Snippet file="…" />` does. Import paths resolve the same way as snippet
-paths: a leading `/` against the project root, `./` and `../` against the
-importing page, with the same containment and symlink checks. Both forms work on
-the same page.
+a `<Snippet file="…" />` does. In an import path, a leading `/` means the
+project root, and `./` and `../` start from the importing page. Unlike a snippet
+path, an import is not looked up under `snippets/`. The containment and symlink
+checks are the same, and both forms work on the same page.
 
 **Only content imports are followed** — `.md` and `.mdx`, plus an extensionless
 path such as `./intro`, which is what a content import looks like in an MDX tree
 and which the resolver's extension fallback tries `.mdx`/`.md` (and `index.*`)
-against. A `.jsx`, `.js` or `.css` import, or a package import
-(`@mintlify/components`), is detected and deliberately **skipped**. This is not an oversight — folding an include's date
+against. A `.jsx`, `.js` or `.css` import, an extensionless import that names
+such a component file, or a package import (`@mintlify/components`), is detected
+and deliberately **skipped**. This is not an oversight — folding an include's date
 in only ever makes a section look *fresher*, so resolving a shared React
 component would mark every page importing it as recently updated the next time
 someone changed its styling, destroying the signal precisely where the tool is
@@ -655,12 +662,10 @@ and `--git-last-modified=false` disables it even when config says true.
 The fast path requires Git's recursive NUL-delimited `last-modified` output
 (available in Git 2.54). Capability and output checks decide eligibility rather
 than the version string. For correctness, merge histories, shallow repositories,
-replacement objects/grafts, and history/pathspec overrides use the fallback.
-Setting `GIT_CONFIG` also disables the fast path: it can redirect configuration
-probes without redirecting history commands.
-Paths absent from HEAD, missing paths, directories and special pathspec spellings
-also use the existing per-file lookup. A failed batch is not retried for every
-file during the same scan. Keep the checkout stable during analysis as usual.
+replacement objects/grafts, and `log.*` or `diff.*` settings use the fallback.
+Paths absent from HEAD, missing paths and directories also use the existing
+per-file lookup. A failed batch is not retried for every file during the same
+scan. Keep the checkout stable during analysis as usual.
 
 Batching is intended for many distinct file/reusable lookups, not repeated hits
 on one already-cached snippet, where initialization can be slower; use the
@@ -735,7 +740,7 @@ The report contains no persisted review state or review-status controls.
 2. **Parses** content to identify sections by headers (`#`, `##`, `###`); content above the first header is analyzed as a leading `(preamble)` section, with `---`/`+++` frontmatter and non-rendered MDX imports skipped; fenced code cannot introduce headings
 3. **Runs** `git blame` concurrently to get per-line modification dates
 4. **Detects** reusable components (Hugo shortcodes, JSX — `hugo` profile; `<Snippet file>` includes — `mintlify` profile) and checks their freshness
-5. **Calculates** section staleness from its most recent committed line, folded with resolved supporting snippet dates
+5. **Calculates** section staleness from its most recent committed line, folded with resolved supporting snippet dates (a commit that only moves a snippet does not count)
 6. **Generates** reports in JSON, Markdown, and HTML
 
 ## GitHub Actions

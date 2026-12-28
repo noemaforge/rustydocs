@@ -121,7 +121,7 @@ func (rp *ReusablePatterns) tracedFileInfoUnder(path, root string) (*git.FileInf
 		}
 		rp.traceRoots[target] = root
 	}
-	return rp.cache.FileLastModified(target)
+	return rp.cache.ContentLastModified(target)
 }
 
 // mostRecentFileUnder collects history within the caller's single resolver scope.

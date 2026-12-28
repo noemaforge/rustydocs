@@ -42,7 +42,9 @@ sections or dependencies. An unused import does not affect freshness.
 
 Supported paths are `./…` and `../…` relative to the importing page, plus `/…`
 relative to the detected or explicit project root. Imports follow `.md` and
-`.mdx` files; extensionless paths try `.mdx`, `.md` and directory `index` files.
+`.mdx` files; extensionless paths try `.mdx`, `.md` and directory `index` files,
+unless a code file such as `.jsx` or `.ts` has that name. Such an import is a
+component and is skipped.
 Relative paths do not fall back to Mintlify's `snippets/` directories. Exact
 path case is required, and paths or symlinks escaping the project root cannot
 contribute freshness. Reports retain the partial's project-relative identity

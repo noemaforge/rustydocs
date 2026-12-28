@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
 	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
@@ -645,7 +646,7 @@ func TestFilterGitIgnored_GroupErrorIsIsolated(t *testing.T) {
 
 	base := repo.Path("docs")
 	files := []string{repo.Path("docs/real.md"), repo.Path("docs/generated.md"), outside}
-	kept, dropped := filterGitIgnored(base, files)
+	kept, dropped := filterGitIgnored(git.NewFileInfoCache(), base, files)
 	if dropped != 1 {
 		t.Fatalf("dropped = %d, want 1", dropped)
 	}
@@ -674,7 +675,7 @@ func TestFilterGitIgnored_PlainRepo(t *testing.T) {
 		repo.Path("docs/sub/also.md"),
 		repo.Path("docs/sub/nested.md"),
 	}
-	kept, dropped := filterGitIgnored(repo.Path("docs"), files)
+	kept, dropped := filterGitIgnored(git.NewFileInfoCache(), repo.Path("docs"), files)
 	if dropped != 2 {
 		t.Fatalf("dropped = %d, want 2", dropped)
 	}
