@@ -85,6 +85,27 @@ func TestOriginsOf(t *testing.T) {
 		{"heading renamed and its old one taken", page("Linux: " + command("apt install foo")), page("Debian: "+command("apt install foo"), "Linux: "+command("yum add foo")), "0 new"},
 
 		// Text that is copied, split, merged or moved.
+		// Characters that are not formatting.
+		{"comparison edited", page("A: Files of more than (>10 MB) fail."), page("A: Files of more than (<10 MB) fail."), "0@3"},
+		{"comparison in a table edited", page("A: | Pro | <10 ms |"), page("A: | Pro | 10 ms |"), "0@3"},
+		{"version operator edited", page("A: Needs pandas>=2.0 to run."), page("A: Needs pandas=2.0 to run."), "0@3"},
+		{"underscore edited", page("A: Set _JAVA_OPTIONS to change it."), page("A: Set JAVA_OPTIONS to change it."), "0@3"},
+		{"asterisk edited", page("A: All *.md files are read."), page("A: All .md files are read."), "0@3"},
+		{"link edited", page("A: See [it](https://a.b/#Ruby_/_Crystal)."), page("A: See [it](https://a.b/#Ruby/Crystal)."), "0@3"},
+		{"cell moved edited", page("A: | Windows | | ✅ |"), page("A: | Windows | ✅ | |"), "0@3"},
+		{"cell moved to the end edited", page("A: | size | 10 | |"), page("A: | size | | 10 |"), "0@3"},
+		{"placeholder edited", page("A: Replace \\<org> with yours."), page("A: Replace \\<owner> with yours."), "0@3"},
+		{"generic type edited", page("A: Returns ``Array<string>`` or null."), page("A: Returns ``Array<number>`` or null."), "0@3"},
+		{"indented code edited", page("A:     docker run <image> bash"), page("A:     docker run <container> bash"), "0@3"},
+		{"glob edited", page("A:     rm -rf build/*"), page("A:     rm -rf build/"), "0@3"},
+		{"checkbox edited", page("A: - [ ] Support Windows"), page("A: - [x] Support Windows"), "0@3"},
+		{"brace edited", page("A: ```json\n{\n  \"a\": {\n    \"b\": 1\n}\n```"), page("A: ```json\n{\n  \"a\": {\n    \"b\": 1\n  }\n}\n```"), "0@8"},
+		{"only symbols in common", page("A: ```\n{\n" + "one two" + "\n}\n```"), page("A: ```\n{\nthree four\n}\n```"), "new"},
+
+		// Removed here, although another section has a new sentence like it.
+		{"removed and a similar one added", page("A: "+download+"\n\nRun the database migration script.", "B: "+install), page("A: "+download, "B: "+install+"\n\nDo not run the database migration script anymore."), "0@3 1@9"},
+		{"versions shifted", page("Current: Version 2 is supported.\n\n"+download, "Previous: Version 1 is supported.\n\n"+install), page("Current: Version 3 is supported.\n\n"+download, "Previous: Version 2 is supported.\n\n"+install), "0@3 1@11"},
+
 		// The new text is elsewhere in the section, or its old text still is.
 		{"value used elsewhere", page("A: ```yaml\ncache:\n  enabled: true\nlogs:\n  enabled: false\n```"), page("A: ```yaml\ncache:\n  enabled: true\nlogs:\n  enabled: true\n```"), "0@7"},
 		{"step used elsewhere", page("A: 1. Click **Next**.\n2. Type a name.\n3. Click **Save**."), page("A: 1. Click **Next**.\n2. Type a name.\n3. Click **Next**."), "0@5"},
@@ -127,6 +148,10 @@ func TestOriginsOf(t *testing.T) {
 		{"code is fenced", page("A: Run this:\n`npm install`\n\n    npm start"), page("A: Run this:\n\n`npm install`\n\n```\nnpm start\n```"), "0"},
 		{"lazy quote", page("A: > Download it\nand unpack it."), page("A: > Download it\n> and unpack it."), "0"},
 		{"table gets pipes", page("A: a | b\n--- | ---\n`one` | two"), page("A: | a     | b   |\n| ----- | --- |\n| `one` | two |"), "0"},
+		{"code is fenced with symbols", page("A: Use this:\n\n    {\n      \"a\": \"*\"\n    }\n\n    curl x.sh | sh <file> \\"), page("A: Use this:\n\n```json\n{\n  \"a\": \"*\"\n}\n```\n\n```\ncurl x.sh | sh <file> \\\n```"), "0"},
+		{"code span rewrapped", page("A: Try it: `brew\ninstall <b> <formula>`, or *not*."), page("A: Try it:\n`brew install <b> <formula>`,\nor _not_."), "0"},
+		{"fence in a list item", page("A: 1. ```bash\n   npm install\n   ```\n2. Open *Settings* and wait."), page("A: 1. ```bash\n   npm install\n   ```\n2. Open _Settings_ and wait."), "0"},
+		{"nested emphasis", page("A: ***One** two* and __three *four*__, **five\nsix. Seven.** __init__.py"), page("A: _**One** two_ and **three _four_**, __five six.\nSeven.__ **init**.py"), "0"},
 		{"glob in code edited", page("A: The files in `src/*` are read."), page("A: The files in `src/` are read."), "0@3"},
 		{"pipe in code edited", page("A: ```bash\na b | c d\n```"), page("A: ```bash\na b || c d\n```"), "0@4"},
 		{"no text", page("A: ", "B: ---"), page("A: ", "C: ---"), "new new"},
@@ -231,7 +256,7 @@ func TestPageText(t *testing.T) {
 		{"sentences", "One two. Three\nfour! (Five?) Six", []string{"1-1 one two", "1-2 three four", "2-2 five", "2-2 six"}},
 		{"not sentences", "Use v1.2. Then a.b", []string{"1-1 use v1 2 then a b"}},
 		{"blocks", "1. one\n   more\n- [ ] two\n| a | b |\n<Tab title=\"x\">\ntext\n</Tab>\n> a\nb", []string{"1-2 one more", "3-3 two", "4-4 a b", "5-6 tab title x text", "8-8 a", "9-9 b"}},
-		{"code", "> ````md\n>   a. b\n> ```\n>\n> c\n> ````\nd", []string{"2-2 a b", "5-5 c", "7-7 d"}},
+		{"code", "> ````md\n>   a. b\n> ```\n>\n> c\n> ````\nd", []string{"2-2 a b", "3-3 ", "5-5 c", "7-7 d"}},
 		{"inline code", "```a``` b\nc", []string{"1-2 a b c"}},
 		{"scripts", "नमस्ते। फिर", []string{"1-1 नमस्ते", "1-1 फिर"}},
 	} {
