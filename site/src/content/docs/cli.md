@@ -85,6 +85,6 @@ Stale sections do not make the CLI fail unless you set a policy with `--fail-on`
 | 1 | An error, or a policy that could not be checked. |
 | 3 | The policy failed. |
 
-A policy cannot be checked when no files were analyzed, a file failed, the clone is shallow, or a page has missing or partial history. Such a scan can look fresher than your documentation is, so it does not pass.
+A policy cannot be checked when no files were analyzed, a file failed, the clone is shallow, a page's own history is missing or partial, or `.git-blame-ignore-revs` cannot be used. Such a scan can look fresher than your documentation is, so it does not pass.
 
 Policies apply to full scans only. Section age alone never fails `rustydocs review`. For your own rules, read the [JSON output](../json/).

@@ -14,6 +14,7 @@ import (
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/config"
+	"github.com/noemaforge/rustydocs/internal/git"
 	"github.com/noemaforge/rustydocs/internal/report"
 )
 
@@ -341,7 +342,7 @@ func runArgs(argv []string, stdout, stderr io.Writer) (err error) {
 		return fmt.Errorf("unable to create output directory: %w", err)
 	}
 
-	mdPath := filepath.Join(outputPath, "stale-docs.md")
+	mdPath := filepath.Join(outputPath, config.MarkdownReportName)
 	htmlPath := filepath.Join(outputPath, "stale-docs.html")
 	jsonPath := filepath.Join(outputPath, "stale-docs.json")
 
@@ -368,12 +369,22 @@ func runArgs(argv []string, stdout, stderr io.Writer) (err error) {
 		return nil
 	}
 	snapshot := report.NewSnapshot(results, cfg)
+	var answer *report.PolicyResult
+	if policy.Enabled() {
+		result := policy.Evaluate(snapshot, results.UnusableIgnoreRevs())
+		answer = &result
+	}
 	if actions != nil {
-		if err := actions.publish(report.GitHubScan(snapshot, policy), stdout); err != nil {
+		// Without a repository there is nothing to link to, and no finding.
+		root, _ := git.GetGitRootForPath(filepath.Join(cfg.ContentDir, "_"))
+		if err := actions.publish(report.GitHubScan(snapshot, answer), root, stdout); err != nil {
 			return err
 		}
 	}
-	return checkPolicy(policy, snapshot)
+	if answer != nil {
+		return policyError(*answer)
+	}
+	return nil
 }
 
 // splitList splits a comma-separated flag value, dropping spaces around the

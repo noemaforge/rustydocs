@@ -73,10 +73,10 @@ Versions after v0.11.0 can show results in GitHub without a script. Add `--githu
 | Finding | Where it appears |
 | --- | --- |
 | An edited section that was stale before the pull request | A warning on its first changed line |
-| A page that still references a deleted or renamed file | An error on the reference |
+| A page that still includes or imports a deleted or renamed file | An error on the include or import. Markdown links are not checked. |
 | Other stale sections on the changed pages | The job summary |
 
-An edit gives the whole section a new date, so it stops counting as stale even if the edit fixed one typo. The warning says how old the section was, so you can check the text around the edit. There is no warning when the pull request changed every line of the section. Annotations never fail the review.
+An edit gives the whole section a new date, so it stops counting as stale even if the edit fixed one typo. The warning says how old the section was, so you can check the text that did not change. A section under a renamed heading is recognized by the lines it kept. A page that the pull request moves into the content directory counts as new and gets no warning. Annotations never fail the review.
 
 A full scan takes the same option and warns about the oldest stale sections. Add `--fail-on` to fail the step. This can replace the last step of the example workflow.
 
@@ -89,7 +89,9 @@ A full scan takes the same option and warns about the oldest stale sections. Add
 
 The step then fails before later steps run, so add `if: always()` to the step that uploads the reports. See [exit statuses](../cli/#automate-a-scan).
 
-GitHub shows at most 10 warnings and 10 errors for each step. The job summary lists up to 50 rows in each table, and the JSON report has everything. Annotations need no token permissions. Paths in them are relative to the repository root, so check the repository out into the default workspace directory.
+GitHub shows at most 10 warnings and 10 errors for each step. The job summary lists up to 50 rows in each table. The JSON report has every stale section of a scan. For a review, add `--compare` to get the ages before the pull request in `comparison.json`.
+
+Annotations need no token permissions. Check out your repository into the default workspace directory so GitHub can match the paths. If your documentation is in a submodule or a second checkout inside it, the annotation has no link and its message names the page.
 
 ### Use separate weekly and pull request selections
 

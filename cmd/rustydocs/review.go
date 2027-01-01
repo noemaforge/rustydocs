@@ -395,7 +395,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		}
 		fmt.Fprintf(notices, "Comparison report generated: %s\n", filepath.Join(cfg.OutputDir, "comparison.json"))
 	}
-	const impactName = "snippet-impact.md"
+	const impactName = config.SnippetImpactName
 	if impact != nil || hasGeneratedImpact(outputRoot, impactName) {
 		if err := writeAtomicOutput(outputRoot, impactName, func(w io.Writer) error {
 			return report.WriteSnippetImpactMarkdown(w, impact)
@@ -418,7 +418,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	}
 	doc := report.BuildAgentContext(evidence)
 	if actions != nil {
-		if err := actions.publish(report.GitHubReview(evidence, doc), notices); err != nil {
+		if err := actions.publish(report.GitHubReview(evidence, doc), repo, notices); err != nil {
 			return reviewFailed("output_failed", err)
 		}
 	}

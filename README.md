@@ -656,8 +656,9 @@ Options:
 | 3 | `--fail-on` or `--max-stale-sections` failed; the reports are written |
 
 A policy cannot be checked when no files were analyzed, a file failed, the
-clone is shallow, or a page has missing or partial history. Such a scan can
-look fresher than the documentation is, so it does not pass.
+clone is shallow, a page's own history is missing or partial, or
+`.git-blame-ignore-revs` cannot be used. Such a scan can look fresher than the
+documentation is, so it does not pass.
 
 ### Git accelerator (enabled by default)
 

@@ -35,15 +35,19 @@ func (p StalenessPolicy) Validate() error {
 
 // PolicyResult is a policy's answer for one scan. Incomplete lists why the
 // scan's evidence cannot support an answer, and then Violations does not
-// decide anything: a shallow clone dates every line to one commit, and a page
-// without history is not stale, so either could pass for a fresh tree.
+// decide anything: a shallow clone dates every line to one commit, a page
+// without history is not stale, and an unusable list of commits to pass over
+// dates lines by the reformatting, so each could pass for a fresh tree. What
+// can only make a page look older, such as a missing supporting file, is not
+// a reason.
 type PolicyResult struct {
 	Incomplete []string
 	Violations []string
 }
 
-// Evaluate applies the policy to a full scan.
-func (p StalenessPolicy) Evaluate(scan JSONReport) PolicyResult {
+// Evaluate applies the policy to a full scan. unusableIgnoreRevs is the scan's
+// analyzer.Results.UnusableIgnoreRevs.
+func (p StalenessPolicy) Evaluate(scan JSONReport, unusableIgnoreRevs []string) PolicyResult {
 	var result PolicyResult
 	if scan.Coverage.AnalyzedFiles == 0 {
 		result.Incomplete = append(result.Incomplete, "no files were analyzed")
@@ -59,9 +63,12 @@ func (p StalenessPolicy) Evaluate(scan JSONReport) PolicyResult {
 			result.Incomplete = append(result.Incomplete, fmt.Sprintf("repository %q is a shallow clone (fetch the full history, with fetch-depth: 0 in GitHub Actions)", repo.Path))
 		}
 	}
+	for _, list := range unusableIgnoreRevs {
+		result.Incomplete = append(result.Incomplete, fmt.Sprintf("%q could not be used", list))
+	}
 	partial, first := 0, ""
 	for _, f := range scan.Files {
-		if f.HistoryStatus != "available" {
+		if f.HistoryStatus != "available" && !f.historyPartialBySupportOnly {
 			if partial++; first == "" || f.Path < first {
 				first = f.Path
 			}

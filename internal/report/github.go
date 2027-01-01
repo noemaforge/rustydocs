@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/git"
@@ -31,6 +32,13 @@ const (
 )
 
 // GitHubAnnotation is one workflow command that annotates a line.
+//
+// Paths and messages can quote a pull request, so they are escaped. That is
+// not enough for the text on either side of the "::" that ends the
+// properties: the runner looks for it by the rules of a language, which do
+// not see it next to some characters, and then it takes a "##[name]" anywhere
+// in the line for a command. So Title and the first word of Message must be
+// our own text, never quoted text.
 type GitHubAnnotation struct {
 	Level string
 	// Path is relative to the repository root. It is empty for an annotation
@@ -42,13 +50,21 @@ type GitHubAnnotation struct {
 }
 
 var (
-	githubDataEscapes     = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
-	githubPropertyEscapes = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A", ":", "%3A", ",", "%2C")
+	githubDataEscapes     = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A", "##[", "## [")
+	githubPropertyEscapes = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A", ":", "%3A", ",", "%2C", "##[", "## [")
 )
 
-// String renders the workflow command, without a newline. Titles, paths and
-// messages can come from a pull request, so they are escaped the way GitHub's
-// own toolkit does it, which keeps the command on one line.
+// unlinked names the annotation's place in its message. It is for a page that
+// is not in the repository GitHub checked out, where its path would be wrong.
+func (a GitHubAnnotation) unlinked() GitHubAnnotation {
+	if a.Path != "" {
+		a.Message = fmt.Sprintf("In %s:%d: %s", a.Path, a.Line, a.Message)
+		a.Path, a.Line = "", 0
+	}
+	return a
+}
+
+// String renders the workflow command, without a newline.
 func (a GitHubAnnotation) String() string {
 	properties := []string{}
 	if a.Path != "" {
@@ -74,6 +90,16 @@ type GitHubOutput struct {
 	Summary     string
 }
 
+// Unlinked returns the output for a repository that GitHub did not check out.
+func (o GitHubOutput) Unlinked() GitHubOutput {
+	annotations := make([]GitHubAnnotation, len(o.Annotations))
+	for i, a := range o.Annotations {
+		annotations[i] = a.unlinked()
+	}
+	o.Annotations = annotations
+	return o
+}
+
 // WriteAnnotations writes the annotations GitHub will show, one to a line, and
 // returns how many it left out.
 func (o GitHubOutput) WriteAnnotations(w io.Writer) (omitted int, err error) {
@@ -97,10 +123,13 @@ type githubSection struct {
 	line                  int
 	days                  *int
 	lowerBound            bool
-	// located is false when path is not relative to the repository GitHub
-	// checked out, as in a submodule.
+	// located is false when path is not relative to the scan's main
+	// repository, as in a submodule.
 	located bool
 }
+
+// name is the section's heading, for a message.
+func (s githubSection) name() string { return `"` + truncateRunes(s.title, githubTitleRunes) + `"` }
 
 func (s githubSection) age() string {
 	if s.days == nil {
@@ -125,8 +154,8 @@ func oldestFirst(a, b githubSection) int {
 }
 
 // GitHubScan reports a full scan: a warning for each stale section, oldest
-// first, and a summary with the policy's answer when there is a policy.
-func GitHubScan(scan JSONReport, policy StalenessPolicy) GitHubOutput {
+// first, and a summary with the policy's answer, nil when there is no policy.
+func GitHubScan(scan JSONReport, policy *PolicyResult) GitHubOutput {
 	root := ""
 	for _, repo := range scan.Repositories {
 		if repo.Path == "." {
@@ -152,12 +181,11 @@ func GitHubScan(scan JSONReport, policy StalenessPolicy) GitHubOutput {
 	out := GitHubOutput{}
 	for _, s := range stale {
 		annotation := GitHubAnnotation{
-			Level: GitHubWarning, Path: s.path, Line: s.line, Title: "Stale section: " + truncateRunes(s.title, githubTitleRunes),
-			Message: fmt.Sprintf("Last updated %s ago (%s). Check that it is still accurate.", s.age(), s.severity),
+			Level: GitHubWarning, Path: s.path, Line: s.line, Title: "Stale section",
+			Message: fmt.Sprintf("%s was last updated %s ago (%s). Check that it is still accurate.", s.name(), s.age(), s.severity),
 		}
 		if !s.located {
-			annotation.Path = ""
-			annotation.Message = s.path + ": " + annotation.Message
+			annotation = annotation.unlinked()
 		}
 		out.Annotations = append(out.Annotations, annotation)
 	}
@@ -166,18 +194,17 @@ func GitHubScan(scan JSONReport, policy StalenessPolicy) GitHubOutput {
 	fmt.Fprintf(&sb, "### Documentation freshness\n\n%d of %s stale after %s, %d of unknown age, on %s.\n\n",
 		scan.Summary.StaleSections, count(scan.Summary.TotalSections, "section"), count(scan.Config.ThresholdDays, "day"),
 		scan.Summary.UnknownSections, count(scan.Summary.TotalFiles, "page"))
-	if policy.Enabled() {
-		result := policy.Evaluate(scan)
+	if policy != nil {
 		switch {
-		case len(result.Incomplete) > 0:
-			fmt.Fprintf(&sb, "**Policy not checked** · %s\n\n", markdownCode(strings.Join(result.Incomplete, "; ")))
-		case len(result.Violations) > 0:
-			fmt.Fprintf(&sb, "**Policy failed** · %s\n\n", strings.Join(result.Violations, "; "))
+		case len(policy.Incomplete) > 0:
+			fmt.Fprintf(&sb, "**Policy not checked** · %s\n\n", markdownCode(strings.Join(policy.Incomplete, "; ")))
+		case len(policy.Violations) > 0:
+			fmt.Fprintf(&sb, "**Policy failed** · %s\n\n", strings.Join(policy.Violations, "; "))
 		default:
 			sb.WriteString("**Policy passed**\n\n")
 		}
 	}
-	writeGitHubSections(&sb, "Stale sections, oldest first", "Last updated", stale)
+	writeGitHubSections(&sb, "Stale sections, oldest first", "Last updated", stale, githubMoreInReport)
 	out.Summary = sb.String()
 	return out
 }
@@ -185,8 +212,8 @@ func GitHubScan(scan JSONReport, policy StalenessPolicy) GitHubOutput {
 // GitHubReview reports a review. An edited section dates as fresh, so what is
 // worth a warning on the diff is an edited section that was stale before the
 // change: the edit hides how old the rest of its text is. Pages that still
-// name a deleted or renamed file are errors. Stale sections the change left
-// alone are not on the diff and appear only in the summary.
+// name a deleted or renamed file are errors. Stale sections whose text the
+// change left alone appear only in the summary.
 //
 // doc is BuildAgentContext(in), which decides which sections the change touched.
 func GitHubReview(in AgentContextInput, doc AgentContext) GitHubOutput {
@@ -196,27 +223,31 @@ func GitHubReview(in AgentContextInput, doc AgentContext) GitHubOutput {
 		out.Annotations = append(out.Annotations, b.annotation())
 	}
 
-	before := sectionsBefore(in)
+	prior := priorSections(in)
 	changes := map[string]*git.ReviewFile{}
 	for i := range in.Review.Files {
 		changes[in.Review.Files[i].Path] = &in.Review.Files[i]
 	}
-	chunks := headSections(in.Results)
 	edited, others := []githubSection{}, []githubSection{}
 	for _, f := range doc.Files {
 		for _, s := range slices.Concat(f.TouchedSections, f.UntouchedSections) {
 			row := githubSection{path: f.Path, title: s.Title, line: s.StartLine, located: true}
-			old := before[sectionKey{f.Path, s.ID, s.StartLine}]
-			if old != nil && old.IsStale && textEdited(s.Touch) {
-				if rewritten(chunks[sectionPlace{f.Path, s.StartLine}], s.Touch.ChangedLines) {
-					continue
-				}
-				row.line = editedLine(s, changes[f.Path])
-				row.days, row.severity, row.lowerBound = old.AgeDays, old.Level, isTrue(old.AgeIsLowerBound)
-				edited = append(edited, row)
-				continue
+			old, change := prior[sectionKey{f.Path, s.ID, s.StartLine}], ""
+			if old != nil && old.section.IsStale {
+				row.days, row.severity, row.lowerBound = old.section.AgeDays, old.section.Level, isTrue(old.section.AgeIsLowerBound)
+				change = old.change
 			}
-			if age := s.AgeEvidence; age.EffectiveIsStale && age.EffectiveAgeDays != nil {
+			line, onDiff := editedLine(s, changes[f.Path])
+			age := s.AgeEvidence
+			switch {
+			case onDiff && (change == "direct" || change == "both" || change == "unknown"):
+				row.line = line
+				edited = append(edited, row)
+			case change == "unchanged":
+				// A blank line next to the section can date it as fresh, but
+				// its text is as old as it was.
+				others = append(others, row)
+			case age.EffectiveIsStale && age.EffectiveAgeDays != nil:
 				row.days, row.lowerBound = age.EffectiveAgeDays, isTrue(age.AgeIsLowerBound)
 				row.severity = in.Config.GetStalenessClass(*row.days)
 				others = append(others, row)
@@ -227,8 +258,8 @@ func GitHubReview(in AgentContextInput, doc AgentContext) GitHubOutput {
 	slices.SortFunc(others, oldestFirst)
 	for _, s := range edited {
 		out.Annotations = append(out.Annotations, GitHubAnnotation{
-			Level: GitHubWarning, Path: s.path, Line: s.line, Title: "Section was stale: " + truncateRunes(s.title, githubTitleRunes),
-			Message: fmt.Sprintf("Before this change, this section was last updated %s ago. Check that the rest of it is still accurate.", s.age()),
+			Level: GitHubWarning, Path: s.path, Line: s.line, Title: "Edited section was stale",
+			Message: fmt.Sprintf("Before this change, %s was last updated %s ago. Check that its unchanged text is still accurate.", s.name(), s.age()),
 		})
 	}
 
@@ -247,15 +278,18 @@ func GitHubReview(in AgentContextInput, doc AgentContext) GitHubOutput {
 		for _, b := range broken[:min(len(broken), githubSummaryRows)] {
 			fmt.Fprintf(&sb, "| %s | %s | %s |\n", markdownCode(fmt.Sprintf("%s:%d", b.page, b.line)), markdownCode(b.missing), markdownCode(b.renamedTo))
 		}
-		writeOmittedRows(&sb, len(broken))
+		writeOmittedRows(&sb, len(broken), githubMoreInReport)
 	}
-	writeGitHubSections(&sb, "Edited sections that were stale before this change", "Last updated before", edited)
-	writeGitHubSections(&sb, "Other stale sections on the changed pages", "Last updated", others)
+	writeGitHubSections(&sb, "Edited sections that were stale before this change", "Last updated before", edited,
+		"%d more. Run the review with --compare to list them in comparison.json.")
+	writeGitHubSections(&sb, "Other stale sections on the changed pages", "Last updated", others, githubMoreInReport)
 	out.Summary = sb.String()
 	return out
 }
 
-func writeGitHubSections(sb *strings.Builder, heading, age string, sections []githubSection) {
+const githubMoreInReport = "%d more in the JSON report."
+
+func writeGitHubSections(sb *strings.Builder, heading, age string, sections []githubSection, more string) {
 	if len(sections) == 0 {
 		return
 	}
@@ -264,12 +298,12 @@ func writeGitHubSections(sb *strings.Builder, heading, age string, sections []gi
 		fmt.Fprintf(sb, "| %s | %s | %s | %s ago |\n", markdownCode(fmt.Sprintf("%s:%d", s.path, s.line)),
 			markdownCode(truncateRunes(s.title, githubTitleRunes)), s.severity, s.age())
 	}
-	writeOmittedRows(sb, len(sections))
+	writeOmittedRows(sb, len(sections), more)
 }
 
-func writeOmittedRows(sb *strings.Builder, total int) {
-	if more := total - githubSummaryRows; more > 0 {
-		fmt.Fprintf(sb, "\n%d more in the JSON report.\n", more)
+func writeOmittedRows(sb *strings.Builder, total int, more string) {
+	if omitted := total - githubSummaryRows; omitted > 0 {
+		fmt.Fprintf(sb, "\n"+more+"\n", omitted)
 	}
 	sb.WriteString("\n")
 }
@@ -282,55 +316,131 @@ type sectionKey struct {
 	line     int
 }
 
-type sectionPlace struct {
-	path string
-	line int
+// priorSection is a head section's merge-base evidence.
+type priorSection struct {
+	section *JSONSection
+	// change is a ComparisonSection.Change value.
+	change string
 }
 
-// sectionsBefore maps head sections to their merge-base evidence, pairing the
-// sections of a renamed page with those at its old path.
-func sectionsBefore(in AgentContextInput) map[sectionKey]*JSONSection {
-	before := map[sectionKey]*JSONSection{}
+// priorSections maps head sections to their merge-base evidence. The
+// comparison pairs sections by heading, so a section under a new or repeated
+// heading is paired here by the lines it kept.
+func priorSections(in AgentContextInput) map[sectionKey]*priorSection {
+	prior := map[sectionKey]*priorSection{}
 	if in.Comparison == nil {
-		return before
+		return prior
 	}
-	paired := pairRenamedSections(in.Review.Files, in.Comparison.Sections)
-	for i := range in.Comparison.Sections {
-		row := &in.Comparison.Sections[i]
+	rows := in.Comparison.Sections
+	changes := map[string]*git.ReviewFile{}
+	for i := range in.Review.Files {
+		changes[in.Review.Files[i].Path] = &in.Review.Files[i]
+	}
+	unpaired := map[string][]*JSONSection{}
+	paired := pairRenamedSections(in.Review.Files, rows)
+	for i := range rows {
+		if row := &rows[i]; row.Before != nil && row.After == nil && paired[row] == nil {
+			unpaired[row.Before.Path] = append(unpaired[row.Before.Path], &row.Before.Section)
+		}
+	}
+	text := headSections(in.Results)
+	for i := range rows {
+		row := &rows[i]
 		if row.After == nil {
 			continue
 		}
-		old := row.Before
-		if pair := paired[row]; old == nil && pair != nil {
-			old = pair.Before
+		after := &row.After.Section
+		var old *JSONSection
+		if row.Before != nil {
+			old = &row.Before.Section
+		} else if pair := paired[row]; pair != nil {
+			old = &pair.Before.Section
+		} else if change := changes[row.After.Path]; change != nil {
+			basePath := change.Path
+			if change.OldPath != "" {
+				basePath = change.OldPath
+			}
+			old = keptFrom(text[sectionPlace{row.After.Path, after.StartLine}], change, unpaired[basePath])
 		}
 		if old != nil {
-			before[sectionKey{row.After.Path, row.ID, row.After.Section.StartLine}] = &old.Section
+			prior[sectionKey{row.After.Path, row.ID, after.StartLine}] = &priorSection{old, fingerprintChange(old, after)}
 		}
 	}
-	return before
+	return prior
 }
 
-// textEdited reports whether the change edited the section's own text, rather
-// than only an import it uses.
-func textEdited(touch *AgentTouch) bool {
-	return touch != nil && slices.ContainsFunc(touch.By, func(by string) bool { return by != "import_changed" })
+// keptFrom returns the merge-base section that most of the head section's
+// unchanged lines come from, or nil when none of them come from candidates.
+func keptFrom(section parser.Section, change *git.ReviewFile, candidates []*JSONSection) *JSONSection {
+	if len(candidates) == 0 {
+		return nil
+	}
+	kept := make([]int, len(candidates))
+	for _, line := range section.Lines {
+		// A diff can pair blank lines and punctuation of unrelated text.
+		if !strings.ContainsFunc(line.Content, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			continue
+		}
+		base := baseLine(line.LineNumber, change)
+		for i, candidate := range candidates {
+			if base >= candidate.StartLine && base <= candidate.EndLine {
+				kept[i]++
+			}
+		}
+	}
+	best := slices.Index(kept, slices.Max(kept))
+	if kept[best] == 0 {
+		return nil
+	}
+	return candidates[best]
+}
+
+// baseLine returns the merge-base line that an unchanged head line was, or 0
+// for a changed line. The lines a diff leaves alone keep their order.
+func baseLine(line int, change *git.ReviewFile) int {
+	base := line
+	for _, added := range change.ChangedLines {
+		if added.Start > line {
+			break
+		}
+		if added.End >= line {
+			return 0
+		}
+		base -= added.End - added.Start + 1
+	}
+	for _, removed := range change.RemovedLines {
+		if removed.Start > base {
+			break
+		}
+		base += removed.End - removed.Start + 1
+	}
+	return base
 }
 
 // editedLine is a line of the section that the diff shows: its first changed
-// line or, when the edit only removed text, the line before the removal.
-func editedLine(s AgentSection, change *git.ReviewFile) int {
+// line or, when the edit only removed text, the line before the removal. It
+// reports false when the diff shows none, as when a new heading below takes
+// over part of the section.
+func editedLine(s AgentSection, change *git.ReviewFile) (int, bool) {
+	if s.Touch == nil {
+		return s.StartLine, false
+	}
 	if len(s.Touch.ChangedLines) > 0 {
-		return s.Touch.ChangedLines[0].Start
+		return s.Touch.ChangedLines[0].Start, true
 	}
 	if change != nil {
 		for _, anchor := range change.RemovalAnchors {
 			if anchor >= s.StartLine && anchor <= s.EndLine {
-				return anchor
+				return anchor, true
 			}
 		}
 	}
-	return s.StartLine
+	return s.StartLine, slices.Contains(s.Touch.By, "removed_lines")
+}
+
+type sectionPlace struct {
+	path string
+	line int
 }
 
 // headSections maps each head section's place to its parsed text.
@@ -343,23 +453,6 @@ func headSections(results *analyzer.Results) map[sectionPlace]parser.Section {
 		}
 	}
 	return sections
-}
-
-// rewritten reports whether the change touched every line of the section's
-// text, its heading aside, which leaves no old line to check.
-func rewritten(section parser.Section, changed []git.LineRange) bool {
-	if len(section.Lines) == 0 || len(changed) == 0 {
-		return false
-	}
-	for _, line := range section.Lines {
-		if section.IsHeader && line.LineNumber == section.StartLine || strings.TrimSpace(line.Content) == "" {
-			continue
-		}
-		if len(intersectRanges(changed, line.LineNumber, line.LineNumber)) == 0 {
-			return false
-		}
-	}
-	return true
 }
 
 // brokenReference is a head page that still names a deleted or renamed file.

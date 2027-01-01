@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/noemaforge/rustydocs/internal/git"
 	"github.com/noemaforge/rustydocs/internal/report"
 	"github.com/noemaforge/rustydocs/internal/testutil"
 )
@@ -105,8 +107,8 @@ func TestScanGitHubActions(t *testing.T) {
 		t.Fatalf("exit status %d: %v", exitStatus(run.err), run.err)
 	}
 	commands := commandLines(run.stdout)
-	if len(commands) != 2 || !strings.HasPrefix(commands[0], "::warning file=docs/old.md,line=1,title=Stale section%3A Old::Last updated at least 400 days ago") ||
-		commands[1] != "::error title=rustydocs::the staleness policy failed: 1 stale section at severity critical" {
+	if len(commands) != 2 || !strings.HasPrefix(commands[0], `::warning file=docs/old.md,line=1,title=Stale section::"Old" was last updated at least 400 days ago`) ||
+		commands[1] != "::error::rustydocs: the staleness policy failed: 1 stale section at severity critical" {
 		t.Fatalf("commands: %q", commands)
 	}
 	if !strings.Contains(run.summary, "**Policy failed**") || !strings.Contains(run.stdout, "Stale sections: 1") {
@@ -130,10 +132,16 @@ func TestScanGitHubActions(t *testing.T) {
 	}
 }
 
+// wasStale is the annotation of an edited section that was 400 days old.
+func wasStale(file string, line int, title string) string {
+	return fmt.Sprintf("::warning file=%s,line=%d,title=Edited section was stale::Before this change, %q was last updated at least 400 days ago. "+
+		"Check that its unchanged text is still accurate.", file, line, title)
+}
+
 func TestReviewGitHubActions(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
-	page := "Opening\nmore\n\n# Page\n\nintro\n\n## Edited\n\none\ntwo\n\n## Trimmed\n\nkeep\ndrop\n\n## Rewritten\n\nbefore\n\n## Alone\n\nsame\n"
+	page := "Opening\nmore\n\n# Page\n\nintro\n\n## Edited\n\none\ntwo\n\n## Trimmed\n\nkeep\ndrop\n\n## Reworded\n\nbefore\n\n## Alone\n\nsame\n"
 	repo.Commit(time.Now().AddDate(0, 0, -400), "old", map[string]string{
 		"docs/page.md": page, "docs/moved.md": "# Moved\n\none\ntwo\nthree\nfour\nfive\n",
 	})
@@ -150,18 +158,16 @@ func TestReviewGitHubActions(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	const message = "::Before this change, this section was last updated at least 400 days ago. Check that the rest of it is still accurate."
 	want := []string{
-		"::warning file=docs/page.md,line=2,title=Section was stale%3A (preamble)" + message,
-		"::warning file=docs/page.md,line=11,title=Section was stale%3A Edited" + message,
-		"::warning file=docs/page.md,line=15,title=Section was stale%3A Trimmed" + message,
-		"::warning file=docs/target.md,line=4,title=Section was stale%3A Moved" + message,
+		wasStale("docs/page.md", 2, "(preamble)"), wasStale("docs/page.md", 11, "Edited"), wasStale("docs/page.md", 15, "Trimmed"),
+		// A page can keep a paragraph on one line, so a new line is not new text.
+		wasStale("docs/page.md", 19, "Reworded"), wasStale("docs/target.md", 4, "Moved"),
 	}
 	if got := commandLines(run.stdout); !slices.Equal(got, want) {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	edits, others, found := strings.Cut(run.summary, "**Other stale sections on the changed pages**")
-	if !found || !strings.Contains(edits, "Trimmed") || strings.Contains(others, "Trimmed") || !strings.Contains(others, "Alone") || strings.Contains(run.summary, "Rewritten") {
+	if !found || !strings.Contains(edits, "Trimmed") || strings.Contains(others, "Trimmed") || !strings.Contains(others, "Alone") {
 		t.Fatalf("summary:\n%s", run.summary)
 	}
 
@@ -194,8 +200,112 @@ func TestReviewGitHubActions(t *testing.T) {
 	if err := json.Unmarshal([]byte(run.stdout), &doc); err != nil || doc.Error == nil || doc.Error.Code != "revision_unresolved" {
 		t.Fatalf("failure document: %v\n%s", err, run.stdout)
 	}
-	if commands := commandLines(run.stderr); exitStatus(run.err) != 1 || len(commands) != 1 || !strings.HasPrefix(commands[0], "::error title=rustydocs::") {
+	if commands := commandLines(run.stderr); exitStatus(run.err) != 1 || len(commands) != 1 || !strings.HasPrefix(commands[0], "::error::rustydocs: ") {
 		t.Fatalf("failure: %v %q", run.err, commands)
+	}
+}
+
+// Which sections an edit is about, for edits that do not keep the headings.
+func TestReviewGitHubEditedSections(t *testing.T) {
+	const page = "# Page\n\nintro\n\n## Keep\n\nkept text\n\n## Setup\n\none\ntwo\nthree\n\n## Last\n\nend\n"
+	replace := func(pairs ...string) string { return strings.NewReplacer(pairs...).Replace(page) }
+	for _, tt := range []struct {
+		name, head string
+		warnings   []string
+		others     []string
+	}{
+		{"deleted section", replace("## Setup\n\none\ntwo\nthree\n\n", ""), nil, []string{"Page", "Keep", "Last"}},
+		{"deleted last section", replace("\n## Last\n\nend\n", ""), nil, []string{"Page", "Keep", "Setup"}},
+		{"added section", page + "\n## New\n\nfresh\n", nil, []string{"Page", "Keep", "Setup", "Last"}},
+		{"renamed heading", replace("## Setup", "## Installation", "two", "2"), []string{wasStale("docs/p.md", 9, "Installation")}, []string{"Page", "Keep", "Last"}},
+		// Every heading path on the page changes.
+		{"renamed title", replace("# Page", "# The page", "two", "2"),
+			[]string{wasStale("docs/p.md", 1, "The page"), wasStale("docs/p.md", 12, "Setup")}, []string{"Keep", "Last"}},
+		{"split section", replace("two\n", "two\n\n## Second half\n\n"), []string{wasStale("docs/p.md", 13, "Setup")}, []string{"Page", "Keep", "Last"}},
+		// The text moved under the new heading, and no line left in Page is on the diff.
+		{"split off all text", replace("intro\n", "## Intro\n\nintro\n"), nil, []string{"Page", "Keep", "Setup", "Last"}},
+		{"merged section", replace("## Setup\n\n", ""), []string{wasStale("docs/p.md", 8, "Keep")}, []string{"Page", "Last"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := testutil.NewRepo(t)
+			t.Chdir(repo.Dir)
+			repo.Commit(time.Now().AddDate(0, 0, -400), "old", map[string]string{"docs/p.md": page})
+			repo.Commit(time.Now(), "edit", map[string]string{"docs/p.md": tt.head})
+			run := runGitHub(t, "review", "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--github-actions", "--output-dir", t.TempDir())
+			if run.err != nil {
+				t.Fatal(run.err)
+			}
+			if got := commandLines(run.stdout); !slices.Equal(got, tt.warnings) && len(got)+len(tt.warnings) > 0 {
+				t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tt.warnings, "\n"))
+			}
+			_, table, _ := strings.Cut(run.summary, "**Other stale sections on the changed pages**")
+			others := []string{}
+			for _, line := range strings.Split(table, "\n") {
+				if cells := strings.Split(line, "|"); len(cells) > 3 && strings.Contains(cells[1], "docs/") {
+					others = append(others, strings.Trim(cells[2], " `"))
+				}
+			}
+			if !slices.Equal(others, tt.others) {
+				t.Errorf("other stale sections %q, want %q\n%s", others, tt.others, run.summary)
+			}
+		})
+	}
+}
+
+// The edited sections still date as stale when the change itself is old.
+func TestReviewGitHubOldChange(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now().AddDate(0, 0, -400), "old", map[string]string{"docs/p.md": "# Page\n\none\n"})
+	repo.Commit(time.Now().AddDate(0, 0, -200), "edit", map[string]string{"docs/p.md": "# Page\n\ntwo\n"})
+	run := runGitHub(t, "review", "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--github-actions", "--output-dir", t.TempDir())
+	if got := commandLines(run.stdout); run.err != nil || !slices.Equal(got, []string{wasStale("docs/p.md", 3, "Page")}) {
+		t.Fatalf("%v: %q", run.err, got)
+	}
+}
+
+// The path of a page in a submodule or another clone means nothing in the
+// repository GitHub checked out, and can name a different page there.
+func TestGitHubActionsOtherRepository(t *testing.T) {
+	outer, inner := testutil.NewRepo(t), testutil.NewRepo(t)
+	outer.Commit(time.Now(), "outer", map[string]string{"docs/a.md": "# Outer\n"})
+	inner.Commit(time.Now().AddDate(0, 0, -400), "old", map[string]string{"docs/a.md": "# Inner\n\none\ntwo\n"})
+	inner.Commit(time.Now(), "edit", map[string]string{"docs/a.md": "# Inner\n\none\n2\n", "docs/b.md": "# Other\n"})
+	nested := filepath.Join(outer.Dir, "external")
+	if out, err := exec.Command("git", "clone", "-q", inner.Dir, nested).CombinedOutput(); err != nil {
+		t.Skipf("no local clone: %v %s", err, out)
+	}
+	t.Setenv("GITHUB_WORKSPACE", outer.Dir)
+	for _, tt := range []struct {
+		dir, want string
+	}{
+		{nested, `::warning title=Edited section was stale::In docs/a.md:4: Before this change, "Inner"`},
+		{inner.Dir, `::warning file=docs/a.md,line=4,title=Edited section was stale::Before this change, "Inner"`},
+	} {
+		if tt.dir == inner.Dir {
+			t.Setenv("GITHUB_WORKSPACE", inner.Dir)
+		}
+		t.Chdir(tt.dir)
+		run := runGitHub(t, "review", "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--github-actions", "--output-dir", t.TempDir())
+		if got := commandLines(run.stdout); run.err != nil || len(got) != 1 || !strings.HasPrefix(got[0], tt.want) {
+			t.Errorf("%v: %q, want %s", run.err, got, tt.want)
+		}
+	}
+	t.Setenv("GITHUB_WORKSPACE", outer.Dir)
+	run := runGitHub(t, "--content-dir", filepath.Join(nested, "docs"), "--threshold-days", "1", "--output-dir", t.TempDir(), "--github-actions")
+	if strings.Contains(run.stdout, "file=") || run.err != nil {
+		t.Errorf("%v\n%s", run.err, run.stdout)
+	}
+}
+
+// A list Git cannot parse leaves a reformatting commit's date on old text.
+func TestScanPolicyUnusableIgnoreList(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now(), "new", map[string]string{"docs/a.md": "# A\n\ntext\n", git.IgnoreRevsFile: "garbage\n"})
+	run := runGitHub(t, "--content-dir", "docs", "--output-dir", t.TempDir(), "--fail-on", "critical", "--github-actions")
+	if exitStatus(run.err) != 1 || !strings.Contains(run.err.Error(), "could not be used") || !strings.Contains(run.summary, "**Policy not checked**") {
+		t.Fatalf("%v\n%s", run.err, run.summary)
 	}
 }
 
@@ -224,6 +334,7 @@ func TestNeutralizeCommands(t *testing.T) {
 		"::error::x":                    ": :error::x",
 		"a\n  ::error::x\n":             "a\n  : :error::x\n",
 		"a\r\u00a0::error::x\n\nb":      "a\r\u00a0: :error::x\n\nb",
+		"\xff\u200b::error::x":          "\xff\u200b: :error::x",
 		"x ##[error]y ###[z] ##[##[q]]": "x ## [error]y ### [z] ## [## [q]]",
 	} {
 		if got := neutralizeCommands(text); got != want {
@@ -246,7 +357,7 @@ func TestCommandGuard(t *testing.T) {
 			}
 		}
 		err := actions.finish(errors.New("boom\n::error::y"))
-		if got, want := out.String(), "name\n: :add-mask::secret\nref ## [error]x\nlast\n::error title=rustydocs::boom%0A::error::y\n"; got != want {
+		if got, want := out.String(), "name\n: :add-mask::secret\nref ## [error]x\nlast\n::error::rustydocs: boom%0A::error::y\n"; got != want {
 			t.Fatalf("split at %d: %q", split, got)
 		}
 		if got := err.Error(); got != "boom\n: :error::y" {

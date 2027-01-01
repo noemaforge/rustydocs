@@ -13,15 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exit with status 3 when its stale sections break the policy. Both are off by
   default, and the reports are written first. A scan whose evidence cannot
   support an answer exits with status 1 instead: nothing was analyzed, a page
-  failed, the clone is shallow, or history is missing or partial. `review` has
-  no such policy, because section age alone never fails a review.
+  failed, the clone is shallow, a page's own history is missing or partial, or
+  `.git-blame-ignore-revs` cannot be used. `review` has no such policy, because
+  section age alone never fails a review.
 - `--github-actions` annotates lines in GitHub Actions and adds a job summary,
   for scans and for `review`. A scan warns about the oldest stale sections. A
   review warns about an edited section that was stale before the change, since
   the edit makes the whole section look fresh, and reports an error for a page
-  that still references a deleted or renamed file. Other stale sections on the
-  changed pages appear in the job summary.
+  that still includes or imports a deleted or renamed file. Other stale sections
+  on the changed pages appear in the job summary.
 - `rustydocs review` accepts `--threshold-days` and `--exclude-dirs`.
+
+### Fixed
+
+- A scan with the output directory inside the content directory no longer
+  analyzes the reports of the previous run.
+- A scan follows a `--content-dir` that is a symlink. It used to find no files.
 
 ## [0.11.0] - 2026-12-28
 
