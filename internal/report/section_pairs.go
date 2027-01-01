@@ -36,7 +36,8 @@ type sectionOrigin struct {
 // A section under its old headings is old when any of its text is. Under other
 // headings, half of its text or half of the base section's has to match.
 func originsOf(base, head []parser.Section) []sectionOrigin {
-	old, text := newPageText(base), newPageText(head)
+	mdx := isMDX(base) || isMDX(head)
+	old, text := newPageText(base, mdx), newPageText(head, mdx)
 	pairs := sectionPairs(old, text)
 	matchWhole(old, text, pairs)
 	matchEqual(old, text, pairs, func(u textUnit) string { return u.key }, true)
@@ -86,7 +87,9 @@ func markEdits(old, text *pageText, origins []sectionOrigin) {
 	count := func(p *pageText) (map[string]int, map[place]int) {
 		total, in := map[string]int{}, map[place]int{}
 		for _, title := range p.titles { // A heading can become text.
-			total[textKey(title)]++
+			for _, key := range titleKeys(title) {
+				total[key]++
+			}
 		}
 		for _, u := range p.units {
 			total[u.key]++

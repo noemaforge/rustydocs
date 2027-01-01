@@ -85,6 +85,37 @@ func TestOriginsOf(t *testing.T) {
 		{"heading renamed and its old one taken", page("Linux: " + command("apt install foo")), page("Debian: "+command("apt install foo"), "Linux: "+command("yum add foo")), "0 new"},
 
 		// Text that is copied, split, merged or moved.
+		// Indented code is code, and is read line by line.
+		{"indented code fenced and edited", page("A: \n    git clone x\n    cd tool\n    ./configure --prefix=/usr/local\n    make\n    sudo make install"), page("A: ```bash\ngit clone x\ncd tool\n./configure --prefix=/opt/tool\nmake\nsudo make install\n```"), "0@6"},
+		{"indented code fenced and split", page("A: " + download + "\n\n    tool start\n    tool status\n\n" + install + "\n\n    tool stop\n    tool clean"), page("A: ", "A/Start: "+download+"\n\n```\ntool start\ntool status\n```", "A/Stop: "+install+"\n\n```\ntool stop\ntool clean\n```"), "new 0 0"},
+		{"lines of indented code swapped", page("A: " + download + "\n\n    one two\n    three four"), page("A: " + download + "\n\n    three four\n    one two"), "0"},
+		{"tag in indented code", page("A: " + download + "\n\n    <b>word</b>"), page("A: " + download + "\n\n    <strong>word</strong>"), "0@3"},
+		{"list in indented code", page("A: " + download + "\n\n    - word\n    - two"), page("A: " + download + "\n\n    word\n    - two"), "0@5"},
+		{"indented code in a list", page("A: 1. Run it:\n\n       one *two*\n\n   Or *not*."), page("A: 1. Run it:\n\n       one _two_\n\n   Or _not_."), "0@5"},
+		{"indented text in a list", page("A: 1. Run it.\n\n    Or *not*."), page("A: 1. Run it.\n\n    Or _not_."), "0"},
+		{"indented text in a component", page("A: <Tab>\n\n    Run *it* now.\n\n</Tab>\n\n" + download), page("A: <Tab>\n\n    Run _it_ now.\n\n</Tab>\n\n" + download + "\n"), "0"},
+		{"indented tildes", page("A: See this:\n\n    x.f()\n    ~~~~\n\n" + download), page("A: See this:\n\n```\nx.f()\n~~~~\n```\n\n" + download), "0"},
+		{"link definitions moved", page("A: [a]: https://a.b\n[c]: https://c.d\n[e]: https://e.f"), page("A: [c]: https://c.d\n[e]: https://e.f\n[a]: https://a.b"), "0"},
+		{"link definition wrapped", page("A: [a b]: https://a.b 'A b'\n[c]: https://c.d"), page("A: [a b]:\n  https://a.b\n  'A b'\n[c]:\n  https://c.d"), "0"},
+		{"wrapped link definition edited", page("A: [a]:\n  https://a.b\n[c]:\n  https://c.d"), page("A: [a]:\n  https://a.b\n[c]:\n  https://c.e"), "0@5"},
+		{"text after a link definition", page("A: [a]: https://a.b\n" + download), page("A: [a]: https://a.b\n\n" + download), "0"},
+		{"footnotes wrapped", page("A: " + download + "\n\n[^1]: " + install + "\n[^2]: " + login), page("A: " + download + "\n\n[^1]:\n    " + strings.Replace(install, " ", "\n    ", 2) + "\n\n[^2]: " + login), "0"},
+
+		// Text that becomes a heading, and back.
+		{"text becomes a heading", page("A: " + download + "\n\n**`--force`**\n\n" + install), page("A: "+download, "A/`--force`: "+install), "0 0"},
+		{"heading becomes text", page("A: "+download, "A/Is it *so*? Yes {#so}: "+install), page("A: " + download + "\n\nIs it *so*?\nYes\n\n" + install), "0&1"},
+		{"item becomes a heading", page("A: " + download + "\n\n1. Force it\n\n" + install), page("A: "+download, "A/1. Force it ##: "+install), "0 0"},
+
+		{"long comment edited", page("A: <!-- YAML\nadded: v1\n\n- version: NEXT\n-->\n" + download + "\n{/* one\n\ntwo */} " + install), page("A: <!-- YAML\nadded: v1\n\n- version: v2\n-->\n" + download + "\n" + install), "0"},
+		{"comment without an end", page("A: <!-- one\n\n" + download), page("A: <!-- one\n\n" + download + " " + login), "0@5"},
+		{"tag in a word", page("A: The CO2 is 1st<br>here."), page("A: The CO<sub>2</sub> is 1<sup>st</sup><br />here."), "0"},
+		{"tag closed", page("A: <img src=\"a.png\">\n\n" + download), page("A: <img src=\"a.png\" />\n\n" + download), "0"},
+		{"number at the start of a line", page("A: The server listens on port\n8080. Change it."), page("A: The server listens on port\n9090. Change it."), "0@3"},
+		{"list renumbered", page("A: 1. one\n2. two\n5. three"), page("A: 1. one\n3. two\n4. three"), "0"},
+		{"title of code", page("A: ```yaml title=\"a.yml\" {1,3}\nx: 1\n```"), page("A: ```yaml title=\"b.yml\"\nx: 1\n```"), "0@3"},
+		{"bare title of code", page("A: ```bash Linux\nrun it\n```"), page("A: ```bash macOS wrap\nrun it\n```"), "0@3"},
+		{"options of code", page("A: ```bash\nrun it\n```"), page("A: ```sh {1,3} showLineNumbers theme={null} icon=\"x\"\nrun it\n```"), "0"},
+
 		// Characters that are not formatting.
 		{"comparison edited", page("A: Files of more than (>10 MB) fail."), page("A: Files of more than (<10 MB) fail."), "0@3"},
 		{"comparison in a table edited", page("A: | Pro | <10 ms |"), page("A: | Pro | 10 ms |"), "0@3"},
@@ -261,7 +292,7 @@ func TestPageText(t *testing.T) {
 		{"scripts", "नमस्ते। फिर", []string{"1-1 नमस्ते", "1-1 फिर"}},
 	} {
 		got := []string{}
-		for _, u := range newPageText([]parser.Section{{Text: tt.text, StartLine: 1}}).units {
+		for _, u := range newPageText([]parser.Section{{Text: tt.text, StartLine: 1}}, false).units {
 			got = append(got, fmt.Sprintf("%d-%d %s", u.first, u.last, strings.TrimSpace(u.plain)))
 		}
 		if !slices.Equal(got, tt.want) {

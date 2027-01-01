@@ -1,6 +1,7 @@
 package report
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -36,10 +37,34 @@ type pageText struct {
 	// where the text is cut into units.
 	whole, source []string
 	paths, titles []string
+	isMDX         bool
 }
 
-func newPageText(sections []parser.Section) *pageText {
-	p := &pageText{}
+// componentLine matches a line that starts with the tag of a component.
+var componentLine = regexp.MustCompile(`^ {0,3}</?[A-Z]\w*[a-z][\w.]*(?:[\s/>]|$)`)
+
+// isMDX reports whether a page uses components outside of its code.
+func isMDX(sections []parser.Section) bool {
+	for _, s := range sections {
+		fence := ""
+		for line := range strings.Lines(s.Text) {
+			marker := fenceMarker(strings.TrimSpace(line))
+			switch {
+			case fence == "" && marker == "" && componentLine.MatchString(line):
+				return true
+			case fence == "":
+				fence = marker
+			case marker == strings.TrimSpace(line) && strings.HasPrefix(marker, fence):
+				fence = ""
+			}
+		}
+	}
+	return false
+}
+
+// newPageText reads the sections of a page. In MDX, indented text is not code.
+func newPageText(sections []parser.Section, isMDX bool) *pageText {
+	p := &pageText{isMDX: isMDX}
 	for i, s := range sections {
 		start := len(p.units)
 		p.source = append(p.source, p.addSection(i, s))
@@ -76,6 +101,12 @@ var (
 	quoteMarker = regexp.MustCompile(`^(?:> ?)+`)
 	listMarker  = regexp.MustCompile(`^(?:[-*+]|\d+[.)])(?:\s+|$)`)
 	directive   = regexp.MustCompile(`^:::+ *\w*`)
+	footnote    = regexp.MustCompile(`^\[\^[^\]]+\]:(?:\s|$)`)
+	// definition matches a link definition, whose address and title can be on
+	// lines of their own.
+	definition        = regexp.MustCompile(`^\[[^\]^][^\]]*\]:(?:\s|$)`)
+	definitionAddress = regexp.MustCompile(`^\S+(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?$`)
+	definitionTitle   = regexp.MustCompile(`^(?:"[^"]*"|'[^']*'|\([^)]*\))$`)
 	// ruler matches thematic breaks and the underlines of headings.
 	ruler = regexp.MustCompile(`^(?:(?:[-*_]\s*){3,}|=+|-+)$`)
 	// tableRuler is the line below the header of a table.
@@ -86,9 +117,7 @@ var (
 func (p *pageText) addSection(index int, s parser.Section) string {
 	add := func(text []glyph, prose bool) {
 		first, last := 0, 0
-		var sb strings.Builder
 		for _, g := range text {
-			sb.WriteRune(g.r)
 			if !unicode.IsSpace(g.r) {
 				if last = g.line; first == 0 {
 					first = g.line
@@ -98,7 +127,7 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 		if last == 0 {
 			return
 		}
-		key := textKey(sb.String())
+		key := keyOf(text)
 		plain, _, _ := strings.Cut(key, "\x00")
 		words := strings.Fields(plain)
 		slices.Sort(words)
@@ -114,10 +143,28 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 	}
 	var source strings.Builder
 	fence, quote, rows, inTag := "", 0, 0, false
-	for i, line := range strings.Split(s.Text, "\n") {
-		if i == 0 && s.IsHeader {
-			continue
+	// Indented code can start after a blank line. items holds the columns
+	// where the text of the open list items starts.
+	afterBlank, items := true, []int{}
+	content := func() int {
+		if len(items) == 0 {
+			return 0
 		}
+		return items[len(items)-1]
+	}
+	lines := strings.Split(s.Text, "\n")
+	if s.IsHeader {
+		lines[0] = ""
+	}
+	next := func(i int) string {
+		if i+1 == len(lines) {
+			return ""
+		}
+		return strings.TrimSpace(quoteMarker.ReplaceAllString(strings.TrimSpace(lines[i+1]), ""))
+	}
+	unclosed := map[string]bool{}
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
 		text, number := strings.TrimSpace(line), s.StartLine+i
 		raw := text
 		if fence != "" {
@@ -138,30 +185,85 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 			inTag = opensTag(text, true)
 			continue
 		}
-		marker := quoteMarker.FindString(text)
-		if depth := strings.Count(marker, ">"); depth != quote {
-			flush()
-			quote, rows = depth, 0
+		canBeCode := afterBlank && !p.isMDX && len(paragraph) == 0
+		afterBlank = false
+		indent := indentation(line)
+		if marker := quoteMarker.FindString(text); !canBeCode || quote > 0 || indent < content()+4 {
+			if depth := strings.Count(marker, ">"); depth != quote {
+				flush()
+				quote, rows, items = depth, 0, nil
+				canBeCode = !p.isMDX
+			}
+			if marker != "" {
+				indent = indentation(text[len(marker):])
+				text = strings.TrimSpace(text[len(marker):])
+			}
 		}
-		text = strings.TrimSpace(text[len(marker):])
+		if text != "" && len(paragraph) == 0 {
+			for content() > indent {
+				items = items[:len(items)-1]
+			}
+			if canBeCode && indent >= content()+4 {
+				source.WriteString(raw + "\n")
+				add(glyphs(text, number), false)
+				afterBlank = true
+				continue
+			}
+		}
+		if closing := opensComment(text); closing != "" && !unclosed[closing] {
+			end := slices.IndexFunc(lines[i+1:], func(l string) bool { return strings.Contains(l, closing) })
+			if unclosed[closing] = end < 0; end >= 0 {
+				flush()
+				i += end
+				_, lines[i+1], _ = strings.Cut(lines[i+1], closing)
+				continue
+			}
+		}
 		isTable := strings.Contains(text, "|")
 		if !isTable {
 			rows = 0
 		}
-		if !ruler.MatchString(text) {
-			if item := listMarker.FindString(text); item != "" {
+		if item := listMarker.FindString(text); item != "" && !ruler.MatchString(text) {
+			// In a paragraph, only the number 1 starts a list.
+			if number := strings.TrimRight(item, ".) \t"); len(paragraph) == 0 || indent < content() || strings.Contains("-*+1", number) {
 				flush()
+				for content() > indent {
+					items = items[:len(items)-1]
+				}
 				text = text[len(item):]
+				items = append(items, indent+min(len(item), len(strings.TrimSpace(item))+4))
+				afterBlank = text == ""
 			}
 		}
 		if fence = fenceMarker(text); fence != "" {
 			flush()
+			if title := fenceTitle(text[len(fence):]); title != "" {
+				source.WriteString(title + "\n")
+				add(glyphs(title, number), false)
+			}
 			continue
 		}
 		source.WriteString(raw + "\n")
 		switch {
 		case text == "" || ruler.MatchString(text):
 			flush()
+			afterBlank = true
+		case footnote.MatchString(text):
+			flush()
+			paragraph = glyphs(text, number)
+		case len(paragraph) == 0 && definition.MatchString(text) && (!strings.HasSuffix(text, ":") || definitionAddress.MatchString(next(i))):
+			line := glyphs(text, number)
+			if strings.HasSuffix(text, ":") {
+				i++
+				source.WriteString(next(i-1) + "\n")
+				line = append(line, glyphs("\n"+next(i-1), number+1)...)
+			}
+			if definitionTitle.MatchString(next(i)) {
+				i++
+				source.WriteString(next(i-1) + "\n")
+				line = append(line, glyphs("\n"+next(i-1), s.StartLine+i)...)
+			}
+			add(withoutFormatting(line), false)
 		case directive.MatchString(text):
 			flush()
 			add(withoutFormatting(glyphs(directive.ReplaceAllString(text, ""), number)), false)
@@ -182,20 +284,81 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 			add(tableRow(glyphs(text, number)), false)
 			rows++
 		default:
-			content := glyphs(text, number)
-			if strings.ContainsAny(text[:1], "<{") && isBlank(withoutFormatting(content)) {
+			line := glyphs(text, number)
+			if strings.ContainsAny(text[:1], "<{") && isBlank(withoutFormatting(line)) {
 				flush() // A line with only tags or comments is between paragraphs.
 				continue
 			}
 			if len(paragraph) > 0 {
 				paragraph = append(paragraph, glyph{r: '\n', line: number})
 			}
-			paragraph = append(paragraph, content...)
+			paragraph = append(paragraph, line...)
 			inTag = opensTag(text, false)
 		}
 	}
 	flush()
 	return textKey(source.String())
+}
+
+// indentation returns the column where the text of a line starts.
+func indentation(line string) int {
+	column := 0
+	for _, r := range line {
+		switch r {
+		case ' ':
+			column++
+		case '\t':
+			column += 4 - column%4
+		default:
+			return column
+		}
+	}
+	return column
+}
+
+// opensComment returns the end of the comment that a line starts and does not
+// end, or "".
+func opensComment(text string) string {
+	for opening, closing := range map[string]string{"<!--": "-->", "{/*": "*/}"} {
+		if rest, ok := strings.CutPrefix(text, opening); ok && !strings.Contains(rest, closing) {
+			return closing
+		}
+	}
+	return ""
+}
+
+var (
+	quotedTitle = regexp.MustCompile(`\b(?:title|filename|name)=(?:"([^"]*)"|'([^']*)')`)
+	// fenceOption matches what sets the looks of a code block.
+	fenceOption = regexp.MustCompile(`(?i)(?:[\w-]+=)?\{[^}]*\}|[\w-]+=(?:"[^"]*"|'[^']*'|\S+)|\b(?:(?:show|no)?LineNumbers|lines|(?:no)?wrap|expandable|copy|twoslash)\b`)
+)
+
+// fenceTitle returns the title of a code block, which is after its language.
+func fenceTitle(info string) string {
+	if m := quotedTitle.FindStringSubmatch(info); m != nil {
+		return m[1] + m[2]
+	}
+	info = strings.TrimSpace(info)
+	if strings.HasPrefix(info, "{") {
+		return ""
+	}
+	_, rest, _ := strings.Cut(info, " ")
+	return strings.Join(strings.Fields(fenceOption.ReplaceAllString(rest, "")), " ")
+}
+
+var headingEnd = regexp.MustCompile(`\s*\{#[^}]*\}\s*$|\s+#+\s*$`)
+
+// titleKeys returns the keys that a heading would have as text.
+func titleKeys(title string) []string {
+	title = headingEnd.ReplaceAllString(headingEnd.ReplaceAllString(title, ""), "")
+	title = title[len(listMarker.FindString(title)):]
+	keys := []string{}
+	for _, sentence := range splitSentences(withoutFormatting(glyphs(title, 0))) {
+		if !isBlank(sentence) {
+			keys = append(keys, keyOf(sentence))
+		}
+	}
+	return keys
 }
 
 // fenceMarker returns the run of backticks or tildes that opens or closes a
@@ -225,6 +388,14 @@ func glyphs(text string, line int) []glyph {
 		result = append(result, glyph{r: r, line: line})
 	}
 	return result
+}
+
+func keyOf(text []glyph) string {
+	var sb strings.Builder
+	for _, g := range text {
+		sb.WriteRune(g.r)
+	}
+	return textKey(sb.String())
 }
 
 func isBlank(text []glyph) bool {
@@ -275,15 +446,19 @@ var (
 	// htmlTags are the elements that occur in Markdown. In others, such as
 	// <org>, the name is a placeholder.
 	htmlTags = func() map[string]bool {
-		names := map[string]bool{}
-		for _, name := range strings.Fields(`a abbr article aside audio b blockquote br button caption center cite
-			code col colgroup dd del details dfn div dl dt em figcaption figure font footer h1 h2 h3 h4 h5 h6 header hr i
-			iframe img input ins kbd label li main mark nav ol p picture pre q s samp script section small source span
-			strike strong style sub summary sup svg table tbody td tfoot th thead tr tt u ul var video`) {
+		names := maps.Clone(inlineTags)
+		for _, name := range strings.Fields(`article aside audio blockquote br button caption center col colgroup
+			dd details dfn div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 header hr iframe img input label li main
+			nav ol p picture pre script section source style summary svg table tbody td tfoot th thead tr ul video`) {
 			names[name] = true
 		}
 		return names
 	}()
+	// inlineTags are those that can be inside a word.
+	inlineTags = map[string]bool{"a": true, "abbr": true, "b": true, "cite": true, "code": true, "del": true,
+		"em": true, "font": true, "i": true, "ins": true, "kbd": true, "mark": true, "q": true, "s": true,
+		"samp": true, "small": true, "span": true, "strike": true, "strong": true, "sub": true, "sup": true,
+		"tt": true, "u": true, "var": true}
 )
 
 func isTag(name string) bool { return component.MatchString(name) || htmlTags[strings.ToLower(name)] }
@@ -373,16 +548,22 @@ func withoutFormatting(text []glyph) []glyph {
 				length = len(m)
 				keep(i+1, i+len([]rune(m))-1)
 			} else if m := tag.FindStringSubmatch(rest); r == '<' && m != nil {
-				attributes := strings.TrimSpace(strings.TrimSuffix(m[2], "/"))
+				name, attributes := strings.ToLower(m[1]), strings.TrimSpace(strings.TrimSuffix(m[2], "/"))
+				isSelfClosing := strings.HasSuffix(m[2], "/")
 				switch {
 				case !isTag(m[1]) && !strings.Contains(attributes, "="):
-				case attributes == "" && (!strings.HasSuffix(m[2], "/") || htmlTags[strings.ToLower(m[1])]):
-					length = len(m[0])
-					space(i)
+				case attributes == "" && (!isSelfClosing || htmlTags[name]):
+					if length = len(m[0]); !inlineTags[name] {
+						space(i)
+					}
 				default:
 					length = len(m[0])
+					end := i + len([]rune(m[0])) - 1
+					if isSelfClosing && htmlTags[name] { // <img> and <img /> are the same.
+						end--
+					}
 					space(i)
-					keep(i+1, i+len([]rune(m[0]))-1)
+					keep(i+1, end)
 					space(i)
 				}
 			}
