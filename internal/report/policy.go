@@ -1,6 +1,7 @@
 package report
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,10 +37,11 @@ func (p StalenessPolicy) Validate() error {
 // PolicyResult is a policy's answer for one scan. Incomplete lists why the
 // scan's evidence cannot support an answer, and then Violations does not
 // decide anything: a shallow clone dates every line to one commit, a page
-// without history is not stale, and an unusable list of commits to pass over
-// dates lines by the reformatting, so each could pass for a fresh tree. What
-// can only make a page look older, such as a missing supporting file, is not
-// a reason.
+// without history is not stale, an unusable list of commits to pass over
+// dates lines by the reformatting, and a snippet that is not in the scanned
+// commit is dated by the commit that removed it, so each could pass for a
+// fresh tree. What can only make a page look older, such as a supporting file
+// that is missing, is not a reason.
 type PolicyResult struct {
 	Incomplete []string
 	Violations []string
@@ -80,6 +82,18 @@ func (p StalenessPolicy) Evaluate(scan JSONReport, unusableIgnoreRevs []string) 
 			verb = "has"
 		}
 		result.Incomplete = append(result.Incomplete, fmt.Sprintf("%s %s missing or partial Git history, such as %q", count(partial, "file"), verb, first))
+	}
+	removed, removedFile := 0, ""
+	for _, f := range scan.Files {
+		for _, s := range f.Sections {
+			if s.datedByRemoved != "" {
+				removed++
+				removedFile = cmp.Or(removedFile, s.datedByRemoved)
+			}
+		}
+	}
+	if removed > 0 {
+		result.Incomplete = append(result.Incomplete, fmt.Sprintf("%s dated by a file that is not in the scanned commit, such as %q", count(removed, "section"), removedFile))
 	}
 
 	if p.FailOn != "" {

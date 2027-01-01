@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exit with status 3 when its stale sections break the policy. Both are off by
   default, and the reports are written first. A scan whose evidence cannot
   support an answer exits with status 1 instead: nothing was analyzed, a page
-  failed, the clone is shallow, a page's own history is missing or partial, or
+  failed, the clone is shallow, a page's own history is missing or partial, a
+  section is dated by a snippet that was removed from Git, or
   `.git-blame-ignore-revs` cannot be used. `review` has no such policy, because
   section age alone never fails a review.
 - `--github-actions` annotates lines in GitHub Actions and adds a job summary,
@@ -29,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A scan with the output directory inside the content directory no longer
   analyzes the reports of the previous run.
 - A scan follows a `--content-dir` that is a symlink. It used to find no files.
+  The profile is detected from the directories above the link first, then from
+  those above its target. `review` still needs the path of the real directory.
 
 ## [0.11.0] - 2026-12-28
 

@@ -6,7 +6,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
 	"github.com/noemaforge/rustydocs/internal/git"
@@ -216,14 +215,15 @@ func GitHubScan(scan JSONReport, policy *PolicyResult) GitHubOutput {
 // change left alone appear only in the summary.
 //
 // doc is BuildAgentContext(in), which decides which sections the change touched.
-func GitHubReview(in AgentContextInput, doc AgentContext) GitHubOutput {
+// base is the merge-base scan behind in.Comparison, nil when there is none.
+func GitHubReview(in AgentContextInput, doc AgentContext, base *analyzer.Results) GitHubOutput {
 	out := GitHubOutput{}
 	broken := brokenReferences(doc.SnippetImpact)
 	for _, b := range broken {
 		out.Annotations = append(out.Annotations, b.annotation())
 	}
 
-	prior := priorSections(in)
+	prior := priorSections(in, base)
 	changes := map[string]*git.ReviewFile{}
 	for i := range in.Review.Files {
 		changes[in.Review.Files[i].Path] = &in.Review.Files[i]
@@ -232,20 +232,20 @@ func GitHubReview(in AgentContextInput, doc AgentContext) GitHubOutput {
 	for _, f := range doc.Files {
 		for _, s := range slices.Concat(f.TouchedSections, f.UntouchedSections) {
 			row := githubSection{path: f.Path, title: s.Title, line: s.StartLine, located: true}
-			old, change := prior[sectionKey{f.Path, s.ID, s.StartLine}], ""
-			if old != nil && old.section.IsStale {
+			old, known := prior[sectionPlace{f.Path, s.StartLine}]
+			wasStale := known && old.section.IsStale
+			if wasStale {
 				row.days, row.severity, row.lowerBound = old.section.AgeDays, old.section.Level, isTrue(old.section.AgeIsLowerBound)
-				change = old.change
 			}
 			line, onDiff := editedLine(s, changes[f.Path])
 			age := s.AgeEvidence
 			switch {
-			case onDiff && (change == "direct" || change == "both" || change == "unknown"):
+			case wasStale && old.edited && onDiff:
 				row.line = line
 				edited = append(edited, row)
-			case change == "unchanged":
-				// A blank line next to the section can date it as fresh, but
-				// its text is as old as it was.
+			case wasStale && !old.edited && !old.snippetsChanged:
+				// A move, a new heading or a blank line can date the section
+				// as fresh, but its text is as old as it was.
 				others = append(others, row)
 			case age.EffectiveIsStale && age.EffectiveAgeDays != nil:
 				row.days, row.lowerBound = age.EffectiveAgeDays, isTrue(age.AgeIsLowerBound)
@@ -280,14 +280,18 @@ func GitHubReview(in AgentContextInput, doc AgentContext) GitHubOutput {
 		}
 		writeOmittedRows(&sb, len(broken), githubMoreInReport)
 	}
-	writeGitHubSections(&sb, "Edited sections that were stale before this change", "Last updated before", edited,
-		"%d more. Run the review with --compare to list them in comparison.json.")
-	writeGitHubSections(&sb, "Other stale sections on the changed pages", "Last updated", others, githubMoreInReport)
+	writeGitHubSections(&sb, "Edited sections that were stale before this change", "Last updated before", edited, githubMoreInComparison)
+	writeGitHubSections(&sb, "Other stale sections on the changed pages", "Last updated", others, githubMoreInComparison)
 	out.Summary = sb.String()
 	return out
 }
 
-const githubMoreInReport = "%d more in the JSON report."
+const (
+	githubMoreInReport = "%d more in the JSON report."
+	// review.json has only the ages after the change, which makes an edited or
+	// moved section look fresh.
+	githubMoreInComparison = "%d more. Run the review with --compare to list them in comparison.json."
+)
 
 func writeGitHubSections(sb *strings.Builder, heading, age string, sections []githubSection, more string) {
 	if len(sections) == 0 {
@@ -310,111 +314,69 @@ func writeOmittedRows(sb *strings.Builder, total int, more string) {
 
 func isTrue(b *bool) bool { return b != nil && *b }
 
-// sectionKey identifies a head section in a comparison row.
-type sectionKey struct {
-	path, id string
-	line     int
+// sectionPlace identifies a section of one scan.
+type sectionPlace struct {
+	path string
+	line int
 }
 
-// priorSection is a head section's merge-base evidence.
+// priorSection is what a head section was at the merge base.
 type priorSection struct {
 	section *JSONSection
-	// change is a ComparisonSection.Change value.
-	change string
+	// edited reports that its text, the heading aside, changed.
+	edited          bool
+	snippetsChanged bool
 }
 
-// priorSections maps head sections to their merge-base evidence. The
-// comparison pairs sections by heading, so a section under a new or repeated
-// heading is paired here by the lines it kept.
-func priorSections(in AgentContextInput) map[sectionKey]*priorSection {
-	prior := map[sectionKey]*priorSection{}
-	if in.Comparison == nil {
+// priorSections maps the head sections of changed pages to the merge-base
+// sections they came from.
+func priorSections(in AgentContextInput, base *analyzer.Results) map[sectionPlace]priorSection {
+	prior := map[sectionPlace]priorSection{}
+	if in.Comparison == nil || base == nil {
 		return prior
 	}
-	rows := in.Comparison.Sections
-	changes := map[string]*git.ReviewFile{}
-	for i := range in.Review.Files {
-		changes[in.Review.Files[i].Path] = &in.Review.Files[i]
-	}
-	unpaired := map[string][]*JSONSection{}
-	paired := pairRenamedSections(in.Review.Files, rows)
-	for i := range rows {
-		if row := &rows[i]; row.Before != nil && row.After == nil && paired[row] == nil {
-			unpaired[row.Before.Path] = append(unpaired[row.Before.Path], &row.Before.Section)
-		}
-	}
-	text := headSections(in.Results)
-	for i := range rows {
-		row := &rows[i]
-		if row.After == nil {
-			continue
-		}
-		after := &row.After.Section
-		var old *JSONSection
+	before, after := map[sectionPlace]*JSONSection{}, map[sectionPlace]*JSONSection{}
+	for i := range in.Comparison.Sections {
+		row := &in.Comparison.Sections[i]
 		if row.Before != nil {
-			old = &row.Before.Section
-		} else if pair := paired[row]; pair != nil {
-			old = &pair.Before.Section
-		} else if change := changes[row.After.Path]; change != nil {
-			basePath := change.Path
-			if change.OldPath != "" {
-				basePath = change.OldPath
-			}
-			old = keptFrom(text[sectionPlace{row.After.Path, after.StartLine}], change, unpaired[basePath])
+			before[sectionPlace{row.Before.Path, row.Before.Section.StartLine}] = &row.Before.Section
 		}
-		if old != nil {
-			prior[sectionKey{row.After.Path, row.ID, after.StartLine}] = &priorSection{old, fingerprintChange(old, after)}
+		if row.After != nil {
+			after[sectionPlace{row.After.Path, row.After.Section.StartLine}] = &row.After.Section
+		}
+	}
+	basePages, headPages := pageSections(base), pageSections(in.Results)
+	for _, change := range in.Review.Files {
+		basePath := change.Path
+		if change.OldPath != "" {
+			basePath = change.OldPath
+		}
+		olds, news := basePages[basePath], headPages[change.Path]
+		for i, j := range pairSections(olds, news) {
+			if j < 0 {
+				continue
+			}
+			place := sectionPlace{change.Path, news[i].StartLine}
+			old, section := before[sectionPlace{basePath, olds[j].StartLine}], after[place]
+			if old != nil && section != nil {
+				prior[place] = priorSection{
+					section:         old,
+					edited:          newSectionText(olds[j]).text != newSectionText(news[i]).text,
+					snippetsChanged: old.DependencyFingerprint != section.DependencyFingerprint,
+				}
+			}
 		}
 	}
 	return prior
 }
 
-// keptFrom returns the merge-base section that most of the head section's
-// unchanged lines come from, or nil when none of them come from candidates.
-func keptFrom(section parser.Section, change *git.ReviewFile, candidates []*JSONSection) *JSONSection {
-	if len(candidates) == 0 {
-		return nil
+// pageSections maps repository paths to the sections of their pages.
+func pageSections(results *analyzer.Results) map[string][]parser.Section {
+	pages := map[string][]parser.Section{}
+	for _, f := range results.Files {
+		pages[location(results, f.Path, f.RelativePath).Path] = f.Sections
 	}
-	kept := make([]int, len(candidates))
-	for _, line := range section.Lines {
-		// A diff can pair blank lines and punctuation of unrelated text.
-		if !strings.ContainsFunc(line.Content, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
-			continue
-		}
-		base := baseLine(line.LineNumber, change)
-		for i, candidate := range candidates {
-			if base >= candidate.StartLine && base <= candidate.EndLine {
-				kept[i]++
-			}
-		}
-	}
-	best := slices.Index(kept, slices.Max(kept))
-	if kept[best] == 0 {
-		return nil
-	}
-	return candidates[best]
-}
-
-// baseLine returns the merge-base line that an unchanged head line was, or 0
-// for a changed line. The lines a diff leaves alone keep their order.
-func baseLine(line int, change *git.ReviewFile) int {
-	base := line
-	for _, added := range change.ChangedLines {
-		if added.Start > line {
-			break
-		}
-		if added.End >= line {
-			return 0
-		}
-		base -= added.End - added.Start + 1
-	}
-	for _, removed := range change.RemovedLines {
-		if removed.Start > base {
-			break
-		}
-		base += removed.End - removed.Start + 1
-	}
-	return base
+	return pages
 }
 
 // editedLine is a line of the section that the diff shows: its first changed
@@ -436,23 +398,6 @@ func editedLine(s AgentSection, change *git.ReviewFile) (int, bool) {
 		}
 	}
 	return s.StartLine, slices.Contains(s.Touch.By, "removed_lines")
-}
-
-type sectionPlace struct {
-	path string
-	line int
-}
-
-// headSections maps each head section's place to its parsed text.
-func headSections(results *analyzer.Results) map[sectionPlace]parser.Section {
-	sections := map[sectionPlace]parser.Section{}
-	for _, f := range results.Files {
-		path := location(results, f.Path, f.RelativePath).Path
-		for _, s := range f.Sections {
-			sections[sectionPlace{path, s.StartLine}] = s
-		}
-	}
-	return sections
 }
 
 // brokenReference is a head page that still names a deleted or renamed file.

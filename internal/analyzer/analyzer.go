@@ -1182,7 +1182,9 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		}
 		baseDir = filepath.Join(cwd, baseDir)
 	}
-	// WalkDir does not follow a symlink it is asked to start from.
+	// WalkDir does not follow a symlink it is asked to start from. A trailing
+	// slash would hide that it is one.
+	baseDir = filepath.Clean(baseDir)
 	if info, err := os.Lstat(baseDir); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		if baseDir, err = filepath.EvalSymlinks(baseDir); err != nil {
 			return nil, err
@@ -1247,9 +1249,6 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 			}
 			return nil
 		}
-		if isOwnReport(filePath, cfg.OutputDir) {
-			return nil
-		}
 		// exclude_paths compares the exact content-relative path, so a nested
 		// page with the same base name is untouched (#103). Any visited file
 		// marks its entry as matched, whatever its extension.
@@ -1271,6 +1270,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 				pathExcluded++
 			case shouldExclude(filePath, cfg, baseDir):
 				excluded++
+			case isOwnReport(filePath, cfg.OutputDir):
 			default:
 				mdFiles = append(mdFiles, filePath)
 			}
@@ -1280,7 +1280,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		// built-in profile would treat it as documentation and the exclusions
 		// would not have dropped it anyway (no point suggesting --extensions
 		// for a file exclude_dirs removes).
-		if isContentFile(filePath, knownSet) && !exactlyExcluded && !shouldExclude(filePath, cfg, baseDir) {
+		if isContentFile(filePath, knownSet) && !exactlyExcluded && !shouldExclude(filePath, cfg, baseDir) && !isOwnReport(filePath, cfg.OutputDir) {
 			skippedExt++
 			skippedExts[strings.ToLower(filepath.Ext(filePath))] = struct{}{}
 		}

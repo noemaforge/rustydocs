@@ -6,11 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/noemaforge/rustydocs/internal/analyzer"
-	"github.com/noemaforge/rustydocs/internal/git"
-	"github.com/noemaforge/rustydocs/internal/parser"
 )
 
 // policyScan is a complete scan of one repository with a section at each tier.
@@ -64,6 +61,7 @@ func TestStalenessPolicy(t *testing.T) {
 		{name: "missing support only", change: func(s *JSONReport) {
 			s.Files[0].HistoryStatus, s.Files[0].historyPartialBySupportOnly = "partial", true
 		}},
+		{name: "dated by a removed snippet", change: func(s *JSONReport) { s.Files[0].Sections[0].datedByRemoved = "s.mdx" }, incomplete: `1 section dated by a file that is not in the scanned commit, such as "s.mdx"`},
 		{name: "unusable ignore list", unusable: []string{"/repo/.git-blame-ignore-revs"}, incomplete: `"/repo/.git-blame-ignore-revs" could not be used`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -209,12 +207,12 @@ func TestGitHubSummaryIsBounded(t *testing.T) {
 
 func TestGitHubReviewIncomplete(t *testing.T) {
 	in := agentFixture()
-	out := GitHubReview(in, BuildAgentContext(in))
+	out := GitHubReview(in, BuildAgentContext(in), nil)
 	if !strings.Contains(out.Summary, "**Some evidence is missing**") || !strings.Contains(out.Summary, "history_missing") {
 		t.Errorf("summary hides the gaps:\n%s", out.Summary)
 	}
 	in.Comparison = nil
-	if out = GitHubReview(in, BuildAgentContext(in)); !strings.Contains(out.Summary, "comparison_unavailable") {
+	if out = GitHubReview(in, BuildAgentContext(in), nil); !strings.Contains(out.Summary, "comparison_unavailable") {
 		t.Errorf("summary hides the missing comparison:\n%s", out.Summary)
 	}
 	for _, a := range out.Annotations {
@@ -248,55 +246,5 @@ func TestBrokenReferences(t *testing.T) {
 	}
 	if got := brokenReferences(nil); len(got) != 0 {
 		t.Fatalf("no impact: %+v", got)
-	}
-}
-
-func TestBaseLine(t *testing.T) {
-	// Base: a b c d e f. Head: a X Y d NEW e.
-	change := &git.ReviewFile{
-		ChangedLines: []git.LineRange{{Start: 2, End: 3}, {Start: 5, End: 5}},
-		RemovedLines: []git.LineRange{{Start: 2, End: 3}, {Start: 6, End: 6}},
-	}
-	for head, want := range []int{1: 1, 2: 0, 3: 0, 4: 4, 5: 0, 6: 5} {
-		if got := baseLine(head, change); head > 0 && got != want {
-			t.Errorf("head line %d: base line %d, want %d", head, got, want)
-		}
-	}
-	// Removals at the start and back to back.
-	change = &git.ReviewFile{RemovedLines: []git.LineRange{{Start: 1, End: 2}, {Start: 3, End: 3}, {Start: 5, End: 5}}}
-	for head, want := range []int{1: 4, 2: 6} {
-		if got := baseLine(head, change); head > 0 && got != want {
-			t.Errorf("after removals, head line %d: base line %d, want %d", head, got, want)
-		}
-	}
-}
-
-func TestKeptFrom(t *testing.T) {
-	section := parser.Section{StartLine: 1, Lines: []git.LineInfo{
-		{LineNumber: 1, Content: "## New"}, {LineNumber: 2, Content: ""}, {LineNumber: 3, Content: "one"}, {LineNumber: 4, Content: "two"}, {LineNumber: 5, Content: "```"}}}
-	change := &git.ReviewFile{ChangedLines: []git.LineRange{{Start: 1, End: 1}}, RemovedLines: []git.LineRange{{Start: 1, End: 1}}}
-	a, b := &JSONSection{Title: "a", StartLine: 1, EndLine: 2}, &JSONSection{Title: "b", StartLine: 3, EndLine: 4}
-	c := &JSONSection{Title: "c", StartLine: 5, EndLine: 9}
-	if got := keptFrom(section, change, []*JSONSection{a, b, c}); got != b {
-		t.Errorf("kept from %+v", got)
-	}
-	// Blank lines and fences do not show where text came from.
-	if got := keptFrom(section, change, []*JSONSection{a, c}); got != nil {
-		t.Errorf("kept from %+v", got)
-	}
-	if got := keptFrom(section, change, nil); got != nil {
-		t.Errorf("kept from %+v", got)
-	}
-}
-
-func TestHeadSectionsUseRepositoryPaths(t *testing.T) {
-	when := time.Now()
-	results := &analyzer.Results{
-		Files: []analyzer.FileAnalysis{{Path: "/tmp/x/docs/a.md", RelativePath: "a.md", Sections: []parser.Section{
-			{StartLine: 4, Lines: []git.LineInfo{{LineNumber: 4, Timestamp: when}}}}}},
-		Locations: map[string]analyzer.Location{"/tmp/x/docs/a.md": {Path: "docs/a.md"}},
-	}
-	if got := headSections(results)[sectionPlace{"docs/a.md", 4}]; len(got.Lines) != 1 {
-		t.Fatalf("section: %+v", got)
 	}
 }

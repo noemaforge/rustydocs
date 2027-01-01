@@ -335,6 +335,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	v, c, _ := buildInfo()
 	results.ToolVersion, results.BuildRevision = reportBuildInfo(v, c)
 	var comparison *report.Comparison
+	var baseResults *analyzer.Results
 	var impact *report.SnippetImpact
 	indexDependencies := *snippetImpact && len(candidates) > 0 && len(cfg.Reusables.Patterns) > 0
 	needsBaseImpact := indexDependencies && needsBaseDependencies(candidates)
@@ -351,7 +352,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		}
 	}
 	if wantComparison && beforeConfig != nil {
-		comparison, err = compareReview(before, beforeConfig, rv, cfg, candidates, results)
+		comparison, baseResults, err = compareReview(before, beforeConfig, rv, cfg, candidates, results)
 		if err != nil && *compare {
 			return reviewFailed("comparison_failed", fmt.Errorf("unable to compare review: %w", err))
 		}
@@ -418,7 +419,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	}
 	doc := report.BuildAgentContext(evidence)
 	if actions != nil {
-		if err := actions.publish(report.GitHubReview(evidence, doc), repo, notices); err != nil {
+		if err := actions.publish(report.GitHubReview(evidence, doc, baseResults), repo, notices); err != nil {
 			return reviewFailed("output_failed", err)
 		}
 	}
@@ -487,14 +488,14 @@ func mergeBaseConfig(headConfig *config.Config, headRoot, beforeRoot string) (*c
 	return &baseConfig, nil
 }
 
-func compareReview(before *git.Review, baseConfig *config.Config, head *git.Review, headConfig *config.Config, candidates []git.ReviewFile, headResult *analyzer.Results) (*report.Comparison, error) {
+func compareReview(before *git.Review, baseConfig *config.Config, head *git.Review, headConfig *config.Config, candidates []git.ReviewFile, headResult *analyzer.Results) (*report.Comparison, *analyzer.Results, error) {
 	// The before snapshot applies the head's rule to the merge-base side of
 	// each change: its old path for a rename, its path otherwise. An added
 	// page, or a rename's new path, does not exist there and only marks an
 	// exclude_paths entry as matched (#103).
 	selection, err := analyzer.NewReviewSelector(baseConfig)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var selected []string
 	for _, f := range candidates {
@@ -515,12 +516,13 @@ func compareReview(before *git.Review, baseConfig *config.Config, head *git.Revi
 	selection.NoteOmitted(before.Root, before.Omitted)
 	baseResult, err := analyzer.AnalyzeReviewAt(baseConfig, selected, before.Root, headResult.GeneratedAt)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	selection.ApplyTo(baseResult)
 	beforeReport := report.NewSnapshot(baseResult, baseConfig)
 	beforeReport.Review = before // Both analyses are limited to selected Git paths.
 	afterReport := report.NewSnapshot(headResult, headConfig)
 	afterReport.Review = head
-	return report.Compare(&beforeReport, &afterReport)
+	comparison, err := report.Compare(&beforeReport, &afterReport)
+	return comparison, baseResult, err
 }

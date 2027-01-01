@@ -141,12 +141,12 @@ func wasStale(file string, line int, title string) string {
 func TestReviewGitHubActions(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
-	page := "Opening\nmore\n\n# Page\n\nintro\n\n## Edited\n\none\ntwo\n\n## Trimmed\n\nkeep\ndrop\n\n## Reworded\n\nbefore\n\n## Alone\n\nsame\n"
+	page := "Opening\nmore\n\n# Page\n\nintro\n\n## Edited\n\none\ntwo\n\n## Trimmed\n\nkeep\ndrop\n\n## Reworded\n\nThe command checks policies and ignore files.\n\n## Replaced\n\nbefore\n\n## Alone\n\nsame\n"
 	repo.Commit(time.Now().AddDate(0, 0, -400), "old", map[string]string{
 		"docs/page.md": page, "docs/moved.md": "# Moved\n\none\ntwo\nthree\nfour\nfive\n",
 	})
 	repo.Commit(time.Now().AddDate(0, 0, -5), "recent", map[string]string{"docs/recent.md": "# Recent\n\none\ntwo\n"})
-	edited := strings.NewReplacer("more\n", "less\n", "two\n", "2\n", "drop\n", "", "before\n", "after\n").Replace(page)
+	edited := strings.NewReplacer("more\n", "less\n", "two\n", "2\n", "drop\n", "", "policies and ignore files", "policies, ignore files and findings", "before\n", "after\n").Replace(page)
 	if err := os.Rename("docs/moved.md", "docs/target.md"); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestReviewGitHubActions(t *testing.T) {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	edits, others, found := strings.Cut(run.summary, "**Other stale sections on the changed pages**")
-	if !found || !strings.Contains(edits, "Trimmed") || strings.Contains(others, "Trimmed") || !strings.Contains(others, "Alone") {
+	if !found || !strings.Contains(edits, "Trimmed") || strings.Contains(others, "Trimmed") || !strings.Contains(others, "Alone") || strings.Contains(run.summary, "Replaced") {
 		t.Fatalf("summary:\n%s", run.summary)
 	}
 
@@ -217,13 +217,15 @@ func TestReviewGitHubEditedSections(t *testing.T) {
 		{"deleted section", replace("## Setup\n\none\ntwo\nthree\n\n", ""), nil, []string{"Page", "Keep", "Last"}},
 		{"deleted last section", replace("\n## Last\n\nend\n", ""), nil, []string{"Page", "Keep", "Setup"}},
 		{"added section", page + "\n## New\n\nfresh\n", nil, []string{"Page", "Keep", "Setup", "Last"}},
-		{"renamed heading", replace("## Setup", "## Installation", "two", "2"), []string{wasStale("docs/p.md", 9, "Installation")}, []string{"Page", "Keep", "Last"}},
+		{"renamed heading", replace("## Setup", "## Installation"), nil, []string{"Page", "Keep", "Installation", "Last"}},
+		{"renamed heading and edit", replace("## Setup", "## Installation", "two", "2"), []string{wasStale("docs/p.md", 9, "Installation")}, []string{"Page", "Keep", "Last"}},
 		// Every heading path on the page changes.
-		{"renamed title", replace("# Page", "# The page", "two", "2"),
-			[]string{wasStale("docs/p.md", 1, "The page"), wasStale("docs/p.md", 12, "Setup")}, []string{"Keep", "Last"}},
+		{"renamed title and edit", replace("# Page", "# The page", "two", "2"), []string{wasStale("docs/p.md", 12, "Setup")}, []string{"The page", "Keep", "Last"}},
+		{"renamed title and CRLF", strings.ReplaceAll(replace("# Page", "# The page"), "\n", "\r\n"), nil, []string{"The page", "Keep", "Setup", "Last"}},
+		{"moved section", replace("## Keep\n\nkept text\n\n", "", "end\n", "end\n\n## Kept\n\nkept text\n"), nil, []string{"Page", "Setup", "Last", "Kept"}},
+		{"new text under an old heading", replace("one\ntwo\nthree", "1\n2\n3\n\n## Next\n\none\ntwo\nthree"), nil, []string{"Page", "Keep", "Next", "Last"}},
 		{"split section", replace("two\n", "two\n\n## Second half\n\n"), []string{wasStale("docs/p.md", 13, "Setup")}, []string{"Page", "Keep", "Last"}},
-		// The text moved under the new heading, and no line left in Page is on the diff.
-		{"split off all text", replace("intro\n", "## Intro\n\nintro\n"), nil, []string{"Page", "Keep", "Setup", "Last"}},
+		{"new heading above all text", replace("intro\n", "## Intro\n\nintro\n"), nil, []string{"Page", "Intro", "Keep", "Setup", "Last"}},
 		{"merged section", replace("## Setup\n\n", ""), []string{wasStale("docs/p.md", 8, "Keep")}, []string{"Page", "Last"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -256,8 +258,8 @@ func TestReviewGitHubEditedSections(t *testing.T) {
 func TestReviewGitHubOldChange(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)
-	repo.Commit(time.Now().AddDate(0, 0, -400), "old", map[string]string{"docs/p.md": "# Page\n\none\n"})
-	repo.Commit(time.Now().AddDate(0, 0, -200), "edit", map[string]string{"docs/p.md": "# Page\n\ntwo\n"})
+	repo.Commit(time.Now().AddDate(0, 0, -400), "old", map[string]string{"docs/p.md": "# Page\n\none two\n"})
+	repo.Commit(time.Now().AddDate(0, 0, -200), "edit", map[string]string{"docs/p.md": "# Page\n\none 2\n"})
 	run := runGitHub(t, "review", "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--github-actions", "--output-dir", t.TempDir())
 	if got := commandLines(run.stdout); run.err != nil || !slices.Equal(got, []string{wasStale("docs/p.md", 3, "Page")}) {
 		t.Fatalf("%v: %q", run.err, got)
@@ -266,6 +268,23 @@ func TestReviewGitHubOldChange(t *testing.T) {
 
 // The path of a page in a submodule or another clone means nothing in the
 // repository GitHub checked out, and can name a different page there.
+// A new heading dates a section as fresh in review.json, so the sections the
+// summary has no room for are in comparison.json.
+func TestReviewGitHubOmittedRows(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	var page strings.Builder
+	for i := range 52 {
+		fmt.Fprintf(&page, "## old title %d\n\ntext %d\n\n", i, i)
+	}
+	repo.Commit(time.Now().AddDate(0, 0, -400), "old", map[string]string{"docs/p.md": page.String()})
+	repo.Commit(time.Now(), "retitle", map[string]string{"docs/p.md": strings.ReplaceAll(page.String(), "old title", "New title")})
+	run := runGitHub(t, "review", "--base", "HEAD^", "--head", "HEAD", "--content-dir", "docs", "--github-actions", "--output-dir", t.TempDir())
+	if run.err != nil || len(commandLines(run.stdout)) != 0 || strings.Count(run.summary, "| critical |") != 50 || !strings.Contains(run.summary, "2 more. Run the review with --compare") {
+		t.Fatalf("%v\n%s\n%s", run.err, run.stdout, run.summary)
+	}
+}
+
 func TestGitHubActionsOtherRepository(t *testing.T) {
 	outer, inner := testutil.NewRepo(t), testutil.NewRepo(t)
 	outer.Commit(time.Now(), "outer", map[string]string{"docs/a.md": "# Outer\n"})
@@ -299,6 +318,36 @@ func TestGitHubActionsOtherRepository(t *testing.T) {
 }
 
 // A list Git cannot parse leaves a reformatting commit's date on old text.
+// A snippet that left Git but not the disk is dated by the commit that removed
+// it, so an old page that uses it looks new.
+func TestScanPolicyRemovedSnippet(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	old := time.Now().AddDate(0, 0, -400)
+	repo.Commit(old, "old", map[string]string{
+		"docs/docs.json":      `{"$schema": "https://mintlify.com/docs.json", "navigation": []}`,
+		"docs/p.mdx":          "# Page\n\n<Snippet file=\"s.mdx\" />\n",
+		"docs/snippets/s.mdx": "generated\n",
+	})
+	scan := func() cliRun {
+		return runGitHub(t, "--content-dir", "docs", "--output-dir", t.TempDir(), "--fail-on", "critical")
+	}
+	if run := scan(); exitStatus(run.err) != exitPolicyFailed {
+		t.Fatalf("before: %v", run.err)
+	}
+	if out, err := exec.Command("git", "rm", "-q", "--cached", "docs/snippets/s.mdx").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	repo.Commit(time.Now(), "generate the snippet", map[string]string{".gitignore": "docs/snippets/s.mdx\n"})
+	if run := scan(); exitStatus(run.err) != 1 || !strings.Contains(run.err.Error(), `"docs/snippets/s.mdx"`) {
+		t.Fatalf("after: %v", run.err)
+	}
+	repo.Commit(time.Now(), "edit the page", map[string]string{"docs/p.mdx": "# Page\n\n<Snippet file=\"s.mdx\" />\n\nnew\n"})
+	if run := scan(); run.err != nil {
+		t.Fatalf("dated by its own text: %v", run.err)
+	}
+}
+
 func TestScanPolicyUnusableIgnoreList(t *testing.T) {
 	repo := testutil.NewRepo(t)
 	t.Chdir(repo.Dir)

@@ -12,9 +12,12 @@ import (
 
 // Chunk represents a chunk of content (paragraph or section) within a markdown file.
 type Chunk struct {
-	LogicalKey   string
-	HeadingPath  []string
-	Fingerprint  string
+	LogicalKey  string
+	HeadingPath []string
+	Fingerprint string
+	// Text is the source that Fingerprint covers: the chunk's lines without
+	// the import declarations of an MDX page.
+	Text         string
 	Dependencies []Dependency
 	IsStale      bool
 
