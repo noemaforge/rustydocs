@@ -309,21 +309,22 @@ func supportingFileChanged(cfg *config.Config, root string, changes []git.Review
 	return false
 }
 
-// agentContextDocument builds the document from the collected evidence.
-func agentContextDocument(in agentContextInput) (report.AgentContext, error) {
+// agentContextEvidence prepares the collected evidence for the agent context
+// document, which the GitHub Actions output is built from too.
+func agentContextEvidence(in agentContextInput) (report.AgentContextInput, error) {
 	contentDir := "."
 	if rel, err := filepath.Rel(in.review.Root, in.cfg.ContentDir); err == nil && filepath.IsLocal(rel) {
 		contentDir = filepath.ToSlash(rel)
 	}
 	review, err := agentReview(in)
 	if err != nil {
-		return report.AgentContext{}, err
+		return report.AgentContextInput{}, err
 	}
 	// The effective selection, normalised as review.json's config echoes it
 	// (#103). The selector was built from the same call, so it cannot fail.
 	effective, err := in.cfg.Selection()
 	if err != nil {
-		return report.AgentContext{}, err
+		return report.AgentContextInput{}, err
 	}
 	selection := report.AgentSelection{
 		ContentDir: contentDir, Profile: in.cfg.ResolvedProfile.Name,
@@ -345,9 +346,9 @@ func agentContextDocument(in agentContextInput) (report.AgentContext, error) {
 	default:
 		skipped = report.AgentSnippetNoChanges
 	}
-	return report.BuildAgentContext(report.AgentContextInput{
+	return report.AgentContextInput{
 		Results: in.results, Config: in.cfg, Review: review, Selection: selection,
 		Comparison: in.comparison, SnippetImpact: in.impact, SnippetSkipped: skipped,
 		SupportingFileChanged: supportingFileChanged(in.cfg, in.review.Root, in.candidates),
-	}), nil
+	}, nil
 }

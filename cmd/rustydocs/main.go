@@ -115,7 +115,7 @@ func reportBuildInfo(v, c string) (string, string) {
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		os.Exit(exitStatus(err))
 	}
 }
 
@@ -127,7 +127,7 @@ func run() error {
 // runArgs parses argv and runs the full pipeline, writing normal output to
 // stdout and diagnostics to stderr. It uses its own FlagSet (rather than the
 // global flag.CommandLine) so it is reentrant and can be driven from tests.
-func runArgs(argv []string, stdout, stderr io.Writer) error {
+func runArgs(argv []string, stdout, stderr io.Writer) (err error) {
 	if len(argv) > 0 && argv[0] == "compare" {
 		return runCompare(argv[1:], stdout, stderr)
 	}
@@ -162,9 +162,13 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 			"(Hugo site root, Mintlify docs root); default: detected from the profile's markers. "+
 			"It never selects a profile on its own, so pair it with --profile on a project whose "+
 			"markers are absent. Config-file spelling: \"project_root\" (deprecated: \"hugo_root\")")
-		listProfiles = fs.Bool("list-profiles", false, "List built-in profiles and exit")
-		workers      = fs.Int("workers", 0, "Number of parallel workers (default: number of CPUs)")
-		showVersion  = fs.Bool("version", false, "Show version and exit")
+		failOn = fs.String("fail-on", "", "Exit with status 3 when a stale section is at this severity or worse: "+
+			"warning, caution or critical (default: never)")
+		maxStaleSections = fs.Int("max-stale-sections", 0, "Exit with status 3 when more sections than this are stale (default: no limit)")
+		githubMode       = fs.Bool("github-actions", false, githubActionsUsage)
+		listProfiles     = fs.Bool("list-profiles", false, "List built-in profiles and exit")
+		workers          = fs.Int("workers", 0, "Number of parallel workers (default: number of CPUs)")
+		showVersion      = fs.Bool("version", false, "Show version and exit")
 	)
 
 	fs.Usage = func() {
@@ -192,6 +196,22 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 	if *listProfiles {
 		printProfiles(stdout)
 		return nil
+	}
+
+	var actions *githubActions
+	if *githubMode {
+		actions = &githubActions{commands: stdout}
+		stdout, stderr = actions.guard(stdout), actions.guard(stderr)
+		defer func() { err = actions.finish(err) }()
+	}
+	policy := report.StalenessPolicy{FailOn: *failOn}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "max-stale-sections" {
+			policy.MaxStaleSections = maxStaleSections
+		}
+	})
+	if err := policy.Validate(); err != nil {
+		return err
 	}
 
 	// Load config from file or create default
@@ -231,13 +251,7 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 		cfg.ParagraphLevel = true
 	}
 	if *excludeDirs != "" {
-		dirs := strings.Split(*excludeDirs, ",")
-		for _, d := range dirs {
-			d = strings.TrimSpace(d)
-			if d != "" {
-				cfg.ExcludeDirs = append(cfg.ExcludeDirs, d)
-			}
-		}
+		cfg.ExcludeDirs = append(cfg.ExcludeDirs, splitList(*excludeDirs)...)
 	}
 	if *excludePaths != "" {
 		paths, err := config.ParseExcludePathsFlag(*excludePaths)
@@ -250,13 +264,7 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 		cfg.NoDefaultExcludes = true
 	}
 	if *extensions != "" {
-		var exts []string
-		for _, e := range strings.Split(*extensions, ",") {
-			if e = strings.TrimSpace(e); e != "" {
-				exts = append(exts, e)
-			}
-		}
-		if len(exts) > 0 {
+		if exts := splitList(*extensions); len(exts) > 0 {
 			cfg.ContentExtensions = exts
 		}
 	}
@@ -275,6 +283,12 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 	// defaults the user left unset (see #11).
 	if err := cfg.ApplyProfile(); err != nil {
 		return err
+	}
+
+	// A file-level scan has no sections, so a policy on them would pass
+	// whatever the tree looks like.
+	if policy.Enabled() && cfg.FileLevelOnly {
+		return fmt.Errorf("--fail-on and --max-stale-sections count sections, which a file-level-only scan does not analyze")
 	}
 
 	// Reconcile the reporting threshold with the staleness tiers so a stale
@@ -348,6 +362,35 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 	fmt.Fprintf(stdout, "  HTML:     %s\n", htmlPath)
 	fmt.Fprintf(stdout, "  JSON:     %s\n", jsonPath)
 
+	printScanResults(cfg, results, stdout, stderr)
+
+	if actions == nil && !policy.Enabled() {
+		return nil
+	}
+	snapshot := report.NewSnapshot(results, cfg)
+	if actions != nil {
+		if err := actions.publish(report.GitHubScan(snapshot, policy), stdout); err != nil {
+			return err
+		}
+	}
+	return checkPolicy(policy, snapshot)
+}
+
+// splitList splits a comma-separated flag value, dropping spaces around the
+// entries and empty entries.
+func splitList(value string) []string {
+	var entries []string
+	for _, entry := range strings.Split(value, ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+// printScanResults prints the run's summary to stdout and what may have
+// limited it to stderr.
+func printScanResults(cfg *config.Config, results *analyzer.Results, stdout, stderr io.Writer) {
 	// Print summary
 	fmt.Fprintf(stdout, "\nSummary:\n")
 	fmt.Fprintf(stdout, "  Files scanned: %d\n", results.TotalFiles())
@@ -404,7 +447,7 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stderr, "\nWarning: %s\n", describeNoFilesMatched(cfg,
 			results.FilesExcluded()+results.FilesPathExcluded(), results.DirsExcluded(), results.FilesGitIgnored(),
 			results.DirsSkipped()))
-		return nil
+		return
 	}
 
 	// Partially-scanned tree: some files are documentation under another
@@ -428,8 +471,6 @@ func runArgs(argv []string, stdout, stderr io.Writer) error {
 		results.UnresolvedReusables(), results.UnresolvedReusableRefs()); note != "" {
 		fmt.Fprintf(stderr, "\nNote: %s\n", note)
 	}
-
-	return nil
 }
 
 // describeBlameFailures returns the warning for files whose sections could not

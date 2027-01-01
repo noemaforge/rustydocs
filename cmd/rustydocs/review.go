@@ -142,6 +142,9 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	profile := fs.String("profile", "", "Documentation profile")
 	extensions := fs.String("extensions", "", "Comma-separated content extensions")
 	excludePaths := fs.String("exclude-paths", "", "Comma-separated file paths, relative to the content directory, to exclude exactly; appended to the configuration's exclude_paths")
+	thresholdDays := fs.Int("threshold-days", 0, "Days before content is considered stale (default: 90)")
+	excludeDirs := fs.String("exclude-dirs", "", "Comma-separated directories to exclude; appended to the configuration's exclude_dirs")
+	githubMode := fs.Bool("github-actions", false, githubActionsUsage+" With --agent-context, annotations go to stderr")
 	agentContext := fs.Bool("agent-context", false, "Write one compact agent context JSON document to stdout; status messages go to stderr")
 	// In agent context mode stdout carries exactly one JSON document, so
 	// report file locations go to stderr and a failure is still a document.
@@ -162,6 +165,19 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		return reviewFailed("invalid_arguments", err)
 	}
 	agentMode = *agentContext
+	var actions *githubActions
+	if *githubMode {
+		// The runner reads commands from both streams, and agent context mode
+		// keeps stdout for its document.
+		actions = &githubActions{commands: stdout}
+		if agentMode {
+			actions.commands = stderr
+		} else {
+			stdout = actions.guard(stdout)
+		}
+		stderr = actions.guard(stderr)
+		defer func() { err = actions.finish(err) }()
+	}
 	notices := stdout
 	if agentMode {
 		notices = stderr
@@ -210,6 +226,10 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	if *extensions != "" {
 		cfg.ContentExtensions = strings.Split(*extensions, ",")
 	}
+	if *thresholdDays > 0 {
+		cfg.ThresholdDays = *thresholdDays
+	}
+	cfg.ExcludeDirs = append(cfg.ExcludeDirs, splitList(*excludeDirs)...)
 	if *excludePaths != "" {
 		paths, err := config.ParseExcludePathsFlag(*excludePaths)
 		if err != nil {
@@ -293,8 +313,9 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	if err := rv.PopulateRanges(); err != nil {
 		return err
 	}
-	// Agent context always summarizes the merge-base comparison.
-	wantComparison := *compare || *agentContext
+	// Agent context always summarizes the merge-base comparison, and GitHub
+	// annotations need the ages before the change.
+	wantComparison := *compare || *agentContext || *githubMode
 	var results *analyzer.Results
 	if wantComparison {
 		results, err = analyzer.AnalyzeReviewAt(cfg, selected, rv.Root, reviewNow())
@@ -335,7 +356,8 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 			return reviewFailed("comparison_failed", fmt.Errorf("unable to compare review: %w", err))
 		}
 		if err != nil {
-			// The agent context reports the missing comparison as incomplete evidence.
+			// The agent context and the job summary report the missing
+			// comparison as incomplete evidence.
 			fmt.Fprintln(stderr, "Warning: unable to compare the merge base and head")
 			comparison = nil
 		}
@@ -384,14 +406,23 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 			fmt.Fprintf(notices, "Snippet impact report generated: %s\n", filepath.Join(cfg.OutputDir, impactName))
 		}
 	}
-	if agentMode {
-		doc, err := agentContextDocument(agentContextInput{
-			results: results, cfg: cfg, review: rv, comparison: comparison, impact: impact,
-			candidates: candidates, selection: selection, movedOut: movedOut, excluded: excluded, snippetImpact: *snippetImpact,
-		})
-		if err != nil {
-			return reviewFailed("review_failed", fmt.Errorf("unable to describe the review: %w", err))
+	if !agentMode && actions == nil {
+		return nil
+	}
+	evidence, err := agentContextEvidence(agentContextInput{
+		results: results, cfg: cfg, review: rv, comparison: comparison, impact: impact,
+		candidates: candidates, selection: selection, movedOut: movedOut, excluded: excluded, snippetImpact: *snippetImpact,
+	})
+	if err != nil {
+		return reviewFailed("review_failed", fmt.Errorf("unable to describe the review: %w", err))
+	}
+	doc := report.BuildAgentContext(evidence)
+	if actions != nil {
+		if err := actions.publish(report.GitHubReview(evidence, doc), notices); err != nil {
+			return reviewFailed("output_failed", err)
 		}
+	}
+	if agentMode {
 		// Never follow a partially written document with a failure document.
 		contextWritten = true
 		return report.WriteAgentContext(stdout, doc)

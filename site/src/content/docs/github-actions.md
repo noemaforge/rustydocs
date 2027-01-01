@@ -66,6 +66,31 @@ The command fails if a revision or merge base is missing, the checkout is
 shallow, or Git cannot read a selected page's history. Section age alone
 never blocks a review.
 
+### Annotate lines in GitHub
+
+Versions after v0.11.0 can show results in GitHub without a script. Add `--github-actions` to the review command to annotate the diff and add a job summary.
+
+| Finding | Where it appears |
+| --- | --- |
+| An edited section that was stale before the pull request | A warning on its first changed line |
+| A page that still references a deleted or renamed file | An error on the reference |
+| Other stale sections on the changed pages | The job summary |
+
+An edit gives the whole section a new date, so it stops counting as stale even if the edit fixed one typo. The warning says how old the section was, so you can check the text around the edit. There is no warning when the pull request changed every line of the section. Annotations never fail the review.
+
+A full scan takes the same option and warns about the oldest stale sections. Add `--fail-on` to fail the step. This can replace the last step of the example workflow.
+
+```yaml
+- name: Analyze documentation
+  run: |
+    "$RUNNER_TEMP/rustydocs" --content-dir docs --output-dir "$RUNNER_TEMP/reports" \
+      --github-actions --fail-on critical
+```
+
+The step then fails before later steps run, so add `if: always()` to the step that uploads the reports. See [exit statuses](../cli/#automate-a-scan).
+
+GitHub shows at most 10 warnings and 10 errors for each step. The job summary lists up to 50 rows in each table, and the JSON report has everything. Annotations need no token permissions. Paths in them are relative to the repository root, so check the repository out into the default workspace directory.
+
 ### Use separate weekly and pull request selections
 
 The weekly scan and the review each read only the configuration file you pass them. An exclusion in the weekly file does not carry into a review that loads a different file. Commit both files to the base branch.

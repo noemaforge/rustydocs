@@ -171,9 +171,9 @@ line. It reads the committed head in a temporary directory and leaves your
 working files and index alone. Fetch both revisions and their full history
 before running the command.
 
-Use `--content-dir`, `--profile`, `--extensions`, `--exclude-paths`, and
-`--output-dir` to override configuration values (`--exclude-paths` appends to
-the configuration's `exclude_paths`). Input directories must be inside the repository.
+Use `--content-dir`, `--profile`, `--extensions`, `--threshold-days`, and
+`--output-dir` to override configuration values. `--exclude-dirs` and
+`--exclude-paths` append to the configuration's lists. Input directories must be inside the repository.
 Relative paths resolve from the caller's working directory. To write reports
 outside the checkout, pass an absolute path such as `--output-dir "$RUNNER_TEMP/review"`
 in GitHub Actions. Review always uses sections, even with file-level or
@@ -636,9 +636,28 @@ Options:
                           falls back to git log). Config: "git_last_modified"
                           Disable with --git-last-modified=false
   --paragraph-level       Analyze at paragraph level (more granular)
+  --fail-on SEVERITY      Exit with status 3 when a stale section is at this severity
+                          or worse: warning, caution or critical (default: never)
+  --max-stale-sections INT
+                          Exit with status 3 when more sections than this are stale
+                          (default: no limit)
+  --github-actions        Write GitHub Actions annotations to stdout and append a summary
+                          to the file GITHUB_STEP_SUMMARY names
   --workers INT           Number of parallel workers (default: number of CPUs)
   --version               Show version and exit
 ```
+
+### Exit status
+
+| Status | Meaning |
+|---|---|
+| 0 | The scan finished and no policy failed |
+| 1 | An error, or a policy that could not be checked |
+| 3 | `--fail-on` or `--max-stale-sections` failed; the reports are written |
+
+A policy cannot be checked when no files were analyzed, a file failed, the
+clone is shallow, or a page has missing or partial history. Such a scan can
+look fresher than the documentation is, so it does not pass.
 
 ### Git accelerator (enabled by default)
 
@@ -755,6 +774,11 @@ HTML, and JSON reports as the `rustydocs` artifact. An empty or incomplete scan
 fails the job. Stale sections alone do not fail it unless you set
 `FAIL_ON_CRITICAL` to `"true"`, which blocks on critical stale sections.
 Update `VERSION` in the workflow to adopt a new release.
+
+Versions after v0.11.0 can do this without `jq`. `--fail-on critical` fails the
+step, and `--github-actions` annotates lines and writes the job summary, for a
+scan and for `rustydocs review`. See the
+[GitHub Actions guide](site/src/content/docs/github-actions.md#annotate-lines-in-github).
 
 ## License
 
