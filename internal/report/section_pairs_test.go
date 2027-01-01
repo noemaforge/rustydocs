@@ -71,6 +71,7 @@ func TestOriginsOf(t *testing.T) {
 		{"repeated heading swapped", page("Note: "+download, "Note: "+install), page("Note: "+install, "Note: "+download), "1 0"},
 		{"repeated heading inserted", page("Note: "+download, "Note: "+install), page("Note: "+unlike, "Note: "+download, "Note: "+install), "new 0 1"},
 		{"repeated heading deleted", page("Note: "+download, "Note: "+install, "Note: "+license), page("Note: "+install, "Note: "+license), "1 2"},
+		{"similar one removed and parent renamed", page("API/Name: "+download+"\n"+install, "API/Pattern: "+download+"\n"+install+"\n"+login, "API/Flags: "+download+"\n"+login), page("Methods/Name: "+download+"\n"+install, "Methods/Flags: "+download+"\n"+login), "0 2"},
 		{"renumbered", page("Step 1: "+download, "Step 2: "+install), page("Step 1: "+unlike, "Step 2: "+download, "Step 3: "+install+" "+login), "new 0 1@11"},
 		{"traded", page("Setup: "+download, "Usage: "+install), page("Install: "+download+" "+login, "Setup: "+install+" "+login), "0@3 1@7"},
 		{"page title renamed", page("G: ", "G/A: "+download, "G/A/Next: Go on.", "G/B/Next: Go on."), page("H: ", "H/A: "+download, "H/A/Next: Go on.", "H/B/Next: Go on."), "new 1 2 3"},
@@ -84,7 +85,13 @@ func TestOriginsOf(t *testing.T) {
 		{"heading renamed and its old one taken", page("Linux: " + command("apt install foo")), page("Debian: "+command("apt install foo"), "Linux: "+command("yum add foo")), "0 new"},
 
 		// Text that is copied, split, merged or moved.
+		// The new text is elsewhere in the section, or its old text still is.
+		{"value used elsewhere", page("A: ```yaml\ncache:\n  enabled: true\nlogs:\n  enabled: false\n```"), page("A: ```yaml\ncache:\n  enabled: true\nlogs:\n  enabled: true\n```"), "0@7"},
+		{"step used elsewhere", page("A: 1. Click **Next**.\n2. Type a name.\n3. Click **Save**."), page("A: 1. Click **Next**.\n2. Type a name.\n3. Click **Next**."), "0@5"},
+		{"line repeated", page("A: " + download + "\n\n" + install), page("A: " + download + "\n\n" + install + "\n\n" + download), "0@7"},
+
 		{"copied and edited", page("Linux: " + download + "\n" + install), page("Linux: "+download+"\n"+install+"\n\n"+login, "macOS: "+download+"\n"+install), "0@6 new"},
+		{"copied and trimmed", page("Linux: "+download+"\n"+install+"\n\n"+login, "macOS: "+download+"\n"+install), page("Linux: " + download + "\n" + install), "0@4"},
 		{"copied and reworded", page("G/User/Response: The call returns the new user."), page("G/Team/Response: The call returns the new user.", "G/User/Response: The call returns the new user object."), "0 new"},
 		{"split", page("A: " + download + "\n\n" + install), page("A: "+download, "B: "+install), "0 0"},
 		{"split and edited", page("A: " + download + "\n\n" + install), page("A: "+download, "B: "+install+" "+login), "0 0@7"},
@@ -115,6 +122,13 @@ func TestOriginsOf(t *testing.T) {
 		{"rewrapped without spaces", page("A: 文書を更新\nする。"), page("A: 文書を\n更新する。"), "0"},
 		{"periods removed", page("A: - download the archive\n  and unpack it.\n- run the installer\n  as root."), page("A: - download the archive\n  and unpack it\n- run the installer\n  as root"), "0@3"},
 		{"realigned table", page("A: | a | b |\n|---|---|\n| one | two |"), page("A: | a   | b   |\n|-----|:----|\n| one | two |"), "0"},
+		{"reformatted", page("A: Use *only* the __official__ installer\\_x of <https://a.b/c_d>.\n***\n* one\n* two"), page("A: Use _only_ the **official** installer_x of https://a.b/c_d.\n\n---\n\n- one\n\n- two"), "0"},
+		{"reformatted tags", page("A: <Card title=\"One\" href=\"/two\">Read it. Use it.</Card>\n\n:::tip[My tip]\nText\n:::"), page("A: <Card\n  title=\"One\"\n  href=\"/two\"\n>\n  Read it.\n  Use it.\n</Card>\n\n:::tip[My tip]\n\nText\n\n:::"), "0"},
+		{"code is fenced", page("A: Run this:\n`npm install`\n\n    npm start"), page("A: Run this:\n\n`npm install`\n\n```\nnpm start\n```"), "0"},
+		{"lazy quote", page("A: > Download it\nand unpack it."), page("A: > Download it\n> and unpack it."), "0"},
+		{"table gets pipes", page("A: a | b\n--- | ---\n`one` | two"), page("A: | a     | b   |\n| ----- | --- |\n| `one` | two |"), "0"},
+		{"glob in code edited", page("A: The files in `src/*` are read."), page("A: The files in `src/` are read."), "0@3"},
+		{"pipe in code edited", page("A: ```bash\na b | c d\n```"), page("A: ```bash\na b || c d\n```"), "0@4"},
 		{"no text", page("A: ", "B: ---"), page("A: ", "C: ---"), "new new"},
 		{"an include is text", page("A: <Snippet file=\"a.mdx\" />"), page("A: <Snippet file=\"a.mdx\" />\n\n" + login), "0@5"},
 		{"no spaces between words", page("A: 文書を更新。次に保存する"), page("A: 文書を更新。次に保存しない"), "0@3"},
@@ -216,7 +230,7 @@ func TestPageText(t *testing.T) {
 	}{
 		{"sentences", "One two. Three\nfour! (Five?) Six", []string{"1-1 one two", "1-2 three four", "2-2 five", "2-2 six"}},
 		{"not sentences", "Use v1.2. Then a.b", []string{"1-1 use v1 2 then a b"}},
-		{"blocks", "1. one\n   more\n- [ ] two\n| a | b |\n<Tab title=\"x\">\ntext\n</Tab>\n> a\nb", []string{"1-2 one more", "3-3 two", "4-4 a b", "5-5 tab title x", "6-6 text", "8-8 a", "9-9 b"}},
+		{"blocks", "1. one\n   more\n- [ ] two\n| a | b |\n<Tab title=\"x\">\ntext\n</Tab>\n> a\nb", []string{"1-2 one more", "3-3 two", "4-4 a b", "5-6 tab title x text", "8-8 a", "9-9 b"}},
 		{"code", "> ````md\n>   a. b\n> ```\n>\n> c\n> ````\nd", []string{"2-2 a b", "5-5 c", "7-7 d"}},
 		{"inline code", "```a``` b\nc", []string{"1-2 a b c"}},
 		{"scripts", "नमस्ते। फिर", []string{"1-1 नमस्ते", "1-1 फिर"}},

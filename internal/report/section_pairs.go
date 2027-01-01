@@ -26,8 +26,8 @@ type sectionOrigin struct {
 
 // textUnit is a sentence, or a line of code or of a table.
 type textUnit struct {
-	// raw is the text without spaces and plain its words in order.
-	raw, plain string
+	// key is the text without formatting and plain its words in order.
+	key, plain string
 	words      []string // sorted
 	prose      bool
 	// The unit is in lines first to last of the page.
@@ -44,24 +44,111 @@ type pageText struct {
 	// ranges and counts hold the units and the number of words of a section.
 	ranges [][2]int
 	counts []int
+	// whole is the text of a section, however it is cut into units.
+	whole  []string
 	paths  []string
+	titles []string
 }
 
 const (
-	tagPattern     = `</?[A-Za-z][\w.]*>`
+	tagPattern     = `</?[A-Za-z][\w.]*\s*>|<[bh]r\s*/>`
 	commentPattern = `<!--.*?-->|\{/\*.*?\*/\}`
 )
 
 var (
 	quoteMarker = regexp.MustCompile(`^(?:> ?)+`)
 	listMarker  = regexp.MustCompile(`^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?`)
-	// noText matches a line that only wraps content, such as <Steps> or
-	// :::note, and comments. A self-closing tag can be an imported snippet,
-	// and attributes can hold text.
-	noText = regexp.MustCompile(`^(?:` + tagPattern + `|` + commentPattern + `|:::+ *\w*|\s)+$`)
-	// outerTags matches such tags around a line's text.
-	outerTags = regexp.MustCompile(`^(?:` + tagPattern + `)+|(?:` + tagPattern + `)+$`)
+	directive   = regexp.MustCompile(`^:::+ *\w*`)
+	// ruler matches thematic breaks and the underlines of headings.
+	ruler = regexp.MustCompile(`^(?:(?:[-*_]\s*){3,}|=+|-+)$`)
+	// tableRuler is the line below the header of a table.
+	tableRuler = regexp.MustCompile(`^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$`)
+	// wrapper matches tags that only wrap content, such as <Steps>, and
+	// comments, or a code span, where they are text. A self-closing tag can be
+	// an imported snippet, and attributes can hold text.
+	wrapper  = regexp.MustCompile("`[^`]*`|" + tagPattern + `|` + commentPattern)
+	autolink = regexp.MustCompile(`<(\w+:[^<>\s]+)>`)
 )
+
+// withoutWrappers removes the tags that only wrap content, and comments.
+func withoutWrappers(line string) string {
+	return wrapper.ReplaceAllStringFunc(line, func(match string) string {
+		if match[0] == '`' {
+			return match
+		}
+		return ""
+	})
+}
+
+// unformatted returns a text without spaces and the characters of Markdown
+// that change only its looks.
+func unformatted(text string) string {
+	runes := []rune(autolink.ReplaceAllString(text, "$1"))
+	isWord := func(i int) bool {
+		return i >= 0 && i < len(runes) && (unicode.IsLetter(runes[i]) || unicode.IsDigit(runes[i]))
+	}
+	isSpace := func(i int) bool { return i < 0 || i >= len(runes) || unicode.IsSpace(runes[i]) }
+	var sb strings.Builder
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		switch r {
+		case '`': // What is in a code span is not Markdown.
+			start := i
+			for i+1 < len(runes) && runes[i+1] == '`' {
+				i++
+			}
+			if code, ok := codeSpan(runes[i+1:], i+1-start); ok {
+				sb.WriteString(strings.Join(strings.Fields(string(code)), ""))
+				i += len(code) + i + 1 - start
+			}
+			continue
+		case '\\', '|':
+			continue
+		case '*', '_': // Not in a_b, a\_b or 2*3.
+			before := i - 1
+			for before >= 0 && runes[before] == '\\' {
+				before--
+			}
+			if !isWord(before) || !isWord(i+1) {
+				continue
+			}
+		case '<': // A tag, but not in a < b.
+			if isWord(i+1) || i+1 < len(runes) && runes[i+1] == '/' {
+				continue
+			}
+		case '>':
+			if !isSpace(i - 1) {
+				continue
+			}
+		}
+		if !unicode.IsSpace(r) {
+			sb.WriteRune(r)
+		}
+	}
+	return sb.String()
+}
+
+// codeSpan returns the text up to the next run of n backticks.
+func codeSpan(text []rune, n int) ([]rune, bool) {
+	run := 0
+	for i, r := range text {
+		if r == '`' {
+			run++
+		}
+		if last := i == len(text)-1; run == n && (last || text[i+1] != '`') {
+			return text[:i+1-n], true
+		}
+		if r != '`' || i+1 < len(text) && text[i+1] != '`' {
+			run = 0
+		}
+	}
+	return nil, false
+}
+
+// textKey identifies a text by its words and its other characters.
+func textKey(text string) string {
+	return strings.Join(splitWords(text), " ") + "\x00" + unformatted(text)
+}
 
 func newPageText(sections []parser.Section) *pageText {
 	p := &pageText{}
@@ -69,9 +156,14 @@ func newPageText(sections []parser.Section) *pageText {
 		start := len(p.units)
 		p.addSection(i, s)
 		count := 0
+		var plain, rest strings.Builder
 		for _, u := range p.units[start:] {
 			count += len(u.words)
+			words, other, _ := strings.Cut(u.key, "\x00")
+			plain.WriteString(words + " ")
+			rest.WriteString(other)
 		}
+		p.whole = append(p.whole, plain.String()+"\x00"+rest.String())
 		kind := "text"
 		if s.IsHeader {
 			kind = "heading"
@@ -79,6 +171,7 @@ func newPageText(sections []parser.Section) *pageText {
 		p.ranges = append(p.ranges, [2]int{start, len(p.units)})
 		p.counts = append(p.counts, count)
 		p.paths = append(p.paths, kind+"\x00"+strings.Join(s.HeadingPath, "\x00"))
+		p.titles = append(p.titles, s.Title)
 	}
 	return p
 }
@@ -88,15 +181,18 @@ func (p *pageText) section(i int) []textUnit { return p.units[p.ranges[i][0]:p.r
 // addSection splits a section into units. Spacing, wrapping, and the markers
 // of lists, quotes and code blocks are not text.
 func (p *pageText) addSection(index int, s parser.Section) {
-	add := func(text string, prose bool, first, last int) {
+	add := func(text string, prose, code bool, first, last int) {
 		words := splitWords(text)
 		if len(words) == 0 {
 			return
 		}
-		plain := " " + strings.Join(words, " ") + " "
+		plain := strings.Join(words, " ")
 		slices.Sort(words)
-		raw := strings.Join(strings.Fields(text), "")
-		p.units = append(p.units, textUnit{raw: raw, plain: plain, words: words, prose: prose, section: index, first: first, last: last, match: -1})
+		key := textKey(text)
+		if code {
+			key = plain + "\x00" + strings.Join(strings.Fields(text), "")
+		}
+		p.units = append(p.units, textUnit{key: key, plain: " " + plain + " ", words: words, prose: prose, section: index, first: first, last: last, match: -1})
 	}
 	// A paragraph is collected first, so that wrapping it anew changes nothing.
 	type piece struct {
@@ -113,14 +209,14 @@ func (p *pageText) addSection(index int, s parser.Section) {
 				}
 				sentence += part.text + " "
 				if part.ends || i == len(paragraph)-1 && part.last {
-					add(sentence, true, first, line.line)
+					add(sentence, true, false, first, line.line)
 					sentence = ""
 				}
 			}
 		}
 		paragraph = paragraph[:0]
 	}
-	fence, quote := "", 0
+	fence, quote, table := "", 0, false
 	for i, line := range strings.Split(s.Text, "\n") {
 		if i == 0 && s.IsHeader {
 			continue
@@ -130,34 +226,46 @@ func (p *pageText) addSection(index int, s parser.Section) {
 			marker := quoteMarker.FindString(text)
 			if depth := strings.Count(marker, ">"); depth != quote {
 				flush()
-				quote = depth
+				quote, table = depth, false
 			}
 			text = strings.TrimSpace(text[len(marker):])
 		} else if quote > 0 {
 			text = strings.TrimSpace(quoteMarker.ReplaceAllString(text, ""))
 		}
 		marker := fenceMarker(text)
+		table = table && text != "" && marker == ""
 		switch {
 		case fence != "":
 			if marker == text && strings.HasPrefix(marker, fence) {
 				fence = ""
 			} else {
-				add(text, false, number, number)
+				add(text, false, true, number, number)
 			}
 		case marker != "":
 			flush()
 			fence = marker
-		case text == "" || noText.MatchString(text):
+		case ruler.MatchString(text):
 			flush()
-		case strings.HasPrefix(text, "|"), strings.HasPrefix(text, "<") && strings.HasSuffix(text, ">") && !outerTags.MatchString(text):
+		case directive.MatchString(text):
 			flush()
-			add(text, false, number, number)
+			add(directive.ReplaceAllString(text, ""), false, false, number, number)
+		case len(paragraph) > 0 && strings.Contains(text, "|") && tableRuler.MatchString(text):
+			header := paragraph[len(paragraph)-1]
+			paragraph = paragraph[:len(paragraph)-1]
+			flush()
+			add(header.text, false, false, header.line, header.line)
+			table = true
+		case table || strings.HasPrefix(text, "|"):
+			flush()
+			add(withoutWrappers(text), false, false, number, number)
 		default:
 			if item := listMarker.FindString(text); item != "" {
 				flush()
 				text = text[len(item):]
 			}
-			if text = outerTags.ReplaceAllString(text, ""); text != "" {
+			if text = strings.TrimSpace(withoutWrappers(text)); text == "" {
+				flush()
+			} else {
 				paragraph = append(paragraph, piece{text, number})
 			}
 		}
@@ -254,7 +362,8 @@ func splitWords(text string) []string {
 func originsOf(base, head []parser.Section) []sectionOrigin {
 	old, text := newPageText(base), newPageText(head)
 	pairs := sectionPairs(old, text)
-	matchEqual(old, text, pairs, func(u textUnit) string { return u.plain + u.raw }, true)
+	matchWhole(old, text, pairs)
+	matchEqual(old, text, pairs, func(u textUnit) string { return u.key }, true)
 	matchEqual(old, text, pairs, func(u textUnit) string { return u.plain }, false)
 	matchReworded(old, text)
 	matchParts(old, text)
@@ -296,13 +405,16 @@ func originsOf(base, head []parser.Section) []sectionOrigin {
 func markEdits(old, text *pageText, origins []sectionOrigin) {
 	type place struct {
 		section int
-		raw     string
+		key     string
 	}
-	count := func(p *pageText) (map[string]int, map[place]bool) {
-		total, in := map[string]int{}, map[place]bool{}
+	count := func(p *pageText) (map[string]int, map[place]int) {
+		total, in := map[string]int{}, map[place]int{}
+		for _, title := range p.titles { // A heading can become text.
+			total[textKey(title)]++
+		}
 		for _, u := range p.units {
-			total[u.raw]++
-			in[place{u.section, u.raw}] = true
+			total[u.key]++
+			in[place{u.section, u.key}]++
 		}
 		return total, in
 	}
@@ -314,7 +426,7 @@ func markEdits(old, text *pageText, origins []sectionOrigin) {
 		}
 	}
 	for _, u := range text.units {
-		if b := origins[u.section].base; b >= 0 && !u.exact && after[u.raw] > before[u.raw] && !inBase[place{b, u.raw}] {
+		if b := origins[u.section].base; b >= 0 && !u.exact && after[u.key] > before[u.key] && inHead[place{u.section, u.key}] > inBase[place{b, u.key}] {
 			mark(u.section, u.first)
 		}
 	}
@@ -350,7 +462,7 @@ func markEdits(old, text *pageText, origins []sectionOrigin) {
 			if m := near(i); m >= 0 {
 				previous = m
 			}
-			if u.match >= 0 || before[u.raw] <= after[u.raw] {
+			if u.match >= 0 || before[u.key] <= after[u.key] {
 				continue
 			}
 			at, line := previous, 0
@@ -359,7 +471,7 @@ func markEdits(old, text *pageText, origins []sectionOrigin) {
 			} else if at = next[i]; at >= 0 {
 				line = text.units[at].first
 			}
-			if at >= 0 && !inHead[place{text.units[at].section, u.raw}] {
+			if at >= 0 && inHead[place{text.units[at].section, u.key}] < inBase[place{b, u.key}] {
 				mark(text.units[at].section, line)
 			}
 		}
@@ -367,8 +479,8 @@ func markEdits(old, text *pageText, origins []sectionOrigin) {
 }
 
 // pairLimit bounds the pairs that one repeated word or heading suggests, and
-// windowSize the units that are compared with one unit for one word, so that
-// the work does not grow with the square of the page.
+// windowSize the units that are compared with one unit, so that the work does
+// not grow with the square of the page.
 const (
 	pairLimit  = 400
 	windowSize = 200
@@ -376,61 +488,69 @@ const (
 
 type sectionPair struct{ base, head int }
 
-// sectionPairs lists the pairs of sections that share words or all their
-// headings, in the order in which they get to match their text: first those
-// that share the most, where a word counts less the more sections have it.
+// sectionPairs lists the pairs of sections that share words or headings, in
+// the order in which they get to match their text: first those that share the
+// most, where a word counts less the more sections have it. What very many
+// sections have suggests no pair.
 func sectionPairs(old, text *pageText) []sectionPair {
 	// Whole numbers, because the order of a map must not change a sum.
 	votes := map[sectionPair]int{}
-	vote := func(base, head map[string][]int, weight int) {
-		for key, bs := range base {
-			hs := head[key]
-			w := weight / max(len(bs), len(hs))
-			if len(bs)*len(hs) <= pairLimit {
-				for _, b := range bs {
-					for _, h := range hs {
-						votes[sectionPair{b, h}] += w
-					}
-				}
+	vote := func(index func(*pageText) map[string][]int, weight int) {
+		heads := index(text)
+		for key, bs := range index(old) {
+			hs := heads[key]
+			if len(bs)*len(hs) > pairLimit {
 				continue
 			}
-			for i := range min(len(bs), len(hs)) {
-				votes[sectionPair{bs[i], hs[i]}] += w
-			}
-		}
-	}
-	byPath := func(p *pageText) map[string][]int {
-		sections := map[string][]int{}
-		for i, path := range p.paths {
-			sections[path] = append(sections[path], i)
-		}
-		return sections
-	}
-	byWord := func(p *pageText) map[string][]int {
-		sections := map[string][]int{}
-		for _, u := range p.units {
-			for _, word := range u.words {
-				if s := sections[word]; len(s) == 0 || s[len(s)-1] != u.section {
-					sections[word] = append(s, u.section)
+			for _, b := range bs {
+				for _, h := range hs {
+					votes[sectionPair{b, h}] += weight / max(len(bs), len(hs))
 				}
 			}
 		}
-		return sections
 	}
-	vote(byPath(old), byPath(text), 0)
-	vote(byWord(old), byWord(text), 1<<20)
-
-	otherHeadings := func(p sectionPair) int {
-		if old.paths[p.base] == text.paths[p.head] {
-			return 0
+	bySection := func(keys func(*pageText) []string) func(*pageText) map[string][]int {
+		return func(p *pageText) map[string][]int {
+			sections := map[string][]int{}
+			for i, key := range keys(p) {
+				sections[key] = append(sections[key], i)
+			}
+			return sections
 		}
-		return 1
+	}
+	byUnit := func(keys func(textUnit) []string) func(*pageText) map[string][]int {
+		return func(p *pageText) map[string][]int {
+			sections := map[string][]int{}
+			for _, u := range p.units {
+				for _, key := range keys(u) {
+					if s := sections[key]; len(s) == 0 || s[len(s)-1] != u.section {
+						sections[key] = append(s, u.section)
+					}
+				}
+			}
+			return sections
+		}
+	}
+	vote(bySection(func(p *pageText) []string { return p.paths }), 0)
+	vote(bySection(func(p *pageText) []string { return p.titles }), 0)
+	vote(bySection(func(p *pageText) []string { return p.whole }), 0)
+	vote(byUnit(func(u textUnit) []string { return []string{u.plain} }), 1<<20)
+	vote(byUnit(func(u textUnit) []string { return u.words }), 1<<20)
+
+	headings := func(p sectionPair) int {
+		switch {
+		case old.paths[p.base] == text.paths[p.head]:
+			return 0
+		case old.titles[p.base] == text.titles[p.head]:
+			return 1
+		}
+		return 2
 	}
 	pairs := slices.Collect(maps.Keys(votes))
 	slices.SortFunc(pairs, func(a, b sectionPair) int {
 		return cmp.Or(
 			cmp.Compare(votes[b], votes[a]),
-			cmp.Compare(otherHeadings(a), otherHeadings(b)),
+			cmp.Compare(headings(a), headings(b)),
 			cmp.Compare(abs(a.base-a.head), abs(b.base-b.head)),
 			cmp.Compare(a.head, b.head), cmp.Compare(a.base, b.base))
 	})
@@ -439,30 +559,80 @@ func sectionPairs(old, text *pageText) []sectionPair {
 
 func abs(n int) int { return max(n, -n) }
 
+// matchWhole matches the sections whose text is the same, even when a change
+// of formatting cut it into other units.
+func matchWhole(old, text *pageText, pairs []sectionPair) {
+	match := func(b, h int) {
+		base, head := old.ranges[b], text.ranges[h]
+		for i := base[0]; i < base[1]; i++ {
+			old.units[i].match = head[0]
+		}
+		for i := head[0]; i < head[1]; i++ {
+			u := &text.units[i]
+			u.match, u.kept, u.exact = base[0], len(u.words), true
+		}
+	}
+	// A section that has the same title and all of the text comes first in the
+	// pairs. It is the same section, and not the copy that is equal.
+	taken := map[*pageText]map[int]bool{old: {}, text: {}}
+	isFree := func(p *pageText, i int) bool {
+		return p.counts[i] > 0 && p.units[p.ranges[i][0]].match < 0 && !taken[p][i]
+	}
+	for _, pair := range pairs {
+		if !isFree(old, pair.base) || !isFree(text, pair.head) {
+			continue
+		}
+		if old.whole[pair.base] == text.whole[pair.head] {
+			match(pair.base, pair.head)
+		} else if old.titles[pair.base] == text.titles[pair.head] {
+			taken[old][pair.base], taken[text][pair.head] = true, true
+		}
+	}
+	// Sections that are like very many others are matched in their order.
+	free := map[string][]int{}
+	for b, whole := range old.whole {
+		if isFree(old, b) {
+			free[whole] = append(free[whole], b)
+		}
+	}
+	for h, whole := range text.whole {
+		if same := free[whole]; len(same) > 0 && isFree(text, h) {
+			match(same[0], h)
+			free[whole] = same[1:]
+		}
+	}
+}
+
 // matchEqual matches the units of paired sections that have the same key.
 func matchEqual(old, text *pageText, pairs []sectionPair, key func(textUnit) string, exact bool) {
 	type place struct {
 		section int
 		key     string
 	}
-	free := map[place][]int{}
-	for i, u := range old.units {
-		if u.match < 0 {
-			at := place{u.section, key(u)}
-			free[at] = append(free[at], i)
-		}
-	}
-	for _, pair := range pairs {
-		for i := text.ranges[pair.head][0]; i < text.ranges[pair.head][1]; i++ {
-			u := &text.units[i]
-			if u.match >= 0 {
-				continue
+	index := func(p *pageText) map[place][]int {
+		free := map[place][]int{}
+		for i, u := range p.units {
+			if u.match < 0 {
+				at := place{u.section, key(u)}
+				free[at] = append(free[at], i)
 			}
-			at := place{pair.base, key(*u)}
-			if units := free[at]; len(units) > 0 {
-				free[at] = units[1:]
-				old.units[units[0]].match = i
-				u.match, u.kept, u.exact = units[0], len(u.words), exact
+		}
+		return free
+	}
+	olds, heads := index(old), index(text)
+	for _, pair := range pairs {
+		// The shorter section is read, as a long one can have many pairs.
+		p, section := text, pair.head
+		if len(old.section(pair.base)) < len(text.section(pair.head)) {
+			p, section = old, pair.base
+		}
+		for _, u := range p.section(section) {
+			from, to := place{pair.base, key(u)}, place{pair.head, key(u)}
+			if b, h := olds[from], heads[to]; u.match < 0 && len(b) > 0 && len(h) > 0 {
+				olds[from], heads[to] = b[1:], h[1:]
+				head := &text.units[h[0]]
+				old.units[b[0]].match = h[0]
+				head.match, head.kept, head.exact = b[0], len(head.words), exact
 			}
 		}
 	}
@@ -484,31 +654,34 @@ func matchParts(old, text *pageText) {
 			byPath[path] = append(byPath[path], b)
 		}
 	}
-	bases := make([][]int, len(text.ranges))
-	for h := range bases {
-		bases[h] = slices.Clone(byPath[text.paths[h]])
+	for h := range text.ranges {
+		bases := slices.Clone(byPath[text.paths[h]])
 		for _, u := range text.section(h) {
-			if u.match >= 0 && len(free[old.units[u.match].section]) > 0 {
-				bases[h] = append(bases[h], old.units[u.match].section)
+			if u.match >= 0 {
+				bases = append(bases, old.units[u.match].section)
 			}
 		}
-		slices.Sort(bases[h])
-		bases[h] = slices.Compact(bases[h])
-	}
-	for i := range text.units {
-		u := &text.units[i]
-		if u.match >= 0 || !u.prose {
+		slices.Sort(bases)
+		candidates := []int{}
+		for _, b := range slices.Compact(bases) {
+			candidates = append(candidates, free[b]...)
+		}
+		if len(candidates) == 0 {
 			continue
 		}
-		best := -1
-		for _, b := range bases[u.section] {
-			units := free[b]
-			if len(units) > windowSize {
-				r := text.ranges[u.section]
-				from := (len(units) - windowSize) * (i - r[0]) / (r[1] - r[0])
-				units = units[from : from+windowSize]
+		start, end := text.ranges[h][0], text.ranges[h][1]
+		for i := start; i < end; i++ {
+			u := &text.units[i]
+			if u.match >= 0 || !u.prose {
+				continue
 			}
-			for _, j := range units {
+			near := candidates
+			if len(near) > windowSize {
+				from := (len(near) - windowSize) * (i - start) / (end - start)
+				near = near[from : from+windowSize]
+			}
+			best := -1
+			for _, j := range near {
 				v := old.units[j]
 				shorter, longer := u.plain, v.plain
 				if len(shorter) > len(longer) {
@@ -519,9 +692,9 @@ func matchParts(old, text *pageText) {
 					best, u.kept = j, n
 				}
 			}
-		}
-		if best >= 0 {
-			u.match, old.units[best].match = best, i
+			if best >= 0 {
+				u.match, old.units[best].match = best, i
+			}
 		}
 	}
 }
