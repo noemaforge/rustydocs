@@ -224,9 +224,10 @@ func TestReviewGitHubEditedSections(t *testing.T) {
 		{"renamed title and CRLF", strings.ReplaceAll(replace("# Page", "# The page"), "\n", "\r\n"), nil, []string{"The page", "Keep", "Setup", "Last"}},
 		{"moved section", replace("## Keep\n\nkept text\n\n", "", "end\n", "end\n\n## Kept\n\nkept text\n"), nil, []string{"Page", "Setup", "Last", "Kept"}},
 		{"new text under an old heading", replace("one\ntwo\nthree", "1\n2\n3\n\n## Next\n\none\ntwo\nthree"), nil, []string{"Page", "Keep", "Next", "Last"}},
-		{"split section", replace("two\n", "two\n\n## Second half\n\n"), []string{wasStale("docs/p.md", 13, "Setup")}, []string{"Page", "Keep", "Last"}},
+		{"split section", replace("two\n", "two\n\n## Second half\n\n"), nil, []string{"Page", "Keep", "Setup", "Second half", "Last"}},
+		{"removed before a new section", replace("three\n\n", "\n## Next\n\nnew\n\n"), []string{wasStale("docs/p.md", 13, "Setup")}, []string{"Page", "Keep", "Last"}},
 		{"new heading above all text", replace("intro\n", "## Intro\n\nintro\n"), nil, []string{"Page", "Intro", "Keep", "Setup", "Last"}},
-		{"merged section", replace("## Setup\n\n", ""), []string{wasStale("docs/p.md", 8, "Keep")}, []string{"Page", "Last"}},
+		{"merged section", replace("## Setup\n\n", ""), nil, []string{"Page", "Keep", "Last"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := testutil.NewRepo(t)

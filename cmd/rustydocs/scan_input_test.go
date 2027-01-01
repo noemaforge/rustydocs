@@ -78,3 +78,25 @@ func TestScanSymlinkedContentDir(t *testing.T) {
 		}
 	}
 }
+
+// The link and its target share the directories above both, so a marker that
+// cannot be used there is reported once.
+func TestScanSymlinkedContentDirWarnsOnce(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	t.Chdir(repo.Dir)
+	repo.Commit(time.Now(), "new", map[string]string{"pages/docs/a.md": "# A\n"})
+	if err := os.Symlink("pages/docs", "docs"); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.WriteFile("docs.json", []byte("{}"), 0000); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.Open("docs.json"); err == nil {
+		_ = f.Close()
+		t.Skip("file permissions are not enforced")
+	}
+	run := runGitHub(t, "--content-dir", "docs", "--output-dir", t.TempDir())
+	if got := strings.Count(run.stderr, "candidate root marker"); run.err != nil || got != 1 {
+		t.Fatalf("%v: %d warnings\n%s", run.err, got, run.stderr)
+	}
+}

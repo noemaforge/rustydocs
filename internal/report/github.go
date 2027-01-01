@@ -237,15 +237,14 @@ func GitHubReview(in AgentContextInput, doc AgentContext, base *analyzer.Results
 			if wasStale {
 				row.days, row.severity, row.lowerBound = old.section.AgeDays, old.section.Level, isTrue(old.section.AgeIsLowerBound)
 			}
-			line, onDiff := editedLine(s, changes[f.Path])
-			age := s.AgeEvidence
+			added, age := s.Touch != nil && len(s.Touch.ChangedLines) > 0, s.AgeEvidence
 			switch {
-			case wasStale && old.edited && onDiff:
-				row.line = line
+			case wasStale && (old.origin.newText && added || old.origin.removedAfter > 0):
+				row.line = editedLine(s, changes[f.Path], old.origin)
 				edited = append(edited, row)
-			case wasStale && !old.edited && !old.snippetsChanged:
-				// A move, a new heading or a blank line can date the section
-				// as fresh, but its text is as old as it was.
+			case wasStale && added && !old.snippetsChanged:
+				// A move or a new heading can date the section as fresh, but
+				// its text is as old as it was.
 				others = append(others, row)
 			case age.EffectiveIsStale && age.EffectiveAgeDays != nil:
 				row.days, row.lowerBound = age.EffectiveAgeDays, isTrue(age.AgeIsLowerBound)
@@ -323,8 +322,8 @@ type sectionPlace struct {
 // priorSection is what a head section was at the merge base.
 type priorSection struct {
 	section *JSONSection
-	// edited reports that its text, the heading aside, changed.
-	edited          bool
+	origin  sectionOrigin
+	// snippetsChanged reports a snippet text that the page did not have.
 	snippetsChanged bool
 }
 
@@ -335,14 +334,10 @@ func priorSections(in AgentContextInput, base *analyzer.Results) map[sectionPlac
 	if in.Comparison == nil || base == nil {
 		return prior
 	}
-	before, after := map[sectionPlace]*JSONSection{}, map[sectionPlace]*JSONSection{}
+	before := map[sectionPlace]*JSONSection{}
 	for i := range in.Comparison.Sections {
-		row := &in.Comparison.Sections[i]
-		if row.Before != nil {
+		if row := &in.Comparison.Sections[i]; row.Before != nil {
 			before[sectionPlace{row.Before.Path, row.Before.Section.StartLine}] = &row.Before.Section
-		}
-		if row.After != nil {
-			after[sectionPlace{row.After.Path, row.After.Section.StartLine}] = &row.After.Section
 		}
 	}
 	basePages, headPages := pageSections(base), pageSections(in.Results)
@@ -352,22 +347,38 @@ func priorSections(in AgentContextInput, base *analyzer.Results) map[sectionPlac
 			basePath = change.OldPath
 		}
 		olds, news := basePages[basePath], headPages[change.Path]
-		for i, j := range pairSections(olds, news) {
-			if j < 0 {
+		if len(olds) == 0 || len(news) == 0 {
+			continue
+		}
+		snippets := map[string]bool{}
+		for _, s := range olds {
+			for _, fingerprint := range snippetFingerprints(s) {
+				snippets[fingerprint] = true
+			}
+		}
+		for i, origin := range originsOf(olds, news) {
+			if origin.base < 0 {
 				continue
 			}
-			place := sectionPlace{change.Path, news[i].StartLine}
-			old, section := before[sectionPlace{basePath, olds[j].StartLine}], after[place]
-			if old != nil && section != nil {
-				prior[place] = priorSection{
-					section:         old,
-					edited:          newSectionText(olds[j]).text != newSectionText(news[i]).text,
-					snippetsChanged: old.DependencyFingerprint != section.DependencyFingerprint,
+			if old := before[sectionPlace{basePath, olds[origin.base].StartLine}]; old != nil {
+				prior[sectionPlace{change.Path, news[i].StartLine}] = priorSection{
+					section: old, origin: origin,
+					snippetsChanged: slices.ContainsFunc(snippetFingerprints(news[i]), func(f string) bool { return !snippets[f] }),
 				}
 			}
 		}
 	}
 	return prior
+}
+
+func snippetFingerprints(s parser.Section) []string {
+	fingerprints := []string{}
+	for _, d := range s.Dependencies {
+		for _, f := range d.Files {
+			fingerprints = append(fingerprints, f.Fingerprint)
+		}
+	}
+	return fingerprints
 }
 
 // pageSections maps repository paths to the sections of their pages.
@@ -379,25 +390,21 @@ func pageSections(results *analyzer.Results) map[string][]parser.Section {
 	return pages
 }
 
-// editedLine is a line of the section that the diff shows: its first changed
-// line or, when the edit only removed text, the line before the removal. It
-// reports false when the diff shows none, as when a new heading below takes
-// over part of the section.
-func editedLine(s AgentSection, change *git.ReviewFile) (int, bool) {
-	if s.Touch == nil {
-		return s.StartLine, false
-	}
-	if len(s.Touch.ChangedLines) > 0 {
-		return s.Touch.ChangedLines[0].Start, true
+// editedLine is the first changed line of an edited section or, when the edit
+// only removed text, the line before the removal.
+func editedLine(s AgentSection, change *git.ReviewFile, origin sectionOrigin) int {
+	if s.Touch != nil && len(s.Touch.ChangedLines) > 0 {
+		return s.Touch.ChangedLines[0].Start
 	}
 	if change != nil {
 		for _, anchor := range change.RemovalAnchors {
 			if anchor >= s.StartLine && anchor <= s.EndLine {
-				return anchor, true
+				return anchor
 			}
 		}
 	}
-	return s.StartLine, slices.Contains(s.Touch.By, "removed_lines")
+	// Git has no anchor when the text was replaced by the next heading.
+	return origin.removedAfter
 }
 
 // brokenReference is a head page that still names a deleted or renamed file.

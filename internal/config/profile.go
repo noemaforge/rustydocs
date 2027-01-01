@@ -608,13 +608,22 @@ func walkUp(contentDir string, visit func(dir string) bool) {
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
 	}
-	if climb(dir, visit) {
+	info, err := os.Lstat(dir)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		climb(dir, visit)
 		return
 	}
-	if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		if target, err := filepath.EvalSymlinks(dir); err == nil {
-			climb(target, visit)
+	visited := map[string]bool{}
+	if climb(dir, func(dir string) bool {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			visited[real] = true
 		}
+		return visit(dir)
+	}) {
+		return
+	}
+	if target, err := filepath.EvalSymlinks(dir); err == nil {
+		climb(target, func(dir string) bool { return !visited[dir] && visit(dir) })
 	}
 }
 
