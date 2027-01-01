@@ -232,17 +232,16 @@ func GitHubReview(in AgentContextInput, doc AgentContext, base *analyzer.Results
 	for _, f := range doc.Files {
 		for _, s := range slices.Concat(f.TouchedSections, f.UntouchedSections) {
 			row := githubSection{path: f.Path, title: s.Title, line: s.StartLine, located: true}
-			old, known := prior[sectionPlace{f.Path, s.StartLine}]
-			wasStale := known && old.section.IsStale
-			if wasStale {
-				row.days, row.severity, row.lowerBound = old.section.AgeDays, old.section.Level, isTrue(old.section.AgeIsLowerBound)
+			old := prior[sectionPlace{f.Path, s.StartLine}]
+			if old.stale != nil {
+				row.days, row.severity, row.lowerBound = old.stale.AgeDays, old.stale.Level, isTrue(old.stale.AgeIsLowerBound)
 			}
-			added, age := s.Touch != nil && len(s.Touch.ChangedLines) > 0, s.AgeEvidence
+			age := s.AgeEvidence
 			switch {
-			case wasStale && (old.origin.newText && added || old.origin.removedAfter > 0):
-				row.line = editedLine(s, changes[f.Path], old.origin)
+			case old.stale != nil && old.editedAt > 0 && !old.absorbed:
+				row.line = editedLine(s, changes[f.Path], old.editedAt)
 				edited = append(edited, row)
-			case wasStale && added && !old.snippetsChanged:
+			case old.stale != nil && !old.snippetsChanged:
 				// A move or a new heading can date the section as fresh, but
 				// its text is as old as it was.
 				others = append(others, row)
@@ -321,8 +320,11 @@ type sectionPlace struct {
 
 // priorSection is what a head section was at the merge base.
 type priorSection struct {
-	section *JSONSection
-	origin  sectionOrigin
+	// stale is the section it continues if that was stale, or else a stale
+	// one that it absorbed.
+	stale    *JSONSection
+	absorbed bool
+	editedAt int
 	// snippetsChanged reports a snippet text that the page did not have.
 	snippetsChanged bool
 }
@@ -360,12 +362,16 @@ func priorSections(in AgentContextInput, base *analyzer.Results) map[sectionPlac
 			if origin.base < 0 {
 				continue
 			}
-			if old := before[sectionPlace{basePath, olds[origin.base].StartLine}]; old != nil {
-				prior[sectionPlace{change.Path, news[i].StartLine}] = priorSection{
-					section: old, origin: origin,
-					snippetsChanged: slices.ContainsFunc(snippetFingerprints(news[i]), func(f string) bool { return !snippets[f] }),
+			p := priorSection{
+				editedAt:        origin.editedAt,
+				snippetsChanged: slices.ContainsFunc(snippetFingerprints(news[i]), func(f string) bool { return !snippets[f] }),
+			}
+			for n, b := range append([]int{origin.base}, origin.absorbed...) {
+				if old := before[sectionPlace{basePath, olds[b].StartLine}]; old != nil && old.IsStale && p.stale == nil {
+					p.stale, p.absorbed = old, n > 0
 				}
 			}
+			prior[sectionPlace{change.Path, news[i].StartLine}] = p
 		}
 	}
 	return prior
@@ -391,20 +397,22 @@ func pageSections(results *analyzer.Results) map[string][]parser.Section {
 }
 
 // editedLine is the first changed line of an edited section or, when the edit
-// only removed text, the line before the removal.
-func editedLine(s AgentSection, change *git.ReviewFile, origin sectionOrigin) int {
+// only removed text, the line before the removal. Git has no such line when the
+// next heading follows the removed text, and may have others, so it is the one
+// nearest to editedAt, where the section's text says the edit is.
+func editedLine(s AgentSection, change *git.ReviewFile, editedAt int) int {
 	if s.Touch != nil && len(s.Touch.ChangedLines) > 0 {
 		return s.Touch.ChangedLines[0].Start
 	}
+	line := 0
 	if change != nil {
 		for _, anchor := range change.RemovalAnchors {
-			if anchor >= s.StartLine && anchor <= s.EndLine {
-				return anchor
+			if anchor >= s.StartLine && anchor <= s.EndLine && (line == 0 || abs(anchor-editedAt) < abs(line-editedAt)) {
+				line = anchor
 			}
 		}
 	}
-	// Git has no anchor when the text was replaced by the next heading.
-	return origin.removedAfter
+	return cmp.Or(line, editedAt)
 }
 
 // brokenReference is a head page that still names a deleted or renamed file.

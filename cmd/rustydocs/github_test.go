@@ -207,14 +207,14 @@ func TestReviewGitHubActions(t *testing.T) {
 
 // Which sections an edit is about, for edits that do not keep the headings.
 func TestReviewGitHubEditedSections(t *testing.T) {
-	const page = "# Page\n\nintro\n\n## Keep\n\nkept text\n\n## Setup\n\none\ntwo\nthree\n\n## Last\n\nend\n"
+	const page = "# Page\n\nintro\n\n## Keep\n\nkept text\n\n## Setup\n\none.\ntwo.\nthree.\n\n## Last\n\nend\n"
 	replace := func(pairs ...string) string { return strings.NewReplacer(pairs...).Replace(page) }
 	for _, tt := range []struct {
 		name, head string
 		warnings   []string
 		others     []string
 	}{
-		{"deleted section", replace("## Setup\n\none\ntwo\nthree\n\n", ""), nil, []string{"Page", "Keep", "Last"}},
+		{"deleted section", replace("## Setup\n\none.\ntwo.\nthree.\n\n", ""), nil, []string{"Page", "Keep", "Last"}},
 		{"deleted last section", replace("\n## Last\n\nend\n", ""), nil, []string{"Page", "Keep", "Setup"}},
 		{"added section", page + "\n## New\n\nfresh\n", nil, []string{"Page", "Keep", "Setup", "Last"}},
 		{"renamed heading", replace("## Setup", "## Installation"), nil, []string{"Page", "Keep", "Installation", "Last"}},
@@ -223,9 +223,9 @@ func TestReviewGitHubEditedSections(t *testing.T) {
 		{"renamed title and edit", replace("# Page", "# The page", "two", "2"), []string{wasStale("docs/p.md", 12, "Setup")}, []string{"The page", "Keep", "Last"}},
 		{"renamed title and CRLF", strings.ReplaceAll(replace("# Page", "# The page"), "\n", "\r\n"), nil, []string{"The page", "Keep", "Setup", "Last"}},
 		{"moved section", replace("## Keep\n\nkept text\n\n", "", "end\n", "end\n\n## Kept\n\nkept text\n"), nil, []string{"Page", "Setup", "Last", "Kept"}},
-		{"new text under an old heading", replace("one\ntwo\nthree", "1\n2\n3\n\n## Next\n\none\ntwo\nthree"), nil, []string{"Page", "Keep", "Next", "Last"}},
-		{"split section", replace("two\n", "two\n\n## Second half\n\n"), nil, []string{"Page", "Keep", "Setup", "Second half", "Last"}},
-		{"removed before a new section", replace("three\n\n", "\n## Next\n\nnew\n\n"), []string{wasStale("docs/p.md", 13, "Setup")}, []string{"Page", "Keep", "Last"}},
+		{"new text under an old heading", replace("one.\ntwo.\nthree.", "four.\nfive.\nsix.\n\n## Next\n\none.\ntwo.\nthree."), nil, []string{"Page", "Keep", "Next", "Last"}},
+		{"split section", replace("two.\n", "two.\n\n## Second half\n\n"), nil, []string{"Page", "Keep", "Setup", "Second half", "Last"}},
+		{"removed before a new section", replace("three.\n\n", "\n## Next\n\nnew\n\n"), []string{wasStale("docs/p.md", 13, "Setup")}, []string{"Page", "Keep", "Last"}},
 		{"new heading above all text", replace("intro\n", "## Intro\n\nintro\n"), nil, []string{"Page", "Intro", "Keep", "Setup", "Last"}},
 		{"merged section", replace("## Setup\n\n", ""), nil, []string{"Page", "Keep", "Last"}},
 	} {

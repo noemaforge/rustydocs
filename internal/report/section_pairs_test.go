@@ -26,19 +26,19 @@ func page(entries ...string) []parser.Section {
 	return sections
 }
 
-// describe renders origins as the base index, "+" for new text and "-LINE"
-// for removed text, or "new".
+// describe renders origins as the base index, "&INDEX" for each absorbed
+// section and "@LINE" for an edit, or "new".
 func describe(origins []sectionOrigin) string {
 	words := []string{}
 	for _, o := range origins {
 		word := "new"
 		if o.base >= 0 {
 			word = fmt.Sprint(o.base)
-			if o.newText {
-				word += "+"
+			for _, b := range o.absorbed {
+				word += fmt.Sprintf("&%d", b)
 			}
-			if o.removedAfter > 0 {
-				word += fmt.Sprintf("-%d", o.removedAfter)
+			if o.editedAt > 0 {
+				word += fmt.Sprintf("@%d", o.editedAt)
 			}
 		}
 		words = append(words, word)
@@ -54,54 +54,70 @@ func TestOriginsOf(t *testing.T) {
 		login    = "Then log in again."
 		unlike   = "Something else entirely happens here now."
 	)
+	command := func(text string) string { return "Run the following command:\n\n```bash\n" + text + "\n```" }
 	for _, tt := range []struct {
 		name       string
 		base, head []parser.Section
 		want       string
 	}{
 		{"unchanged", page("G/A: "+download, "G/B: "+install), page("G/A: "+download, "G/B: "+install), "0 1"},
-		{"edited", page("A: " + download), page("A: " + download + " " + login), "0+"},
-		{"reworded", page("A: the command checks policies and ignore files"), page("A: the command checks policies, ignore files and findings"), "0+"},
+		{"edited", page("A: " + download), page("A: " + download + " " + login), "0@3"},
+		{"reworded", page("A: the command checks policies and ignore files"), page("A: the command checks policies, ignore files and findings"), "0@3"},
 		{"replaced", page("A: " + download), page("A: " + unlike), "new"},
-		{"one of many kept", page("A: " + download + "\n\n" + install + "\n\n" + license), page("A: " + install + "\n\n" + unlike + "\n\n" + unlike + " Or not."), "0+-3"},
+		{"one of many kept", page("A: " + download + "\n\n" + install + "\n\n" + license), page("A: " + install + "\n\n" + unlike + "\n\n" + unlike + " Or not."), "0@3"},
 		{"swapped", page("A: "+download, "B: "+install), page("B: "+install, "A: "+download), "1 0"},
 
 		// Headings that repeat, move on or trade places.
 		{"repeated heading swapped", page("Note: "+download, "Note: "+install), page("Note: "+install, "Note: "+download), "1 0"},
 		{"repeated heading inserted", page("Note: "+download, "Note: "+install), page("Note: "+unlike, "Note: "+download, "Note: "+install), "new 0 1"},
 		{"repeated heading deleted", page("Note: "+download, "Note: "+install, "Note: "+license), page("Note: "+install, "Note: "+license), "1 2"},
-		{"renumbered", page("Step 1: "+download, "Step 2: "+install), page("Step 1: "+unlike, "Step 2: "+download, "Step 3: "+install+" "+login), "new 0 1+"},
-		{"renumbered with boilerplate", page("Step 1: Run this:\n"+download, "Step 2: Run this:\n"+install), page("Step 1: Run this:\n"+unlike, "Step 2: Run this:\n"+download, "Step 3: Run this:\n"+install), "new 0 1"},
-		{"step removed", page("Step 1: Run this:\n\n"+license, "Step 2: Run this:\n\n"+download, "Step 3: Run this:\n\n"+install), page("Step 1: Run this:\n\n"+download, "Step 2: Run this:\n\n"+install), "1 2"},
-		{"traded", page("Setup: "+download, "Usage: "+install), page("Install: "+download+" "+login, "Setup: "+install+" "+login), "0+ 1+"},
+		{"renumbered", page("Step 1: "+download, "Step 2: "+install), page("Step 1: "+unlike, "Step 2: "+download, "Step 3: "+install+" "+login), "new 0 1@11"},
+		{"traded", page("Setup: "+download, "Usage: "+install), page("Install: "+download+" "+login, "Setup: "+install+" "+login), "0@3 1@7"},
 		{"page title renamed", page("G: ", "G/A: "+download, "G/A/Next: Go on.", "G/B/Next: Go on."), page("H: ", "H/A: "+download, "H/A/Next: Go on.", "H/B/Next: Go on."), "new 1 2 3"},
 
+		// Steps that share more words than they have of their own.
+		{"step inserted", page("Step 1: "+command("npm install"), "Step 2: "+command("npm start")), page("Step 1: "+command("node --version"), "Step 2: "+command("npm install"), "Step 3: "+command("npm start")), "new 0 1"},
+		{"only step renumbered", page("Step 1: " + command("npm install")), page("Step 1: "+command("node --version"), "Step 2: "+command("npm install")), "new 0"},
+		{"step inserted and next one reworded", page("Step 1: "+command("npm install"), "Step 2: "+command("npm start")), page("Step 1: "+command("node --version"), "Step 2: "+command("npm install --force"), "Step 3: "+command("npm start")), "new 0@14 1"},
+		{"step removed", page("Step 1: "+command("npm install"), "Step 2: "+command("npm start")), page("Step 1: " + command("npm start")), "1"},
+		{"steps swapped", page("Step 1: "+command("npm install"), "Step 2: "+command("npm start")), page("Step 1: "+command("npm start"), "Step 2: "+command("npm install")), "1 0"},
+		{"heading renamed and its old one taken", page("Linux: " + command("apt install foo")), page("Debian: "+command("apt install foo"), "Linux: "+command("yum add foo")), "0 new"},
+
 		// Text that is copied, split, merged or moved.
-		{"copied and edited", page("Linux: " + download + "\n" + install), page("Linux: "+download+"\n"+install+"\n\n"+login, "macOS: "+download+"\n"+install), "0+ new"},
-		{"copied and every sentence reworded", page("G/User/Response: The call returns the new user."), page("G/Team/Response: The call returns the new user.", "G/User/Response: The call returns the new user object."), "0 new"},
+		{"copied and edited", page("Linux: " + download + "\n" + install), page("Linux: "+download+"\n"+install+"\n\n"+login, "macOS: "+download+"\n"+install), "0@6 new"},
+		{"copied and reworded", page("G/User/Response: The call returns the new user."), page("G/Team/Response: The call returns the new user.", "G/User/Response: The call returns the new user object."), "0 new"},
 		{"split", page("A: " + download + "\n\n" + install), page("A: "+download, "B: "+install), "0 0"},
-		{"split and edited", page("A: " + download + "\n\n" + install), page("A: "+download, "B: "+install+" "+login), "0 0+"},
-		{"merged", page("A: "+download, "B: "+install), page("A: " + download + "\n\n" + install), "0"},
-		{"moved to another section", page("A: "+download+"\n\n"+license, "B: "+install), page("A: "+download, "B: "+install+"\n\n"+license), "0 1"},
-		{"grown under a new heading", page("Setup: " + download), page("Setup and configuration: " + download + "\n\n" + unlike + " " + login + " " + unlike), "0+"},
+		{"split and edited", page("A: " + download + "\n\n" + install), page("A: "+download, "B: "+install+" "+login), "0 0@7"},
+		{"split into a summary and details", page("A: " + download + " " + install + " " + license + " " + login), page("A: "+download+" "+unlike, "A reference: "+install+" "+license+" "+login), "0@3 0"},
+		{"merged", page("A: "+download, "B: "+install), page("A: " + download + "\n\n" + install), "0&1"},
+		{"moved to another section", page("A: "+download+"\n\n"+license, "B: "+install), page("A: "+download, "B: "+install+"\n\n"+license), "0 1&0"},
+		{"moved up, and the next one removed", page("A: Welcome.", "B: "+download+"\n\n"+license+"\n\n"+install+"\n\n"+login), page("A: Welcome.\n\n"+download, "B: "+install+"\n\n"+login), "0 1@9"},
+		{"grown under a new heading", page("Setup: " + download), page("Setup and configuration: " + download + "\n\n" + unlike + " " + login + " " + unlike), "0@5"},
 		{"new heading and mostly replaced", page("A: " + download + " " + install + " " + license), page("B: " + install + " " + unlike + " " + unlike + " And more of it."), "new"},
 
 		// Removed text is next to what was before it.
-		{"removed", page("A: " + download + "\n\n" + license), page("A: " + download), "0-3"},
-		{"removed first", page("A: " + license + "\n\n" + download), page("A: " + download), "0-3"},
-		{"removed before a new section", page("A: "+download+"\n\n"+license, "B: "+install), page("A: "+download, "N: "+unlike, "B: "+install), "0-3 new 1"},
+		{"removed", page("A: " + download + "\n\n" + license), page("A: " + download), "0@3"},
+		{"removed first", page("A: " + license + "\n\n" + download), page("A: " + download), "0@3"},
+		{"removed before a new section", page("A: "+download+"\n\n"+license, "B: "+install), page("A: "+download, "N: "+unlike, "B: "+install), "0@3 new 1"},
 		{"removed with its section", page("A: "+download, "B: "+license), page("A: " + download), "0"},
-		{"removed one of two", page("A: " + download + "\n\n" + license + "\n\n" + license), page("A: " + download + "\n\n" + license), "0"},
+		{"removed from a wrapped sentence", page("A: The job runs every night,\nuploads the archive,\ndeletes old archives\nand writes a log."), page("A: The job runs every night,\nuploads the archive,\nand writes a log."), "0@3"},
+		{"most of a sentence removed", page("A: The job runs every night, uploads the archive to the bucket, deletes older archives and writes a log."), page("A: The job runs every night."), "0@3"},
+		{"much added to a sentence", page("A: The job runs every night."), page("A: The job runs every night, uploads the archive to the bucket, deletes older archives and writes a log."), "0@3"},
 
 		// What is not text.
 		{"only a fence kept", page("A: ```bash\nnpm install foo\n```"), page("A: ```bash\nyarn global add bar\n```"), "new"},
 		{"only a tag kept", page("A: <Steps>\n" + download + "\n</Steps>"), page("A: <Steps>\n" + unlike + "\n</Steps>"), "new"},
 		{"common words", page("A: Run the tool from the command line."), page("A: This page lists every option that the tool has, and the environment variables that change the default of one. Options on the command line win over both of them."), "new"},
-		{"tag, fence and spaces changed", page("A: " + download + "\n\n```\ncode x\n```"), page("A: <Steps>\n\n" + download + "  \r\n\r\n```sh\r\ncode x\r\n```\r\n</Steps>"), "0"},
+		{"wrapped in tags", page("A: " + download + "\n\n```\ncode x\n```\n\n<Note>" + login + "</Note>"), page("A: <Steps>\n\n" + download + "  \r\n\r\n```sh\r\n  code x\r\n```\r\n</Steps>\n<!-- why -->\n:::note\n<Note>\n  " + login + "\n</Note>\n:::"), "0"},
 		{"rewrapped", page("A: Download the archive\nand unpack it. Run the\ninstaller as root."), page("A: Download the archive and\nunpack it. Run the installer\nas root."), "0"},
+		{"rewrapped without punctuation", page("A: * download the archive\n  and unpack it\n* run it"), page("A: - download the\n  archive and unpack it\n- run it"), "0"},
+		{"rewrapped quote", page("A: > Download the archive\n> and unpack it."), page("A: > Download the\n> archive and unpack\n> it."), "0"},
+		{"rewrapped without spaces", page("A: 文書を更新\nする。"), page("A: 文書を\n更新する。"), "0"},
+		{"periods removed", page("A: - download the archive\n  and unpack it.\n- run the installer\n  as root."), page("A: - download the archive\n  and unpack it\n- run the installer\n  as root"), "0@3"},
+		{"realigned table", page("A: | a | b |\n|---|---|\n| one | two |"), page("A: | a   | b   |\n|-----|:----|\n| one | two |"), "0"},
 		{"no text", page("A: ", "B: ---"), page("A: ", "C: ---"), "new new"},
-		{"an include is text", page("A: <Snippet file=\"a.mdx\" />"), page("A: <Snippet file=\"a.mdx\" />\n\n" + login), "0+"},
-		{"no spaces between words", page("A: 文書を更新。次に保存する"), page("A: 文書を更新。次に保存しない"), "0+"},
+		{"an include is text", page("A: <Snippet file=\"a.mdx\" />"), page("A: <Snippet file=\"a.mdx\" />\n\n" + login), "0@5"},
+		{"no spaces between words", page("A: 文書を更新。次に保存する"), page("A: 文書を更新。次に保存しない"), "0@3"},
 		{"nothing before", nil, page("A: " + download), "new"},
 		{"nothing after", page("A: " + download), nil, ""},
 	} {
@@ -131,9 +147,9 @@ func TestOriginsOfRandomEdits(t *testing.T) {
 		newSection := func(id int) section {
 			s := section{id: id, path: fmt.Sprintf("G/Part %d/%s", random.IntN(4), []string{"Example", "Note", "Returns"}[random.IntN(3)])}
 			if random.IntN(3) == 0 {
-				s.text = append(s.text, "Run this:")
+				s.text = append(s.text, "To do this in a terminal, run the following command:")
 			}
-			for range 2 + random.IntN(3) {
+			for range 1 + random.IntN(4) {
 				s.text = append(s.text, sentence())
 			}
 			return s
@@ -183,10 +199,10 @@ func TestOriginsOfRandomEdits(t *testing.T) {
 		}
 		for i, got := range originsOf(render(base), render(head)) {
 			want := head[i]
-			if want.id < 0 {
-				want.added, want.removed = false, false
+			if want.id < 0 && got.base >= 0 && !slices.ContainsFunc(head, func(s section) bool { return s.id == got.base }) {
+				continue // It looks like the deleted section that it replaces.
 			}
-			if got.base != want.id || got.newText != want.added || (got.removedAfter > 0) != want.removed {
+			if got.base != want.id || got.absorbed != nil || (got.editedAt > 0) != (want.id >= 0 && (want.added || want.removed)) {
 				t.Fatalf("seed %d, section %d: %+v, want %+v\nbase %+v\nhead %+v", seed, i, got, want, base, head)
 			}
 		}
@@ -198,16 +214,16 @@ func TestPageText(t *testing.T) {
 		name, text string
 		want       []string
 	}{
-		{"sentences", "One two. Three\nfour! (Five?) Six", []string{"1-1 One two.", "1-2 Three four!", "2-2 (Five?)", "2-2 Six"}},
-		{"not sentences", "1. Use v1.2. Then a.b", []string{"1-1 1. Use v1.2. Then a.b"}},
-		{"no punctuation", "one two\nthree\n\nfour\nfive:", []string{"1-1 one two", "2-2 three", "4-5 four five:"}},
-		{"blocks", "- one\n  more\n- two\n| a | b |\n<Tab title=\"x\">\ntext\n</Tab>", []string{"1-1 - one", "2-2 more", "3-3 - two", "4-4 | a | b |", "5-5 <Tab title=\"x\">", "6-6 text", "7-7 </Tab>"}},
-		{"code", "````md\n  a. b\n```\n\nc\n````\nd", []string{"1-1 ````md", "2-2   a. b", "3-3 ```", "5-5 c", "6-6 ````", "7-7 d"}},
-		{"inline code", "```a``` b\nc", []string{"1-1 ```a``` b", "2-2 c"}},
+		{"sentences", "One two. Three\nfour! (Five?) Six", []string{"1-1 one two", "1-2 three four", "2-2 five", "2-2 six"}},
+		{"not sentences", "Use v1.2. Then a.b", []string{"1-1 use v1 2 then a b"}},
+		{"blocks", "1. one\n   more\n- [ ] two\n| a | b |\n<Tab title=\"x\">\ntext\n</Tab>\n> a\nb", []string{"1-2 one more", "3-3 two", "4-4 a b", "5-5 tab title x", "6-6 text", "8-8 a", "9-9 b"}},
+		{"code", "> ````md\n>   a. b\n> ```\n>\n> c\n> ````\nd", []string{"2-2 a b", "5-5 c", "7-7 d"}},
+		{"inline code", "```a``` b\nc", []string{"1-2 a b c"}},
+		{"scripts", "नमस्ते। फिर", []string{"1-1 नमस्ते", "1-1 फिर"}},
 	} {
 		got := []string{}
 		for _, u := range newPageText([]parser.Section{{Text: tt.text, StartLine: 1}}).units {
-			got = append(got, fmt.Sprintf("%d-%d %s", u.first, u.last, u.raw))
+			got = append(got, fmt.Sprintf("%d-%d %s", u.first, u.last, strings.TrimSpace(u.plain)))
 		}
 		if !slices.Equal(got, tt.want) {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
