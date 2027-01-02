@@ -66,6 +66,33 @@ The command fails if a revision or merge base is missing, the checkout is
 shallow, or Git cannot read a selected page's history. Section age alone
 never blocks a review.
 
+### Annotate lines in GitHub
+
+Versions after v0.11.0 can show results in GitHub without a script. Add `--github-actions` to the review command to annotate the diff and add a job summary.
+
+| Finding | Where it appears |
+| --- | --- |
+| An edited section that was stale before the pull request | A warning on its first changed line |
+| A page that still includes or imports a deleted or renamed file | An error on the include or import. Markdown links are not checked. |
+| Other stale sections on the changed pages | The job summary |
+
+An edit gives the whole section a new date, so it stops counting as stale even if the edit fixed one typo. The warning says how old the section was, so you can check the text that did not change. Old text is followed sentence by sentence, so a section that was moved, split or given a new heading keeps its age. Under a new heading, at least half of the text has to match. Moving text and changing only its formatting, such as line breaks, indentation, list markers or the style of emphasis, are not edits. Neither is a change to the line that opens a code block, such as its language or title. A section whose text was replaced counts as new. A page that the pull request moves into the content directory counts as new and gets no warning. Annotations never fail the review.
+
+A full scan takes the same option and warns about the oldest stale sections. Add `--fail-on` to fail the step. This can replace the last step of the example workflow.
+
+```yaml
+- name: Analyze documentation
+  run: |
+    "$RUNNER_TEMP/rustydocs" --content-dir docs --output-dir "$RUNNER_TEMP/reports" \
+      --github-actions --fail-on critical
+```
+
+The step then fails before later steps run, so add `if: always()` to the step that uploads the reports. See [exit statuses](../cli/#automate-a-scan).
+
+GitHub shows at most 10 warnings and 10 errors for each step. The job summary lists up to 50 rows in each table. The JSON report has every stale section of a scan. For a review, add `--compare` to get the ages before the pull request in `comparison.json`.
+
+Annotations need no token permissions. Check out your repository into the default workspace directory so GitHub can match the paths. If your documentation is in a submodule or a second checkout inside it, the annotation has no link and its message names the page.
+
 ### Use separate weekly and pull request selections
 
 The weekly scan and the review each read only the configuration file you pass them. An exclusion in the weekly file does not carry into a review that loads a different file. Commit both files to the base branch.

@@ -600,23 +600,47 @@ func mustProfile(name string) Profile {
 // whose content/ is a submodule keeps its layouts/ and hugo.toml one level up
 // (see IsRepoRoot). When no .git exists anywhere up the chain the walk reaches
 // the filesystem root, as it always has.
+//
+// A contentDir that is a symlink has two sets of parents. The link's own come
+// first, and its target's are searched when nothing was found there.
 func walkUp(contentDir string, visit func(dir string) bool) {
 	dir := filepath.Clean(contentDir)
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
 	}
+	info, err := os.Lstat(dir)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		climb(dir, visit)
+		return
+	}
+	visited := map[string]bool{}
+	if climb(dir, func(dir string) bool {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			visited[real] = true
+		}
+		return visit(dir)
+	}) {
+		return
+	}
+	if target, err := filepath.EvalSymlinks(dir); err == nil {
+		climb(target, func(dir string) bool { return !visited[dir] && visit(dir) })
+	}
+}
+
+// climb visits dir and its parents until visit returns true, which it reports.
+func climb(dir string, visit func(dir string) bool) bool {
 	for {
 		if visit(dir) {
-			return
+			return true
 		}
 		if IsRepoRoot(dir) {
 			// Do not search outside the enclosing repository.
-			return
+			return false
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
 			// Reached filesystem root
-			return
+			return false
 		}
 		dir = parent
 	}

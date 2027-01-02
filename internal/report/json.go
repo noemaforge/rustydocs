@@ -197,6 +197,11 @@ type JSONSection struct {
 	// file of this section is unavailable or rejected, which makes the
 	// page's history_status partial.
 	supportHistoryPartial bool
+	// datedByRemoved names, for a fresh scan, a supporting file that alone
+	// gives the section its date although the scanned commit does not have
+	// it. Its last commit is the one that removed it, so the section can look
+	// fresher than it is.
+	datedByRemoved string
 }
 
 // JSONFreshnessAttribution holds the fields added to JSON 2.0 together.
@@ -547,6 +552,7 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 			depFingerprints := map[string]string{}
 			sourceSeen := map[string]bool{}
 			dependencyGapBeyondUnresolved := false
+			removedSources, removedSource := 0, ""
 			for _, d := range s.Dependencies {
 				jd := JSONDependency{missingPaths: d.MissingPaths, Reference: d.Reference, Line: d.Line, Column: d.Column, Status: d.Status, ReusableIDs: []string{}}
 				// Deliberately skipped components and aliases have no expected evidence.
@@ -597,6 +603,10 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 						js.FreshnessSources = append(js.FreshnessSources, JSONSource{Kind: "reusable", ReusableID: &id})
 						js.EffectiveLastChange.Authors = append(js.EffectiveLastChange.Authors, dep.Info.LastAuthor)
 						js.EffectiveLastChange.Commits = append(js.EffectiveLastChange.Commits, dep.Info.LastCommit)
+						if !atRevision {
+							removedSources++
+							removedSource = depLoc.Path
+						}
 					}
 				}
 				for _, issue := range d.Issues {
@@ -615,6 +625,9 @@ func buildJSON(results *analyzer.Results, cfg *config.Config) JSONReport {
 					addDiagnostic("reusable_unresolved", "Reusable reference has no resolved history", loc.RepositoryID, &jf.ID, &js.ID, &jd.Reference, &jd.Line)
 				}
 				js.Dependencies = append(js.Dependencies, jd)
+			}
+			if removedSources == len(js.FreshnessSources) {
+				js.datedByRemoved = removedSource
 			}
 			js.unresolvedReferencesOnly = js.DependencyEvidenceIncomplete && !dependencyGapBeyondUnresolved
 			pairs := [][2]string{}

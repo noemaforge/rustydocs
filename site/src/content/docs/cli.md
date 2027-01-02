@@ -35,6 +35,16 @@ Use `rustydocs --help` to see the options for your installed version. A scan nee
 
 The batch lookup is enabled by default and falls back to cached Git log queries when unavailable. Section dates still come from blame.
 
+## Policy and GitHub Actions
+
+These options need a version after v0.11.0.
+
+| Option | Effect |
+| --- | --- |
+| `--fail-on SEVERITY` | Exit with status 3 when a stale section is at this severity or worse: `warning`, `caution` or `critical`. |
+| `--max-stale-sections N` | Exit with status 3 when more than N sections are stale. Use 0 to allow none. |
+| `--github-actions` | Write [annotations](../github-actions/#annotate-lines-in-github) to stdout and append a summary to the file `GITHUB_STEP_SUMMARY` names. |
+
 ## Information
 
 | Option | Effect |
@@ -55,14 +65,26 @@ rustydocs review --base origin/main --head HEAD --config /trusted/rustydocs.json
 | --- | --- |
 | `--base REV`, `--head REV` | Review the changes from the merge base of the two revisions to the head. Both are required. |
 | `--config PATH` | Load a trusted JSON configuration file. |
-| `--content-dir`, `--output-dir`, `--profile`, `--extensions` | Override the configuration, as for a scan. |
+| `--content-dir`, `--output-dir`, `--profile`, `--extensions`, `--threshold-days` | Override the configuration, as for a scan. `--threshold-days` needs a version after v0.11.0. |
+| `--exclude-dirs LIST` | Append comma-separated directory names to configured exclusions. Needs a version after v0.11.0. |
 | `--exclude-paths PATHS` | Append exact file paths, relative to the content directory, to the configuration's `exclude_paths`. |
 | `--compare` | Also write `comparison.json` with section evidence from the merge base and head. |
 | `--snippet-impact=false` | Skip the scan for pages that use changed snippets. |
 | `--agent-context` | Write one compact [agent context](../json/#hand-a-review-to-an-agent) JSON document to stdout. Report locations and warnings go to stderr. An argument error, or `-h`, also writes a failure document, with usage on stderr. |
+| `--github-actions` | Write [annotations](../github-actions/#annotate-lines-in-github) to stdout, or to stderr with `--agent-context`, and append a job summary. Needs a version after v0.11.0. |
 
 The review uses only the configuration you pass it. See [GitHub Actions](../github-actions/#review-only-changed-pages).
 
 ## Automate a scan
 
-Finding stale sections alone does not make the CLI fail. Inspect the [JSON output](../json/) for coverage and results. The [GitHub Actions example](../github-actions/) shows how to turn critical findings into a failed check.
+Stale sections do not make the CLI fail unless you set a policy with `--fail-on` or `--max-stale-sections`. The reports are written in every case below except an early error.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The scan finished and no policy failed. |
+| 1 | An error, or a policy that could not be checked. |
+| 3 | The policy failed. |
+
+A policy cannot be checked when no files were analyzed, a file failed, the clone is shallow, a page's own history is missing or partial, a section is dated by a snippet that was removed from Git, or `.git-blame-ignore-revs` cannot be used. Such a scan can look fresher than your documentation is, so it does not pass.
+
+Policies apply to full scans only. Section age alone never fails `rustydocs review`. For your own rules, read the [JSON output](../json/).

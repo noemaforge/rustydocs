@@ -20,6 +20,9 @@ rustydocs review --base origin/main --head HEAD \
   written to `--output-dir`. They hold the complete evidence, including commit
   authors and every dependency reference. Use an absolute output directory
   such as `"$RUNNER_TEMP/review"` to keep them out of the checkout.
+- With `--github-actions`, annotations go to stderr. GitHub reads commands from
+  both streams, and stdout stays one document. Redirect stdout to a file in a
+  workflow, as above, because the document quotes text from the pull request.
 - The comparison with the merge base is always computed for the context.
   `comparison.json` is still written only with `--compare`.
 - A review that produces evidence exits 0, whatever its `status`. A review

@@ -142,6 +142,9 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	profile := fs.String("profile", "", "Documentation profile")
 	extensions := fs.String("extensions", "", "Comma-separated content extensions")
 	excludePaths := fs.String("exclude-paths", "", "Comma-separated file paths, relative to the content directory, to exclude exactly; appended to the configuration's exclude_paths")
+	thresholdDays := fs.Int("threshold-days", 0, "Days before content is considered stale (default: 90)")
+	excludeDirs := fs.String("exclude-dirs", "", "Comma-separated directories to exclude; appended to the configuration's exclude_dirs")
+	githubMode := fs.Bool("github-actions", false, githubActionsUsage+" With --agent-context, annotations go to stderr")
 	agentContext := fs.Bool("agent-context", false, "Write one compact agent context JSON document to stdout; status messages go to stderr")
 	// In agent context mode stdout carries exactly one JSON document, so
 	// report file locations go to stderr and a failure is still a document.
@@ -162,6 +165,19 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		return reviewFailed("invalid_arguments", err)
 	}
 	agentMode = *agentContext
+	var actions *githubActions
+	if *githubMode {
+		// The runner reads commands from both streams, and agent context mode
+		// keeps stdout for its document.
+		actions = &githubActions{commands: stdout}
+		if agentMode {
+			actions.commands = stderr
+		} else {
+			stdout = actions.guard(stdout)
+		}
+		stderr = actions.guard(stderr)
+		defer func() { err = actions.finish(err) }()
+	}
 	notices := stdout
 	if agentMode {
 		notices = stderr
@@ -210,6 +226,10 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	if *extensions != "" {
 		cfg.ContentExtensions = strings.Split(*extensions, ",")
 	}
+	if *thresholdDays > 0 {
+		cfg.ThresholdDays = *thresholdDays
+	}
+	cfg.ExcludeDirs = append(cfg.ExcludeDirs, splitList(*excludeDirs)...)
 	if *excludePaths != "" {
 		paths, err := config.ParseExcludePathsFlag(*excludePaths)
 		if err != nil {
@@ -293,8 +313,9 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	if err := rv.PopulateRanges(); err != nil {
 		return err
 	}
-	// Agent context always summarizes the merge-base comparison.
-	wantComparison := *compare || *agentContext
+	// Agent context always summarizes the merge-base comparison, and GitHub
+	// annotations need the ages before the change.
+	wantComparison := *compare || *agentContext || *githubMode
 	var results *analyzer.Results
 	if wantComparison {
 		results, err = analyzer.AnalyzeReviewAt(cfg, selected, rv.Root, reviewNow())
@@ -314,6 +335,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 	v, c, _ := buildInfo()
 	results.ToolVersion, results.BuildRevision = reportBuildInfo(v, c)
 	var comparison *report.Comparison
+	var baseResults *analyzer.Results
 	var impact *report.SnippetImpact
 	indexDependencies := *snippetImpact && len(candidates) > 0 && len(cfg.Reusables.Patterns) > 0
 	needsBaseImpact := indexDependencies && needsBaseDependencies(candidates)
@@ -330,12 +352,13 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		}
 	}
 	if wantComparison && beforeConfig != nil {
-		comparison, err = compareReview(before, beforeConfig, rv, cfg, candidates, results)
+		comparison, baseResults, err = compareReview(before, beforeConfig, rv, cfg, candidates, results)
 		if err != nil && *compare {
 			return reviewFailed("comparison_failed", fmt.Errorf("unable to compare review: %w", err))
 		}
 		if err != nil {
-			// The agent context reports the missing comparison as incomplete evidence.
+			// The agent context and the job summary report the missing
+			// comparison as incomplete evidence.
 			fmt.Fprintln(stderr, "Warning: unable to compare the merge base and head")
 			comparison = nil
 		}
@@ -373,7 +396,7 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 		}
 		fmt.Fprintf(notices, "Comparison report generated: %s\n", filepath.Join(cfg.OutputDir, "comparison.json"))
 	}
-	const impactName = "snippet-impact.md"
+	const impactName = config.SnippetImpactName
 	if impact != nil || hasGeneratedImpact(outputRoot, impactName) {
 		if err := writeAtomicOutput(outputRoot, impactName, func(w io.Writer) error {
 			return report.WriteSnippetImpactMarkdown(w, impact)
@@ -384,14 +407,23 @@ func runReview(argv []string, stdout, stderr io.Writer) (err error) {
 			fmt.Fprintf(notices, "Snippet impact report generated: %s\n", filepath.Join(cfg.OutputDir, impactName))
 		}
 	}
-	if agentMode {
-		doc, err := agentContextDocument(agentContextInput{
-			results: results, cfg: cfg, review: rv, comparison: comparison, impact: impact,
-			candidates: candidates, selection: selection, movedOut: movedOut, excluded: excluded, snippetImpact: *snippetImpact,
-		})
-		if err != nil {
-			return reviewFailed("review_failed", fmt.Errorf("unable to describe the review: %w", err))
+	if !agentMode && actions == nil {
+		return nil
+	}
+	evidence, err := agentContextEvidence(agentContextInput{
+		results: results, cfg: cfg, review: rv, comparison: comparison, impact: impact,
+		candidates: candidates, selection: selection, movedOut: movedOut, excluded: excluded, snippetImpact: *snippetImpact,
+	})
+	if err != nil {
+		return reviewFailed("review_failed", fmt.Errorf("unable to describe the review: %w", err))
+	}
+	doc := report.BuildAgentContext(evidence)
+	if actions != nil {
+		if err := actions.publish(report.GitHubReview(evidence, doc, baseResults), repo, notices); err != nil {
+			return reviewFailed("output_failed", err)
 		}
+	}
+	if agentMode {
 		// Never follow a partially written document with a failure document.
 		contextWritten = true
 		return report.WriteAgentContext(stdout, doc)
@@ -456,14 +488,14 @@ func mergeBaseConfig(headConfig *config.Config, headRoot, beforeRoot string) (*c
 	return &baseConfig, nil
 }
 
-func compareReview(before *git.Review, baseConfig *config.Config, head *git.Review, headConfig *config.Config, candidates []git.ReviewFile, headResult *analyzer.Results) (*report.Comparison, error) {
+func compareReview(before *git.Review, baseConfig *config.Config, head *git.Review, headConfig *config.Config, candidates []git.ReviewFile, headResult *analyzer.Results) (*report.Comparison, *analyzer.Results, error) {
 	// The before snapshot applies the head's rule to the merge-base side of
 	// each change: its old path for a rename, its path otherwise. An added
 	// page, or a rename's new path, does not exist there and only marks an
 	// exclude_paths entry as matched (#103).
 	selection, err := analyzer.NewReviewSelector(baseConfig)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var selected []string
 	for _, f := range candidates {
@@ -484,12 +516,13 @@ func compareReview(before *git.Review, baseConfig *config.Config, head *git.Revi
 	selection.NoteOmitted(before.Root, before.Omitted)
 	baseResult, err := analyzer.AnalyzeReviewAt(baseConfig, selected, before.Root, headResult.GeneratedAt)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	selection.ApplyTo(baseResult)
 	beforeReport := report.NewSnapshot(baseResult, baseConfig)
 	beforeReport.Review = before // Both analyses are limited to selected Git paths.
 	afterReport := report.NewSnapshot(headResult, headConfig)
 	afterReport.Review = head
-	return report.Compare(&beforeReport, &afterReport)
+	comparison, err := report.Compare(&beforeReport, &afterReport)
+	return comparison, baseResult, err
 }

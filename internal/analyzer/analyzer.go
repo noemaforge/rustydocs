@@ -672,6 +672,36 @@ func isUserExcludedDir(dirPath string, cfg *config.Config, baseDir string) bool 
 	return matchesExcludeDirs(filepath.ToSlash(relative), cfg.ExcludeDirs)
 }
 
+// isOwnReport reports whether the file is a Markdown report that Rustydocs
+// keeps in the output directory. With that directory inside the content, a
+// second run would otherwise read the first run's report as documentation.
+func isOwnReport(filePath, outputDir string) bool {
+	name := filepath.Base(filePath)
+	if outputDir == "" || name != config.MarkdownReportName && name != config.SnippetImpactName {
+		return false
+	}
+	file, err := os.Stat(filePath)
+	if err != nil {
+		return false
+	}
+	report, err := os.Stat(filepath.Join(outputDir, name))
+	if err != nil || !os.SameFile(file, report) {
+		return false
+	}
+	if name == config.MarkdownReportName {
+		return true // every scan overwrites it
+	}
+	// A review leaves a snippet-impact.md that someone wrote alone.
+	f, err := os.Open(filePath)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	marker := make([]byte, len(config.SnippetImpactMarker))
+	_, err = io.ReadFull(f, marker)
+	return err == nil && string(marker) == config.SnippetImpactMarker
+}
+
 // contentRelative returns filePath relative to baseDir in forward-slash form,
 // the spelling exclude_paths entries are normalised to. ok is false when the
 // path is not inside baseDir.
@@ -1152,6 +1182,14 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		}
 		baseDir = filepath.Join(cwd, baseDir)
 	}
+	// WalkDir does not follow a symlink it is asked to start from. A trailing
+	// slash would hide that it is one.
+	baseDir = filepath.Clean(baseDir)
+	if info, err := os.Lstat(baseDir); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if baseDir, err = filepath.EvalSymlinks(baseDir); err != nil {
+			return nil, err
+		}
+	}
 
 	// Build the allowed documentation-extension set once, plus the union of
 	// every built-in profile's extensions: a file in the union but not in the
@@ -1232,6 +1270,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 				pathExcluded++
 			case shouldExclude(filePath, cfg, baseDir):
 				excluded++
+			case isOwnReport(filePath, cfg.OutputDir):
 			default:
 				mdFiles = append(mdFiles, filePath)
 			}
@@ -1241,7 +1280,7 @@ func analyzeSelected(cfg *config.Config, progress ProgressWriter, selected map[s
 		// built-in profile would treat it as documentation and the exclusions
 		// would not have dropped it anyway (no point suggesting --extensions
 		// for a file exclude_dirs removes).
-		if isContentFile(filePath, knownSet) && !exactlyExcluded && !shouldExclude(filePath, cfg, baseDir) {
+		if isContentFile(filePath, knownSet) && !exactlyExcluded && !shouldExclude(filePath, cfg, baseDir) && !isOwnReport(filePath, cfg.OutputDir) {
 			skippedExt++
 			skippedExts[strings.ToLower(filepath.Ext(filePath))] = struct{}{}
 		}

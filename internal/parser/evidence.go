@@ -176,7 +176,8 @@ func enrichChunks(chunks []Chunk, original string, page mdxReading, rp *Reusable
 		if start > end {
 			continue
 		}
-		c.Fingerprint = Fingerprint(strings.Join(ownLines[start:end], "\n"))
+		c.Text = strings.Join(ownLines[start:end], "\n")
+		c.Fingerprint = Fingerprint(c.Text)
 		// The text is masked already; reading its fences again, without
 		// the page around it, would only lose context.
 		c.Dependencies = findDependencies(strings.Join(referenceLines[start:end], "\n"), c.StartLine, rp, false)
