@@ -4,7 +4,31 @@ description: What changed in each Rustydocs release and what to check when you u
 ---
 To upgrade, follow the [installation guide](../installation/) for your platform. The [changelog](https://github.com/noemaforge/rustydocs/blob/main/CHANGELOG.md) lists every change, and [GitHub releases](https://github.com/noemaforge/rustydocs/releases) has the downloads and checksums.
 
+## v0.12.0
+
+### Fail a scan when docs are too stale
+
+Add `--fail-on critical` to make a scan exit with status 3 when a section has that severity, or `--max-stale-sections 20` to allow a fixed number of stale sections. Both are off by default, and the reports are written first. If you set one and Rustydocs cannot trust the ages, such as in a shallow clone, the scan exits with status 1 instead of passing. See [exit statuses](../cli/#automate-a-scan).
+
+### See results on the lines in GitHub
+
+Add `--github-actions` to a scan or a review to get annotations and a job summary without a script. A review warns when a pull request edits a section that was already stale. The edit gives the whole section a new date, so this is the moment to check the text around it. It also reports an error for each page that still uses a file the pull request deleted or renamed. [Annotate lines in GitHub](../github-actions/#annotate-lines-in-github) shows how to add it to a workflow.
+
+### Adjust a review from the command line
+
+`rustydocs review` accepts `--threshold-days` and `--exclude-dirs`, as a scan does.
+
+### Upgrade notes
+
+- If the output directory is inside the content directory, a scan no longer analyzes the reports of the previous run. Your page and section counts can drop.
+- A `--content-dir` that is a symlink now works for scans. It used to find no files. A review still needs the path of the real directory.
+- Section age alone never fails a review, so `review` does not accept `--fail-on` or `--max-stale-sections`.
+- JSON reports stay on schema 2.0 and agent context stays on 1.0, with no new fields.
+- Once v0.12.0 is published, set `VERSION` to `0.12.0` in the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml) or use `ghcr.io/noemaforge/rustydocs:v0.12.0`.
+
 ## v0.11.0
+
+_Released December 28, 2026._
 
 ### Moving a snippet no longer makes pages look fresh
 
@@ -31,7 +55,7 @@ Rustydocs turns off Git hooks and ignores Git configuration that comes with the 
 - Some ages change without an edit to the page. Sections look older if their snippet was only moved, or if your repository has a `.git-blame-ignore-revs` file and you use Git older than 2.98.
 - JSON reports stay on schema 2.0 and agent context stays on 1.0. If your parser rejects unknown fields, allow `broken_imports`.
 - Use Git 2.38 or later. An older Git ignores the setting that keeps configuration in the scanned content from being used.
-- Once v0.11.0 is published, set `VERSION` to `0.11.0` in the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml) or use `ghcr.io/noemaforge/rustydocs:v0.11.0`.
+- In the [example workflow](https://github.com/noemaforge/rustydocs/blob/main/examples/rustydocs.yml), set `VERSION` to `0.11.0`. The container image is `ghcr.io/noemaforge/rustydocs:v0.11.0`.
 
 ## v0.10.0
 

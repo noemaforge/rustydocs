@@ -777,7 +777,7 @@ fails the job. Stale sections alone do not fail it unless you set
 `FAIL_ON_CRITICAL` to `"true"`, which blocks on critical stale sections.
 Update `VERSION` in the workflow to adopt a new release.
 
-Versions after v0.11.0 can do this without `jq`. `--fail-on critical` fails the
+Since v0.12.0, Rustydocs can do this without `jq`. `--fail-on critical` fails the
 step, and `--github-actions` annotates lines and writes the job summary, for a
 scan and for `rustydocs review`. See the
 [GitHub Actions guide](site/src/content/docs/github-actions.md#annotate-lines-in-github).

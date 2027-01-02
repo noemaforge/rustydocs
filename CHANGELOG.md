@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2027-01-02
+
 ### Added
 
 - `--fail-on warning|caution|critical` and `--max-stale-sections N` make a scan
@@ -922,7 +924,8 @@ Earlier releases predate this changelog; see the
 [git history](https://github.com/noemaforge/rustydocs/commits/main) and
 [releases](https://github.com/noemaforge/rustydocs/releases).
 
-[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/noemaforge/rustydocs/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/noemaforge/rustydocs/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/noemaforge/rustydocs/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/noemaforge/rustydocs/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/noemaforge/rustydocs/compare/v0.9.0...v0.9.1

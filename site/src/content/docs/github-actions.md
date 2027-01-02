@@ -68,7 +68,7 @@ never blocks a review.
 
 ### Annotate lines in GitHub
 
-Versions after v0.11.0 can show results in GitHub without a script. Add `--github-actions` to the review command to annotate the diff and add a job summary.
+Since v0.12.0, Rustydocs can show results in GitHub without a script. Add `--github-actions` to the review command to annotate the diff and add a job summary.
 
 | Finding | Where it appears |
 | --- | --- |
