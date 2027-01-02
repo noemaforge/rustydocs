@@ -166,7 +166,9 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 	}
 	// A paragraph is collected first, so that wrapping it anew changes nothing.
 	var paragraph []glyph
-	inFootnote := false // The paragraph is the first one of a footnote.
+	// inFootnote reports that the paragraph is the first one of a footnote, and
+	// aroundFootnote is the column of the list item that the footnote is in.
+	inFootnote, aroundFootnote := false, 0
 	flush := func() {
 		for _, sentence := range splitSentences(withoutFormatting(paragraph)) {
 			add(sentence, true)
@@ -268,7 +270,11 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 		}
 		if item := listMarker.FindString(text); item != "" && !ruler.MatchString(text) {
 			// In a paragraph, only the number 1 starts a list.
-			if number := strings.TrimRight(item, ".) \t"); len(paragraph) == 0 || !inFootnote && indent < content() || strings.Contains("-*+1", number) {
+			column := content()
+			if inFootnote {
+				column = aroundFootnote
+			}
+			if number := strings.TrimRight(item, ".) \t"); len(paragraph) == 0 || indent < column || strings.Contains("-*+1", number) {
 				flush()
 				closeItems(indent)
 				text = text[len(item):]
@@ -289,8 +295,8 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 			flush()
 			paragraph = glyphs(text, number)
 			closeItems(indent)
+			inFootnote, aroundFootnote = true, content()
 			items = append(items, indent+4) // Its next paragraphs are indented.
-			inFootnote = true
 		case len(paragraph) == 0 && isDefinition(text, next(i)):
 			line := glyphs(text, number)
 			if definition.FindString(text) == text {
