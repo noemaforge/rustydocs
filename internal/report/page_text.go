@@ -62,6 +62,34 @@ func isMDX(sections []parser.Section) bool {
 	return false
 }
 
+// readPages reads the two versions of a page. When only one is MDX, indented
+// text in the other is read in the way that leaves more of it unchanged.
+func readPages(base, head []parser.Section) (old, text *pageText) {
+	baseMDX, headMDX := isMDX(base), isMDX(head)
+	old, text = newPageText(base, baseMDX), newPageText(head, headMDX)
+	if baseMDX != headMDX {
+		if o, t := newPageText(base, true), newPageText(head, true); wordsInBoth(o, t) > wordsInBoth(old, text) {
+			return o, t
+		}
+	}
+	return old, text
+}
+
+// wordsInBoth counts the words of the units that both pages have.
+func wordsInBoth(a, b *pageText) int {
+	count, words := map[string]int{}, 0
+	for _, u := range a.units {
+		count[u.key]++
+	}
+	for _, u := range b.units {
+		if count[u.key] > 0 {
+			count[u.key]--
+			words += len(u.words)
+		}
+	}
+	return words
+}
+
 // newPageText reads the sections of a page. In MDX, indented text is not code.
 func newPageText(sections []parser.Section, isMDX bool) *pageText {
 	p := &pageText{isMDX: isMDX}
@@ -100,12 +128,15 @@ func textKey(text string) string {
 var (
 	quoteMarker = regexp.MustCompile(`^(?:> ?)+`)
 	listMarker  = regexp.MustCompile(`^(?:[-*+]|\d+[.)])(?:\s+|$)`)
-	directive   = regexp.MustCompile(`^:::+ *\w*`)
-	footnote    = regexp.MustCompile(`^\[\^[^\]]+\]:(?:\s|$)`)
+	// indented matches the first line of a note or a tab in MkDocs, whose text
+	// is indented.
+	indented  = regexp.MustCompile(`^(?:(?:!!!|\?\?\?\+?) +\w|=== +["'])`)
+	directive = regexp.MustCompile(`^:::+ *\w*`)
+	footnote  = regexp.MustCompile(`^\[\^[^\]]+\]:(?:\s|$)`)
 	// definition matches a link definition, whose address and title can be on
 	// lines of their own.
-	definition        = regexp.MustCompile(`^\[[^\]^][^\]]*\]:(?:\s|$)`)
-	definitionAddress = regexp.MustCompile(`^\S+(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?$`)
+	definition        = regexp.MustCompile(`^\[[^\]^][^\]]*\]:\s*`)
+	definitionAddress = regexp.MustCompile(`^(?:<[^>]*>|\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?$`)
 	definitionTitle   = regexp.MustCompile(`^(?:"[^"]*"|'[^']*'|\([^)]*\))$`)
 	// ruler matches thematic breaks and the underlines of headings.
 	ruler = regexp.MustCompile(`^(?:(?:[-*_]\s*){3,}|=+|-+)$`)
@@ -144,13 +175,19 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 	var source strings.Builder
 	fence, quote, rows, inTag := "", 0, 0, false
 	// Indented code can start after a blank line. items holds the columns
-	// where the text of the open list items starts.
-	afterBlank, items := true, []int{}
+	// where the text of the open list items starts, and outside those of the
+	// items that a quote is in.
+	afterBlank, items, outside := true, []int{}, []int{}
 	content := func() int {
 		if len(items) == 0 {
 			return 0
 		}
 		return items[len(items)-1]
+	}
+	closeItems := func(indent int) {
+		for content() > indent {
+			items = items[:len(items)-1]
+		}
 	}
 	lines := strings.Split(s.Text, "\n")
 	if s.IsHeader {
@@ -191,7 +228,14 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 		if marker := quoteMarker.FindString(text); !canBeCode || quote > 0 || indent < content()+4 {
 			if depth := strings.Count(marker, ">"); depth != quote {
 				flush()
-				quote, rows, items = depth, 0, nil
+				if quote == 0 {
+					closeItems(indent)
+					outside = items
+				}
+				if items = nil; depth == 0 {
+					items = outside
+				}
+				quote, rows = depth, 0
 				canBeCode = !p.isMDX
 			}
 			if marker != "" {
@@ -200,9 +244,7 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 			}
 		}
 		if text != "" && len(paragraph) == 0 {
-			for content() > indent {
-				items = items[:len(items)-1]
-			}
+			closeItems(indent)
 			if canBeCode && indent >= content()+4 {
 				source.WriteString(raw + "\n")
 				add(glyphs(text, number), false)
@@ -227,9 +269,7 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 			// In a paragraph, only the number 1 starts a list.
 			if number := strings.TrimRight(item, ".) \t"); len(paragraph) == 0 || indent < content() || strings.Contains("-*+1", number) {
 				flush()
-				for content() > indent {
-					items = items[:len(items)-1]
-				}
+				closeItems(indent)
 				text = text[len(item):]
 				items = append(items, indent+min(len(item), len(strings.TrimSpace(item))+4))
 				afterBlank = text == ""
@@ -251,9 +291,11 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 		case footnote.MatchString(text):
 			flush()
 			paragraph = glyphs(text, number)
-		case len(paragraph) == 0 && definition.MatchString(text) && (!strings.HasSuffix(text, ":") || definitionAddress.MatchString(next(i))):
+			closeItems(indent)
+			items = append(items, indent+4) // Its next paragraphs are indented.
+		case len(paragraph) == 0 && isDefinition(text, next(i)):
 			line := glyphs(text, number)
-			if strings.HasSuffix(text, ":") {
+			if definition.FindString(text) == text {
 				i++
 				source.WriteString(next(i-1) + "\n")
 				line = append(line, glyphs("\n"+next(i-1), number+1)...)
@@ -264,6 +306,11 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 				line = append(line, glyphs("\n"+next(i-1), s.StartLine+i)...)
 			}
 			add(withoutFormatting(line), false)
+		case indented.MatchString(text):
+			flush()
+			closeItems(indent)
+			items = append(items, indent+4)
+			add(withoutFormatting(glyphs(text, number)), false)
 		case directive.MatchString(text):
 			flush()
 			add(withoutFormatting(glyphs(directive.ReplaceAllString(text, ""), number)), false)
@@ -300,6 +347,15 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 	return textKey(source.String())
 }
 
+// isDefinition reports whether a line, with the next one, defines a link.
+func isDefinition(text, next string) bool {
+	label := definition.FindString(text)
+	if label == text {
+		text = next
+	}
+	return label != "" && definitionAddress.MatchString(strings.TrimPrefix(text, label))
+}
+
 // indentation returns the column where the text of a line starts.
 func indentation(line string) int {
 	column := 0
@@ -328,37 +384,49 @@ func opensComment(text string) string {
 }
 
 var (
-	quotedTitle = regexp.MustCompile(`\b(?:title|filename|name)=(?:"([^"]*)"|'([^']*)')`)
+	titleWord   = regexp.MustCompile(`^[\p{Lu}\p{Lo}]|\p{Lu}{2}|[^.]\.[^.]`)
+	quotedTitle = regexp.MustCompile(`\b(?:title|filename|name)=(?:"([^"]*)"|'([^']*)'|([^\s"'{]+))`)
 	// fenceOption matches what sets the looks of a code block.
-	fenceOption = regexp.MustCompile(`(?i)(?:[\w-]+=)?\{[^}]*\}|[\w-]+=(?:"[^"]*"|'[^']*'|\S+)|\b(?:(?:show|no)?LineNumbers|lines|(?:no)?wrap|expandable|copy|twoslash)\b`)
+	fenceOption = regexp.MustCompile(`(?i)(?:[\w-]+=)?(?:\{[^}]*\}|"[^"]*"|'[^']*')|(?:^|\s)(?:[\w-]+=)?/[^/]*/\w*(?:\s|$)|[\w-]+=\S+|\b(?:(?:show|no)?LineNumbers|lines|(?:no)?wrap|expandable|copy|twoslash)\b`)
 )
 
 // fenceTitle returns the title of a code block, which is after its language.
 func fenceTitle(info string) string {
 	if m := quotedTitle.FindStringSubmatch(info); m != nil {
-		return m[1] + m[2]
+		return m[1] + m[2] + m[3]
 	}
 	info = strings.TrimSpace(info)
 	if strings.HasPrefix(info, "{") {
 		return ""
 	}
 	_, rest, _ := strings.Cut(info, " ")
-	return strings.Join(strings.Fields(fenceOption.ReplaceAllString(rest, "")), " ")
+	words := strings.Fields(fenceOption.ReplaceAllString(rest, " "))
+	// Other words are options too, such as "live", unless one looks like a name.
+	start := slices.IndexFunc(words, titleWord.MatchString)
+	if start < 0 {
+		return ""
+	}
+	return strings.Join(words[start:], " ")
 }
 
 var headingEnd = regexp.MustCompile(`\s*\{#[^}]*\}\s*$|\s+#+\s*$`)
 
-// titleKeys returns the keys that a heading would have as text.
+// titleKeys returns the keys that a heading can have as text, with or without
+// its number, and with or without a colon or period at its end.
 func titleKeys(title string) []string {
 	title = headingEnd.ReplaceAllString(headingEnd.ReplaceAllString(title, ""), "")
-	title = title[len(listMarker.FindString(title)):]
-	keys := []string{}
-	for _, sentence := range splitSentences(withoutFormatting(glyphs(title, 0))) {
-		if !isBlank(sentence) {
-			keys = append(keys, keyOf(sentence))
+	title = strings.TrimRight(title, ":. ")
+	keys := map[string]bool{}
+	for _, start := range []string{title, title[len(listMarker.FindString(title)):]} {
+		for _, end := range []string{"", ":", "."} {
+			for _, sentence := range splitSentences(withoutFormatting(glyphs(start+end, 0))) {
+				if !isBlank(sentence) {
+					keys[keyOf(sentence)] = true
+				}
+			}
 		}
 	}
-	return keys
+	return slices.Sorted(maps.Keys(keys))
 }
 
 // fenceMarker returns the run of backticks or tildes that opens or closes a

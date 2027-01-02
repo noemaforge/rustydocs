@@ -36,8 +36,7 @@ type sectionOrigin struct {
 // A section under its old headings is old when any of its text is. Under other
 // headings, half of its text or half of the base section's has to match.
 func originsOf(base, head []parser.Section) []sectionOrigin {
-	mdx := isMDX(base) || isMDX(head)
-	old, text := newPageText(base, mdx), newPageText(head, mdx)
+	old, text := readPages(base, head)
 	pairs := sectionPairs(old, text)
 	matchWhole(old, text, pairs)
 	matchEqual(old, text, pairs, func(u textUnit) string { return u.key }, true)
