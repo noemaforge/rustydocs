@@ -18,6 +18,17 @@ import (
 	"github.com/noemaforge/rustydocs/internal/testutil"
 )
 
+// The repositories of the tests are not the one that a GitHub job checked out,
+// and the job's summary is not theirs to write.
+func TestMain(m *testing.M) {
+	for _, name := range []string{"GITHUB_WORKSPACE", "GITHUB_STEP_SUMMARY"} {
+		if err := os.Unsetenv(name); err != nil {
+			panic(err)
+		}
+	}
+	os.Exit(m.Run())
+}
+
 type cliRun struct {
 	stdout, stderr, summary string
 	err                     error
