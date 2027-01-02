@@ -16,7 +16,9 @@ type Chunk struct {
 	HeadingPath []string
 	Fingerprint string
 	// Text is the source that Fingerprint covers: the chunk's lines without
-	// the import declarations of an MDX page.
+	// the import declarations of an MDX page. Only the changed pages of a
+	// review have it (ParseReviewSections). A scan does not need it, and would
+	// hold the text of every page in memory until its reports are written.
 	Text         string
 	Dependencies []Dependency
 	IsStale      bool
@@ -142,7 +144,9 @@ func parseChunks(content string, linesInfo []git.LineInfo, paragraphLevel, revie
 	if importMap {
 		page = readMDX(original)
 	}
-	defer func() { enrichChunks(chunks, original, page, rp) }()
+	// A search for the pages that use a snippet reads the whole tree, too.
+	keepText := review && (rp == nil || rp.removedPaths == nil)
+	defer func() { enrichChunks(chunks, original, page, rp, keepText) }()
 	// Normalize CRLF so Windows line endings don't leave a trailing \r in
 	// section titles or content. Line counts are unchanged (split is still on
 	// "\n"), so git-blame line-number alignment is preserved.
