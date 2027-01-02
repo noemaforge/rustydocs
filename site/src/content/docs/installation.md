@@ -29,10 +29,10 @@ Download the archive for your operating system and CPU from [GitHub Releases](ht
 
 Compare the archive's SHA-256 digest with its entry in `checksums.txt` before extracting it. On macOS use `shasum -a 256`, on Linux use `sha256sum`, and on Windows use `Get-FileHash` in PowerShell.
 
-For example, on Windows x64 with the v0.11.0 archive in the current directory, run the following commands after verifying the checksum.
+For example, on Windows x64 with the v0.12.0 archive in the current directory, run the following commands after verifying the checksum.
 
 ```powershell
-Expand-Archive .\rustydocs_0.11.0_windows_amd64.zip -DestinationPath .\rustydocs-bin
+Expand-Archive .\rustydocs_0.12.0_windows_amd64.zip -DestinationPath .\rustydocs-bin
 .\rustydocs-bin\rustydocs.exe --version
 ```
 
@@ -44,7 +44,7 @@ Put the extracted `rustydocs` or `rustydocs.exe` in a directory on your `PATH`.
 go install github.com/noemaforge/rustydocs/cmd/rustydocs@latest
 ```
 
-Add `GOBIN` to your `PATH`, or use the `bin` directory under `go env GOPATH` if `GOBIN` is empty. For reproducible installs, replace `@latest` with a tag such as `@v0.11.0`.
+Add `GOBIN` to your `PATH`, or use the `bin` directory under `go env GOPATH` if `GOBIN` is empty. For reproducible installs, replace `@latest` with a tag such as `@v0.12.0`.
 
 ## Docker
 
@@ -56,7 +56,7 @@ docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v "$PWD:/src:ro" \
   -v "$PWD/reports:/reports" \
-  ghcr.io/noemaforge/rustydocs:v0.11.0 \
+  ghcr.io/noemaforge/rustydocs:v0.12.0 \
   --content-dir /src/docs --output-dir /reports
 ```
 

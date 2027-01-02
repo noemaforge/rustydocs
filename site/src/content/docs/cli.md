@@ -37,7 +37,7 @@ The batch lookup is enabled by default and falls back to cached Git log queries 
 
 ## Policy and GitHub Actions
 
-These options need a version after v0.11.0.
+These options are available since v0.12.0.
 
 | Option | Effect |
 | --- | --- |
@@ -65,13 +65,13 @@ rustydocs review --base origin/main --head HEAD --config /trusted/rustydocs.json
 | --- | --- |
 | `--base REV`, `--head REV` | Review the changes from the merge base of the two revisions to the head. Both are required. |
 | `--config PATH` | Load a trusted JSON configuration file. |
-| `--content-dir`, `--output-dir`, `--profile`, `--extensions`, `--threshold-days` | Override the configuration, as for a scan. `--threshold-days` needs a version after v0.11.0. |
-| `--exclude-dirs LIST` | Append comma-separated directory names to configured exclusions. Needs a version after v0.11.0. |
+| `--content-dir`, `--output-dir`, `--profile`, `--extensions`, `--threshold-days` | Override the configuration, as for a scan. `--threshold-days` is available since v0.12.0. |
+| `--exclude-dirs LIST` | Append comma-separated directory names to configured exclusions. Available since v0.12.0. |
 | `--exclude-paths PATHS` | Append exact file paths, relative to the content directory, to the configuration's `exclude_paths`. |
 | `--compare` | Also write `comparison.json` with section evidence from the merge base and head. |
 | `--snippet-impact=false` | Skip the scan for pages that use changed snippets. |
 | `--agent-context` | Write one compact [agent context](../json/#hand-a-review-to-an-agent) JSON document to stdout. Report locations and warnings go to stderr. An argument error, or `-h`, also writes a failure document, with usage on stderr. |
-| `--github-actions` | Write [annotations](../github-actions/#annotate-lines-in-github) to stdout, or to stderr with `--agent-context`, and append a job summary. Needs a version after v0.11.0. |
+| `--github-actions` | Write [annotations](../github-actions/#annotate-lines-in-github) to stdout, or to stderr with `--agent-context`, and append a job summary. Available since v0.12.0. |
 
 The review uses only the configuration you pass it. See [GitHub Actions](../github-actions/#review-only-changed-pages).
 
