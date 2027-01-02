@@ -130,13 +130,13 @@ var (
 	listMarker  = regexp.MustCompile(`^(?:[-*+]|\d+[.)])(?:\s+|$)`)
 	// indented matches the first line of a note or a tab in MkDocs, whose text
 	// is indented.
-	indented  = regexp.MustCompile(`^(?:(?:!!!|\?\?\?\+?) +\w|=== +["'])`)
+	indented  = regexp.MustCompile(`^(?:!!!|\?\?\?\+?) ?(?:[\w-]+(?: +[\w-]+)*)?(?: *"[^"]*")?$|^===[+!]* +(?:"[^"]*"|'[^']*')$`)
 	directive = regexp.MustCompile(`^:::+ *\w*`)
-	footnote  = regexp.MustCompile(`^\[\^[^\]]+\]:(?:\s|$)`)
+	footnote  = regexp.MustCompile(`^\[\^[^\]]+\]:`)
 	// definition matches a link definition, whose address and title can be on
 	// lines of their own.
 	definition        = regexp.MustCompile(`^\[[^\]^][^\]]*\]:\s*`)
-	definitionAddress = regexp.MustCompile(`^(?:<[^>]*>|\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?$`)
+	definitionAddress = regexp.MustCompile(`^(?:<[^>]*>|\S+)(?:\s+["'({].*)?$`)
 	definitionTitle   = regexp.MustCompile(`^(?:"[^"]*"|'[^']*'|\([^)]*\))$`)
 	// ruler matches thematic breaks and the underlines of headings.
 	ruler = regexp.MustCompile(`^(?:(?:[-*_]\s*){3,}|=+|-+)$`)
@@ -176,8 +176,9 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 	fence, quote, rows, inTag := "", 0, 0, false
 	// Indented code can start after a blank line. items holds the columns
 	// where the text of the open list items starts, and outside those of the
-	// items that a quote is in.
-	afterBlank, items, outside := true, []int{}, []int{}
+	// items that a quote is in. nextParagraph is the column of the further
+	// paragraphs of a footnote.
+	afterBlank, items, outside, nextParagraph := true, []int{}, []int{}, 0
 	content := func() int {
 		if len(items) == 0 {
 			return 0
@@ -271,16 +272,13 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 				flush()
 				closeItems(indent)
 				text = text[len(item):]
+				nextParagraph = 0
 				items = append(items, indent+min(len(item), len(strings.TrimSpace(item))+4))
 				afterBlank = text == ""
 			}
 		}
 		if fence = fenceMarker(text); fence != "" {
 			flush()
-			if title := fenceTitle(text[len(fence):]); title != "" {
-				source.WriteString(title + "\n")
-				add(glyphs(title, number), false)
-			}
 			continue
 		}
 		source.WriteString(raw + "\n")
@@ -288,11 +286,15 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 		case text == "" || ruler.MatchString(text):
 			flush()
 			afterBlank = true
+			if nextParagraph > 0 {
+				items = append(items, nextParagraph)
+				nextParagraph = 0
+			}
 		case footnote.MatchString(text):
 			flush()
 			paragraph = glyphs(text, number)
 			closeItems(indent)
-			items = append(items, indent+4) // Its next paragraphs are indented.
+			nextParagraph = indent + 4
 		case len(paragraph) == 0 && isDefinition(text, next(i)):
 			line := glyphs(text, number)
 			if definition.FindString(text) == text {
@@ -383,43 +385,17 @@ func opensComment(text string) string {
 	return ""
 }
 
-var (
-	titleWord   = regexp.MustCompile(`^[\p{Lu}\p{Lo}]|\p{Lu}{2}|[^.]\.[^.]`)
-	quotedTitle = regexp.MustCompile(`\b(?:title|filename|name)=(?:"([^"]*)"|'([^']*)'|([^\s"'{]+))`)
-	// fenceOption matches what sets the looks of a code block.
-	fenceOption = regexp.MustCompile(`(?i)(?:[\w-]+=)?(?:\{[^}]*\}|"[^"]*"|'[^']*')|(?:^|\s)(?:[\w-]+=)?/[^/]*/\w*(?:\s|$)|[\w-]+=\S+|\b(?:(?:show|no)?LineNumbers|lines|(?:no)?wrap|expandable|copy|twoslash)\b`)
-)
-
-// fenceTitle returns the title of a code block, which is after its language.
-func fenceTitle(info string) string {
-	if m := quotedTitle.FindStringSubmatch(info); m != nil {
-		return m[1] + m[2] + m[3]
-	}
-	info = strings.TrimSpace(info)
-	if strings.HasPrefix(info, "{") {
-		return ""
-	}
-	_, rest, _ := strings.Cut(info, " ")
-	words := strings.Fields(fenceOption.ReplaceAllString(rest, " "))
-	// Other words are options too, such as "live", unless one looks like a name.
-	start := slices.IndexFunc(words, titleWord.MatchString)
-	if start < 0 {
-		return ""
-	}
-	return strings.Join(words[start:], " ")
-}
-
 var headingEnd = regexp.MustCompile(`\s*\{#[^}]*\}\s*$|\s+#+\s*$`)
 
 // titleKeys returns the keys that a heading can have as text, with or without
 // its number, and with or without a colon or period at its end.
 func titleKeys(title string) []string {
 	title = headingEnd.ReplaceAllString(headingEnd.ReplaceAllString(title, ""), "")
-	title = strings.TrimRight(title, ":. ")
+	short := strings.TrimSuffix(strings.TrimSuffix(title, ":"), ".")
 	keys := map[string]bool{}
-	for _, start := range []string{title, title[len(listMarker.FindString(title)):]} {
-		for _, end := range []string{"", ":", "."} {
-			for _, sentence := range splitSentences(withoutFormatting(glyphs(start+end, 0))) {
+	for _, text := range []string{title, short, short + ":", short + "."} {
+		for _, text := range []string{text, text[len(listMarker.FindString(text)):]} {
+			for _, sentence := range splitSentences(withoutFormatting(glyphs(text, 0))) {
 				if !isBlank(sentence) {
 					keys[keyOf(sentence)] = true
 				}
