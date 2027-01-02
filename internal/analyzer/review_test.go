@@ -56,3 +56,50 @@ func TestReviewMissingContentDirectory(t *testing.T) {
 		t.Fatal("accepted unknown content directory")
 	}
 }
+
+// The text of every page would stay in memory until the reports are written,
+// so only the changed pages of a review keep theirs.
+func TestSectionTextIsKeptForReviewedPagesOnly(t *testing.T) {
+	repo := testutil.NewRepo(t)
+	repo.Commit(time.Now().AddDate(0, 0, -400), "docs", map[string]string{
+		"one.md": "# One\n\nbody\n\n## Two\n\nmore\n", "two.md": "# Other\n\nbody\n"})
+	now := time.Now()
+	analyze := func(paragraphs bool, run func(cfg *config.Config) (*Results, error)) *Results {
+		t.Helper()
+		cfg := config.DefaultConfig()
+		cfg.ContentDir, cfg.ParagraphLevel = repo.Dir, paragraphs
+		results, err := run(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return results
+	}
+	dependencies := func(cfg *config.Config) (*Results, error) {
+		return AnalyzeReviewDependencies(cfg, repo.Dir, now, nil)
+	}
+	for name, results := range map[string]*Results{
+		"scan": analyze(false, Analyze), "paragraphs": analyze(true, Analyze), "dependencies": analyze(false, dependencies),
+	} {
+		sections := 0
+		for _, f := range results.Files {
+			for _, s := range append(f.Sections, f.StaleSections...) {
+				sections++
+				if s.Text != "" || s.Fingerprint == "" {
+					t.Errorf("%s: %s %q keeps %q, fingerprint %q", name, f.RelativePath, s.Title, s.Text, s.Fingerprint)
+				}
+			}
+		}
+		if sections < 3 {
+			t.Errorf("%s: %d sections", name, sections)
+		}
+	}
+	reviewed := analyze(false, func(cfg *config.Config) (*Results, error) {
+		return AnalyzeReviewAt(cfg, []string{filepath.Join(repo.Dir, "one.md")}, repo.Dir, now)
+	})
+	if len(reviewed.Files) != 1 || len(reviewed.Files[0].Sections) != 2 {
+		t.Fatalf("%+v", reviewed.Files)
+	}
+	if got := reviewed.Files[0].Sections[1].Text; got != "## Two\n\nmore" {
+		t.Errorf("reviewed page has text %q", got)
+	}
+}

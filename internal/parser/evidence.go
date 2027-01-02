@@ -114,7 +114,7 @@ func reviewComments(src string, fences, inline [][2]int, mdx bool) [][2]int {
 // Fences are read once, on the whole page: a chunk read alone loses the
 // frontmatter, MDX comments and code lines around it, so a fence a comment
 // opens could hide the references after it.
-func enrichChunks(chunks []Chunk, original string, page mdxReading, rp *ReusablePatterns) {
+func enrichChunks(chunks []Chunk, original string, page mdxReading, rp *ReusablePatterns, keepText bool) {
 	lines := strings.Split(original, "\n")
 	own := original
 	if rp != nil && rp.importMap {
@@ -176,8 +176,11 @@ func enrichChunks(chunks []Chunk, original string, page mdxReading, rp *Reusable
 		if start > end {
 			continue
 		}
-		c.Text = strings.Join(ownLines[start:end], "\n")
-		c.Fingerprint = Fingerprint(c.Text)
+		text := strings.Join(ownLines[start:end], "\n")
+		c.Fingerprint = Fingerprint(text)
+		if keepText {
+			c.Text = text
+		}
 		// The text is masked already; reading its fences again, without
 		// the page around it, would only lose context.
 		c.Dependencies = findDependencies(strings.Join(referenceLines[start:end], "\n"), c.StartLine, rp, false)
