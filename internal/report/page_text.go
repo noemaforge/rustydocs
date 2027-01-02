@@ -130,13 +130,13 @@ var (
 	listMarker  = regexp.MustCompile(`^(?:[-*+]|\d+[.)])(?:\s+|$)`)
 	// indented matches the first line of a note or a tab in MkDocs, whose text
 	// is indented.
-	indented  = regexp.MustCompile(`^(?:!!!|\?\?\?\+?) ?(?:[\w-]+(?: +[\w-]+)*)?(?: *"[^"]*")?$|^===[+!]* +(?:"[^"]*"|'[^']*')$`)
+	indented  = regexp.MustCompile(`^(?:!!!|\?\?\?\+?) ?[\p{L}\p{N}_-]+(?: +[\p{L}\p{N}_-]+)*(?: *".*")?$|^\?\?\?\+? *".*"$|^===[+!]* +(?:".*"|'.*')$`)
 	directive = regexp.MustCompile(`^:::+ *\w*`)
 	footnote  = regexp.MustCompile(`^\[\^[^\]]+\]:`)
 	// definition matches a link definition, whose address and title can be on
 	// lines of their own.
 	definition        = regexp.MustCompile(`^\[[^\]^][^\]]*\]:\s*`)
-	definitionAddress = regexp.MustCompile(`^(?:<[^>]*>|\S+)(?:\s+["'({].*)?$`)
+	definitionAddress = regexp.MustCompile(`^(?:<[^>]*>|\S+)(?:\s+["'({].*["')}])?$`)
 	definitionTitle   = regexp.MustCompile(`^(?:"[^"]*"|'[^']*'|\([^)]*\))$`)
 	// ruler matches thematic breaks and the underlines of headings.
 	ruler = regexp.MustCompile(`^(?:(?:[-*_]\s*){3,}|=+|-+)$`)
@@ -166,19 +166,19 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 	}
 	// A paragraph is collected first, so that wrapping it anew changes nothing.
 	var paragraph []glyph
+	inFootnote := false // The paragraph is the first one of a footnote.
 	flush := func() {
 		for _, sentence := range splitSentences(withoutFormatting(paragraph)) {
 			add(sentence, true)
 		}
-		paragraph = nil
+		paragraph, inFootnote = nil, false
 	}
 	var source strings.Builder
 	fence, quote, rows, inTag := "", 0, 0, false
 	// Indented code can start after a blank line. items holds the columns
 	// where the text of the open list items starts, and outside those of the
-	// items that a quote is in. nextParagraph is the column of the further
-	// paragraphs of a footnote.
-	afterBlank, items, outside, nextParagraph := true, []int{}, []int{}, 0
+	// items that a quote is in.
+	afterBlank, items, outside := true, []int{}, []int{}
 	content := func() int {
 		if len(items) == 0 {
 			return 0
@@ -268,11 +268,10 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 		}
 		if item := listMarker.FindString(text); item != "" && !ruler.MatchString(text) {
 			// In a paragraph, only the number 1 starts a list.
-			if number := strings.TrimRight(item, ".) \t"); len(paragraph) == 0 || indent < content() || strings.Contains("-*+1", number) {
+			if number := strings.TrimRight(item, ".) \t"); len(paragraph) == 0 || !inFootnote && indent < content() || strings.Contains("-*+1", number) {
 				flush()
 				closeItems(indent)
 				text = text[len(item):]
-				nextParagraph = 0
 				items = append(items, indent+min(len(item), len(strings.TrimSpace(item))+4))
 				afterBlank = text == ""
 			}
@@ -286,15 +285,12 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 		case text == "" || ruler.MatchString(text):
 			flush()
 			afterBlank = true
-			if nextParagraph > 0 {
-				items = append(items, nextParagraph)
-				nextParagraph = 0
-			}
 		case footnote.MatchString(text):
 			flush()
 			paragraph = glyphs(text, number)
 			closeItems(indent)
-			nextParagraph = indent + 4
+			items = append(items, indent+4) // Its next paragraphs are indented.
+			inFootnote = true
 		case len(paragraph) == 0 && isDefinition(text, next(i)):
 			line := glyphs(text, number)
 			if definition.FindString(text) == text {
