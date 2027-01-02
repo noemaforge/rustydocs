@@ -99,6 +99,7 @@ func TestOriginsOf(t *testing.T) {
 		{"first line of code", page("A: ```bash Linux\nrun it\n```\n\n```js\nrun this\n```"), page("A: ```sh title=\"Linux\" {1,3}\nrun it\n```\n\n```jsx App.jsx live /user.id/ /user.name/\nrun this\n```"), "0"},
 		{"footnote wrapped before a number", page("A: [^1]:Smith, *Journal* vol. 12. Pages 3 and 4."), page("A: [^1]: Smith, _Journal_ vol.\n12. Pages 3 and 4."), "0"},
 		{"item after a footnote in an item", page("A: 1. " + download + "\n\n   [^1]: One.\n2. " + install), page("A: 1. " + download + "\n\n   [^1]: One.\n3. " + install), "0"},
+		{"items that start with a footnote", page("A: 1. [^1]: One thing.\n2. [^2]: Two things.\n\n" + download), page("A: 1. [^1]: One thing.\n3. [^2]: Two things.\n\n" + download), "0"},
 		{"list in a footnote", page("A: [^1]: Two ways:\n    - one\n    - two\n\n    Some *text* here."), page("A: [^1]: Two ways:\n    - one\n    - two\n\n    Some _text_ here."), "0"},
 		{"quote in a footnote", page("A: [^1]: They said:\n    > One.\n    >\n    > Two.\n\n    Some *text* here."), page("A: [^1]: They said:\n    > One.\n    >\n    > Two.\n\n    Some _text_ here."), "0"},
 		{"code after a footnote in a quote", page("A: > [^1]: One.\n\n    code *x*"), page("A: > [^1]: One.\n\n    code _x_"), "0@5"},

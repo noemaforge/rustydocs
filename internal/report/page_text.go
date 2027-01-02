@@ -279,6 +279,7 @@ func (p *pageText) addSection(index int, s parser.Section) string {
 				closeItems(indent)
 				text = text[len(item):]
 				items = append(items, indent+min(len(item), len(strings.TrimSpace(item))+4))
+				indent = content() // What follows the marker is in the item.
 				afterBlank = text == ""
 			}
 		}
